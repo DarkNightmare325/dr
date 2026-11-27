@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
+import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
 
 const COMMAND_ID = 'treatment.create';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -29,7 +30,9 @@ function normalize(payload) {
   }
   if (typeof payload.serviceCode !== 'string' || payload.serviceCode.trim().length < 1 || payload.serviceCode.trim().length > 80) fail('INVALID_SERVICE_CODE');
   if (typeof payload.serviceName !== 'string' || payload.serviceName.trim().length < 1 || payload.serviceName.trim().length > 240) fail('INVALID_SERVICE_NAME');
-  if (typeof payload.serviceDateJalali !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(payload.serviceDateJalali)) fail('INVALID_JALALI_DATE');
+  let serviceDateJalali;
+  try { serviceDateJalali = normalizeJalaliDateInput(payload.serviceDateJalali); } catch { fail('INVALID_JALALI_DATE'); }
+  const serviceDateGregorian = jalaliToGregorianIsoDate(serviceDateJalali);
   if (payload.localTime !== undefined && payload.localTime !== null
     && (typeof payload.localTime !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(payload.localTime))) fail('INVALID_LOCAL_TIME');
   if (!['A', 'B', 'C', 'D'].includes(payload.mode)) fail('INVALID_TREATMENT_MODE');
@@ -54,7 +57,7 @@ function normalize(payload) {
     patientId: payload.patientId, doctorStaffId: payload.doctorStaffId,
     assistantStaffId: payload.assistantStaffId ?? null,
     serviceCode: payload.serviceCode.trim(), serviceName: payload.serviceName.trim(),
-    serviceDateJalali: payload.serviceDateJalali, localTime: payload.localTime ?? null,
+    serviceDateJalali, serviceDateGregorian, localTime: payload.localTime ?? null,
     mode: payload.mode, clinicalNotes: payload.clinicalNotes?.trim() || null, surfaces: cleanSurfaces,
     insurerId: payload.insurerId ?? null, tariffLineId: payload.tariffLineId ?? null, referralId: payload.referralId ?? null,
     insurerNameSnapshot: payload.insurerNameSnapshot, referralNumberSnapshot: payload.referralNumberSnapshot,
@@ -103,13 +106,13 @@ async function persistTreatment({ client, actor, payload, insuranceOnly = false 
   const created = await client.query(
     'INSERT INTO dr.treatment_events (' +
     'id, patient_id, doctor_staff_id, assistant_staff_id, performed_service_code, performed_service_name_snapshot, ' +
-    'service_date_jalali, local_time, treatment_mode, clinical_notes, hidden_from_reception, created_by_user_id, creator_label_snapshot, status, ' +
+    'service_date_jalali, service_date_gregorian, local_time, treatment_mode, clinical_notes, hidden_from_reception, created_by_user_id, creator_label_snapshot, status, ' +
     'insurer_id, referral_id, insurer_name_snapshot, referral_number_snapshot, policy_number_snapshot, referral_expiry_snapshot, ' +
     'tariff_version_id, tariff_line_id, tariff_version_label_snapshot, tariff_type_snapshot, tariff_service_code_snapshot, tariff_service_name_snapshot, ' +
     'tariff_free_price_rial_snapshot, tariff_contract_price_rial_snapshot, tariff_insurer_share_rial_snapshot, tariff_insurer_share_percent_snapshot, tariff_patient_share_rial_snapshot, tariff_patient_share_percent_snapshot' +
-    ') VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::dr.jalali_date, $8::time, $9, $10, $11, $12::uuid, $13, \'performed\', $14::uuid, $15::uuid, $16, $17, $18, $19::dr.jalali_date, $20::uuid, $21::uuid, $22, $23, $24, $25, $26::bigint, $27::bigint, $28::bigint, $29::numeric(5,2), $30::bigint, $31::numeric(5,2)) RETURNING id::text AS id',
+    ') VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::dr.jalali_date, $8::date, $9::time, $10, $11, $12, $13::uuid, $14, \'performed\', $15::uuid, $16::uuid, $17, $18, $19, $20::dr.jalali_date, $21::uuid, $22::uuid, $23, $24, $25, $26, $27::bigint, $28::bigint, $29::bigint, $30::numeric(5,2), $31::bigint, $32::numeric(5,2)) RETURNING id::text AS id',
     [treatmentId, value.patientId, value.doctorStaffId, value.assistantStaffId, performedServiceCode, performedServiceName,
-      value.serviceDateJalali, value.localTime, value.mode, value.clinicalNotes, insuranceOnly, actor.userId, actor.displayName,
+      value.serviceDateJalali, value.serviceDateGregorian, value.localTime, value.mode, value.clinicalNotes, insuranceOnly, actor.userId, actor.displayName,
       tariff?.insurer_id ?? null, referral?.referral_id ?? null, tariff?.insurer_name ?? null,
       referral?.referral_number ?? null, referral?.policy_number ?? null,
       referral?.expiry_date_jalali ?? null,
@@ -121,8 +124,8 @@ async function persistTreatment({ client, actor, payload, insuranceOnly = false 
     await client.query('INSERT INTO dr.treatment_surfaces (treatment_id, tooth_number, surface_code) SELECT $1::uuid, x.tooth_number, x.surface_code FROM jsonb_to_recordset($2::jsonb) AS x(tooth_number smallint, surface_code text)',
       [treatmentId, JSON.stringify(value.surfaces.map((x) => ({ tooth_number: x.toothNumber, surface_code: x.surfaceCode })))]);
   }
-  await client.query('INSERT INTO dr.treatment_clinical_versions (id, treatment_id, version_number, performed_service_code, performed_service_name, doctor_staff_id, assistant_staff_id, service_date_jalali, local_time, clinical_notes, changed_by_user_id, change_reason, is_current) VALUES ($1::uuid, $2::uuid, 1, $3, $4, $5::uuid, $6::uuid, $7::dr.jalali_date, $8::time, $9, $10::uuid, $11, TRUE)',
-    [randomUUID(), treatmentId, performedServiceCode, performedServiceName, value.doctorStaffId, value.assistantStaffId, value.serviceDateJalali, value.localTime, value.clinicalNotes, actor.userId, 'ثبت اولیه درمان']);
+  await client.query('INSERT INTO dr.treatment_clinical_versions (id, treatment_id, version_number, performed_service_code, performed_service_name, doctor_staff_id, assistant_staff_id, service_date_jalali, service_date_gregorian, local_time, clinical_notes, changed_by_user_id, change_reason, is_current) VALUES ($1::uuid, $2::uuid, 1, $3, $4, $5::uuid, $6::uuid, $7::dr.jalali_date, $8::date, $9::time, $10, $11::uuid, $12, TRUE)',
+    [randomUUID(), treatmentId, performedServiceCode, performedServiceName, value.doctorStaffId, value.assistantStaffId, value.serviceDateJalali, value.serviceDateGregorian, value.localTime, value.clinicalNotes, actor.userId, 'ثبت اولیه درمان']);
   return { entityId: created.rows[0].id, patientId: value.patientId, status: 'performed', mode: value.mode, tariffVersionId: tariff?.tariff_version_id ?? null };
 }
 export async function createTreatment(context) { return persistTreatment(context); }

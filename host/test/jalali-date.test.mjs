@@ -11,6 +11,7 @@ import {
   isLeapJalaliYear,
   isValidJalaliDate,
   jalaliToGregorian,
+  jalaliToGregorianIsoDate,
   normalizeJalaliDateInput,
   parseJalaliDate,
 } from '../src/calendar/jalali-date.mjs';
@@ -45,6 +46,7 @@ test('Borkowski leap-year and month lengths match known year boundaries', () => 
 
 test('official-year anchor dates and weekdays convert consistently', () => {
   assert.deepEqual(jalaliToGregorian('1405-01-01'), { year: 2026, month: 3, day: 21 });
+  assert.equal(jalaliToGregorianIsoDate('1405-01-01'), '2026-03-21');
   assert.deepEqual(jalaliToGregorian('1405-08-20'), { year: 2026, month: 11, day: 11 });
   assert.deepEqual(jalaliToGregorian('1405-12-29'), { year: 2027, month: 3, day: 20 });
   assert.deepEqual(jalaliToGregorian('1406-01-01'), { year: 2027, month: 3, day: 21 });
