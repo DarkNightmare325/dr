@@ -186,7 +186,6 @@ test('file-backed Host Client unlocks a DPAPI-protected device identity and auth
   const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'dr-stored-host-client-'));
   const trustBundlePath = path.join(temporaryDirectory, 'host-trust.json');
   const deviceIdentityPath = path.join(temporaryDirectory, 'device-identity.json');
-  const keyFileContents = [];
   const sessionToken = Buffer.alloc(32, 37).toString('base64url');
   let client;
   let server;
@@ -196,7 +195,6 @@ test('file-backed Host Client unlocks a DPAPI-protected device identity and auth
     const trustBundle = createHostTrustBundle({ certificatePem, serverName: '127.0.0.1' });
     await writeFile(trustBundlePath, JSON.stringify(trustBundle), { encoding: 'utf8', flag: 'wx' });
     const storedRecord = JSON.parse(await readFile(deviceIdentityPath, 'utf8'));
-    keyFileContents.push(storedRecord);
     assert.equal(storedRecord.deviceId, provisionedDevice.deviceId);
     assert.equal(typeof storedRecord.encryptedPrivateKey, 'string');
     assert.equal(Object.hasOwn(storedRecord, 'privateKeyPem'), false);
