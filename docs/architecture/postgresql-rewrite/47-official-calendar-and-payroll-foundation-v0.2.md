@@ -75,3 +75,6 @@ The payroll command slice now also includes:
 Migration `0042_staff_shift_correction_events.sql` adds the void-event ledger. Payroll calculation excludes voided shifts. All these commands are manager-scoped and use the existing catalogue permissions.
 
 Remaining payroll limitations: commission accrual calculation and settlement are not yet implemented; fixed-plus-commission issuance remains blocked. The command/query tests are written but have not been executed. No production data or live clinic database was used.
+
+
+Migration `0043_staff_compensation_append_only.sql` now enforces the same append-only rule at the database layer for compensation terms. A rate change must be represented by a new effective-dated term; existing historical terms cannot be edited or deleted.
