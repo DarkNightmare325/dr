@@ -1,6 +1,6 @@
 -- Canonical Jalali business-date validation (Borkowski / jalaali-js 2.0.1).
--- This domain is deliberately restricted to the product-supported positive
--- year range 0001..3177. Official holiday data is a separate versioned concern.
+-- Positive years 0001..3177 are supported by this Host POC.
+-- Official annual holidays and clinic opening policy are separate datasets.
 
 CREATE FUNCTION dr.jalali_is_leap_year(p_year INTEGER)
 RETURNS BOOLEAN
@@ -8,7 +8,7 @@ LANGUAGE plpgsql
 IMMUTABLE
 STRICT
 PARALLEL SAFE
-AS $$
+AS $function$
 DECLARE
   breaks INTEGER[] := ARRAY[
     -61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181,
@@ -47,7 +47,7 @@ BEGIN
   END IF;
   RETURN leap = 0;
 END;
-$$;
+$function$;
 
 CREATE FUNCTION dr.jalali_date_is_valid(p_value TEXT)
 RETURNS BOOLEAN
@@ -55,17 +55,17 @@ LANGUAGE plpgsql
 IMMUTABLE
 STRICT
 PARALLEL SAFE
-AS $$
+AS $function$
 DECLARE
   parsed_year INTEGER;
   parsed_month INTEGER;
   parsed_day INTEGER;
   maximum_day INTEGER;
 BEGIN
-  -- Keep the raw value intact: an explicit cast to VARCHAR(10) can truncate.
-  -- The domain therefore uses TEXT and this validator enforces exact ASCII width.
-  IF char_length(p_value) <> 10 OR octet_length(p_value) <> 10
-    OR p_value !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}
+  -- Use TEXT for the domain base type so explicit casts cannot truncate input.
+  IF char_length(p_value) <> 10
+    OR octet_length(p_value) <> 10
+    OR p_value !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN
     RETURN FALSE;
   END IF;
 
@@ -73,7 +73,8 @@ BEGIN
   parsed_month := substring(p_value FROM 6 FOR 2)::INTEGER;
   parsed_day := substring(p_value FROM 9 FOR 2)::INTEGER;
 
-  IF parsed_year < 1 OR parsed_year > 3177 OR parsed_month < 1 OR parsed_month > 12 THEN
+  IF parsed_year < 1 OR parsed_year > 3177
+    OR parsed_month < 1 OR parsed_month > 12 THEN
     RETURN FALSE;
   END IF;
 
@@ -89,7 +90,7 @@ BEGIN
 
   RETURN parsed_day BETWEEN 1 AND maximum_day;
 END;
-$$;
+$function$;
 
 REVOKE ALL ON FUNCTION dr.jalali_is_leap_year(INTEGER) FROM PUBLIC;
 REVOKE ALL ON FUNCTION dr.jalali_date_is_valid(TEXT) FROM PUBLIC;
@@ -97,42 +98,6 @@ GRANT EXECUTE ON FUNCTION dr.jalali_is_leap_year(INTEGER) TO dr_host_runtime;
 GRANT EXECUTE ON FUNCTION dr.jalali_date_is_valid(TEXT) TO dr_host_runtime;
 
 CREATE DOMAIN dr.jalali_date AS TEXT COLLATE "C"
-  CONSTRAINT jalali_date_valid CHECK (dr.jalali_date_is_valid(VALUE::TEXT));
-
-REVOKE ALL ON TYPE dr.jalali_date FROM PUBLIC;
-GRANT USAGE ON TYPE dr.jalali_date TO dr_host_runtime;
- THEN
-    RETURN FALSE;
-  END IF;
-
-  parsed_year := substring(p_value FROM 1 FOR 4)::INTEGER;
-  parsed_month := substring(p_value FROM 6 FOR 2)::INTEGER;
-  parsed_day := substring(p_value FROM 9 FOR 2)::INTEGER;
-
-  IF parsed_year < 1 OR parsed_year > 3177 OR parsed_month < 1 OR parsed_month > 12 THEN
-    RETURN FALSE;
-  END IF;
-
-  IF parsed_month <= 6 THEN
-    maximum_day := 31;
-  ELSIF parsed_month <= 11 THEN
-    maximum_day := 30;
-  ELSIF dr.jalali_is_leap_year(parsed_year) THEN
-    maximum_day := 30;
-  ELSE
-    maximum_day := 29;
-  END IF;
-
-  RETURN parsed_day BETWEEN 1 AND maximum_day;
-END;
-$$;
-
-REVOKE ALL ON FUNCTION dr.jalali_is_leap_year(INTEGER) FROM PUBLIC;
-REVOKE ALL ON FUNCTION dr.jalali_date_is_valid(TEXT) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION dr.jalali_is_leap_year(INTEGER) TO dr_host_runtime;
-GRANT EXECUTE ON FUNCTION dr.jalali_date_is_valid(TEXT) TO dr_host_runtime;
-
-CREATE DOMAIN dr.jalali_date AS VARCHAR(10) COLLATE "C"
   CONSTRAINT jalali_date_valid CHECK (dr.jalali_date_is_valid(VALUE::TEXT));
 
 REVOKE ALL ON TYPE dr.jalali_date FROM PUBLIC;
