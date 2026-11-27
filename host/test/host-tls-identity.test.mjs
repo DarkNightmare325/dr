@@ -41,7 +41,7 @@ test('Windows Host TLS identity uses DPAPI LocalMachine and refuses overwrite', 
       dnsNames: ['localhost', '127.0.0.1'],
     });
     assert.equal(provisioned.filePath, identityPath);
-    assert.deepEqual(provisioned.dnsNames, ['localhost', '127.0.0.1']);
+    assert.deepEqual(provisioned.dnsNames, ['localhost', '127.0.0.1', '::1']);
     assert.match(provisioned.certificateSha256, /^[a-f0-9]{64}$/);
     assert.match(provisioned.spkiPin, /^sha256\/[A-Za-z0-9+/]{43}=$/);
 
@@ -55,6 +55,7 @@ test('Windows Host TLS identity uses DPAPI LocalMachine and refuses overwrite', 
     const certificate = new X509Certificate(record.certificatePem);
     assert.ok(certificate.checkHost('localhost'));
     assert.ok(certificate.checkIP('127.0.0.1'));
+    assert.ok(certificate.checkIP('::1'));
 
     const loaded = await loadHostTlsIdentity({ filePath: identityPath });
     assert.ok(Buffer.isBuffer(loaded.pfx));
