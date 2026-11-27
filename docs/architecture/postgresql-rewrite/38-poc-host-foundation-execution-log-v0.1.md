@@ -864,3 +864,18 @@ Commit: \`aef40bd066fd2991591bfa1e11c8813ad1966560\`
 **Implementation committed; owner Windows/PostgreSQL validation pending.** The next \`npm run test:postgres:local\` run must verify the new HTTP route and real PostgreSQL projection. Expected additions are three user-directory unit tests and a signed HTTPS integration call.
 
 No patient schema or patient data, production SQLite database, persistent POC database, renderer login switch, LAN listener, installer or Windows service lifecycle change is included. The existing SQLite application remains unchanged.
+
+
+## 34. Disposable query integration fixture correction — implementation committed, verification pending
+
+The first owner run of the signed HTTPS query batch passed syntax checks and all 103 unit tests, but the PostgreSQL integration returned \`UNKNOWN_QUERY\`.
+
+### 34.1 Cause
+
+The integration harness intentionally truncates \`dr.permission_catalogue\` while clearing the disposable database before the first-Manager rehearsal. It then recreates only the synthetic Manager-command permission. The new signed HTTPS query correctly checked the canonical \`user.directory.view\` permission and rejected the test request because that permission row had not been reseeded in the integration fixture. Production migrations already seed this canonical permission; the failure was a missing fixture row, not a Host authentication or SQL connectivity failure.
+
+### 34.2 Correction
+
+Commit \`b59e26c2f53378c75d14f457fd797b26f41eb34b\` recreates the exact \`user.directory.view\` permission (assignable, catalogue v0.3) after the disposable catalogue reset and before the signed HTTPS query test. No production migration, persistent database or permission policy was changed.
+
+**Status: correction committed; owner Windows/PostgreSQL rerun pending.** The previous run is not marked as a passing end-to-end query integration. The next run must show the signed HTTPS query test passing against \`dr_host_integration_poc\`.
