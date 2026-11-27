@@ -31,8 +31,8 @@ test('treatment posting derives Mode D split from immutable tariff snapshots', a
   assert.equal(result.patientAmountRial, '300');
   assert.equal(result.insurerAmountRial, '700');
   assert.equal(calls.filter((x) => x.sql.includes('INSERT INTO dr.finance_ledger_entries')).length, 2);
-  assert.equal(calls[3].params[2], '300');
-  assert.equal(calls[4].params[2], '700');
+  assert.equal(calls[4].params[2], '300');
+  assert.equal(calls[6].params[2], '700');
 });
 
 test('Mode D refuses an incomplete split rather than inventing a price', async () => {
