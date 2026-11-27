@@ -61,9 +61,9 @@ async function refreshCalendarDataset({ client, actor, payload }) {
       [datasetId],
     );
     const expectedEvents = new Set(calendar.events.map((event) =>
-      event.date + '\u0000' + event.title + '\\u0000' + event.type));
+      event.date + '\u0000' + event.title + '\u0000' + event.type));
     const sameEvents = stored.rowCount === calendar.events.length && stored.rows.every((row) =>
-      expectedEvents.has(row.date + '\\u0000' + row.title + '\\u0000' + row.type));
+      expectedEvents.has(row.date + '\u0000' + row.title + '\u0000' + row.type));
     if (!sameEvents) fail('CALENDAR_REVISION_IMMUTABLE_CONFLICT', 409);
     await client.query('UPDATE dr.calendar_dataset_versions SET is_active = TRUE WHERE id = $1::uuid', [datasetId]);
   } else {
