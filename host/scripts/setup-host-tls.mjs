@@ -1,7 +1,7 @@
 import { readFile, writeFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { defaultHostTlsIdentityFilePath, provisionHostTlsIdentity } from './src/security/host-tls-identity.mjs';
-import { createHostTrustBundle } from './src/security/host-trust.mjs';
+import { defaultHostTlsIdentityFilePath, provisionHostTlsIdentity } from '../src/security/host-tls-identity.mjs';
+import { createHostTrustBundle } from '../src/security/host-trust.mjs';
 
 const identityPath = process.env.DR_HOST_TLS_IDENTITY_FILE || defaultHostTlsIdentityFilePath();
 const dnsNames = (process.env.DR_HOST_TLS_DNS_NAMES || 'localhost,127.0.0.1,::1')
