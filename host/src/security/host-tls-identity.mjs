@@ -92,7 +92,7 @@ function validateDnsNames(values) {
     }
     return name;
   }))];
-  if (!normalized.includes('localhost')) normalized.push('localhost');
+  for (const required of ['localhost', '127.0.0.1']) {\n    if (!normalized.includes(required)) normalized.push(required);\n  }
   return normalized;
 }
 
@@ -146,7 +146,7 @@ try {
 
 export async function provisionHostTlsIdentity({
   filePath = defaultHostTlsIdentityFilePath(),
-  dnsNames = ['localhost'],
+  dnsNames = ['localhost', '127.0.0.1'],
   platform = process.platform,
   runner = spawnSync,
   executable = powershellPath(),
