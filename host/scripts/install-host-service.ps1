@@ -137,7 +137,7 @@ try {
   # Create the virtual service account first so its service SID can receive
   # explicit read/execute and data-directory permissions.
   $binaryPath = '"' + $serviceExecutable + '" "' + $configPath + '"'
-  & $sc create $serviceName binPath= $binaryPath start= demand obj= $serviceAccount password= '' | Out-Null
+  & $sc create $serviceName binPath= $binaryPath start= demand obj= $serviceAccount | Out-Null
   Assert-NativeSuccess 'Creating the virtual-account Windows service'
   & $sc sidtype $serviceName unrestricted | Out-Null
   Assert-NativeSuccess 'Enabling the service SID'
