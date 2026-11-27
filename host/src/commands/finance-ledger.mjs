@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
+import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_RIAL = 9223372036854775807n;
@@ -143,9 +144,12 @@ async function recordPatientPayment({ client, actor, payload }) {
 
 async function recordInsurerSettlement({ client, actor, payload }) {
   object(payload);
-  if (Object.keys(payload).some((k) => !['insurerId','amountRial','method','reference'].includes(k))) fail('UNEXPECTED_INSURER_PAYMENT_FIELD');
+  if (Object.keys(payload).some((k) => !['insurerId','amountRial','method','reference','paymentDateJalali'].includes(k))) fail('UNEXPECTED_INSURER_PAYMENT_FIELD');
   if (typeof payload.insurerId !== 'string' || !UUID.test(payload.insurerId)) fail('INVALID_INSURER_ID');
   const amount = rial(payload.amountRial, 'INVALID_PAYMENT_AMOUNT');
+  let paymentDateJalali;
+  try { paymentDateJalali = normalizeJalaliDateInput(payload.paymentDateJalali); } catch { fail('INVALID_INSURER_PAYMENT_DATE'); }
+  const paymentDateGregorian = jalaliToGregorianIsoDate(paymentDateJalali);
   if (!['cash','card','transfer','other'].includes(payload.method)) fail('INVALID_PAYMENT_METHOD');
   if (payload.reference !== undefined && payload.reference !== null
     && (typeof payload.reference !== 'string' || payload.reference.trim().length < 1 || payload.reference.trim().length > 120 || /[\u0000-\u001f\u007f]/.test(payload.reference))) fail('INVALID_PAYMENT_REFERENCE');
@@ -158,8 +162,8 @@ async function recordInsurerSettlement({ client, actor, payload }) {
   }
   const id = randomUUID();
   await client.query(
-    'INSERT INTO dr.insurer_settlements (id, insurer_id, amount_rial, payment_method, payment_reference, description, created_by_user_id) VALUES ($1::uuid, $2::uuid, $3::bigint, $4, $5, $6, $7::uuid)',
-    [id, payload.insurerId, amount, payload.method, reference, 'تسویه بیمه (' + payload.method + ')' + (reference ? ' - ' + reference : ''), actor.userId],
+    'INSERT INTO dr.insurer_settlements (id, insurer_id, amount_rial, payment_method, payment_reference, description, created_by_user_id, payment_date_jalali, payment_date_gregorian) VALUES ($1::uuid, $2::uuid, $3::bigint, $4, $5, $6, $7::uuid, $8::dr.jalali_date, $9::date)',
+    [id, payload.insurerId, amount, payload.method, reference, 'تسویه بیمه (' + payload.method + ')' + (reference ? ' - ' + reference : ''), actor.userId, paymentDateJalali, paymentDateGregorian],
   );
   let remaining = BigInt(amount);
   let allocatedTotal = 0n;
