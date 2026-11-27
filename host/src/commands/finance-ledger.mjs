@@ -13,17 +13,31 @@ function rial(value, code) {
   if (typeof s !== 'string' || !/^[1-9][0-9]{0,18}$/.test(s) || BigInt(s) > MAX_RIAL) fail(code);
   return s;
 }
+function nonNegativeRial(value, code) {
+  const s = typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : value;
+  if (typeof s !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(s) || BigInt(s) > MAX_RIAL) fail(code);
+  return s;
+}
+function optionalText(value, code, max) {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string' || value.trim().length > max || /[\\u0000-\\u001f\\u007f]/.test(value)) fail(code);
+  return value.trim() || null;
+}
 function register(registry, id, operation) {
   if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Finance command registry collision.');
   registry.set(id, Object.freeze({ permissionId: id, entityType: 'finance', resource: 'patient_finance', maxExecutionMs: 7000, assertScope: async () => true, operation }));
 }
 function parseTreatmentPayload(payload) {
   object(payload);
-  if (Object.keys(payload).some((k) => !['treatmentId','patientAmountRial','insurerAmountRial'].includes(k))) fail('UNEXPECTED_FINANCE_FIELD');
+  if (Object.keys(payload).some((k) => !['treatmentId','patientAmountRial','insurerAmountRial','grossAmountRial','patientShareBeforeDiscountRial','treatmentDiscountRial','isFullDiscount','discountCategory','discountReason'].includes(k))) fail('UNEXPECTED_FINANCE_FIELD');
   if (typeof payload.treatmentId !== 'string' || !UUID.test(payload.treatmentId)) fail('INVALID_TREATMENT_ID');
-  const patientAmount = payload.patientAmountRial == null ? null : rial(payload.patientAmountRial, 'INVALID_PATIENT_AMOUNT');
-  const insurerAmount = payload.insurerAmountRial == null ? null : rial(payload.insurerAmountRial, 'INVALID_INSURER_AMOUNT');
-  return { treatmentId: payload.treatmentId, patientAmount, insurerAmount };
+  const patientAmount = payload.patientAmountRial == null ? null : nonNegativeRial(payload.patientAmountRial, 'INVALID_PATIENT_AMOUNT');
+  const insurerAmount = payload.insurerAmountRial == null ? null : nonNegativeRial(payload.insurerAmountRial, 'INVALID_INSURER_AMOUNT');
+  const grossAmount = payload.grossAmountRial == null ? null : nonNegativeRial(payload.grossAmountRial, 'INVALID_GROSS_AMOUNT');
+  const patientShareBeforeDiscount = payload.patientShareBeforeDiscountRial == null ? null : nonNegativeRial(payload.patientShareBeforeDiscountRial, 'INVALID_PATIENT_SHARE_BEFORE_DISCOUNT');
+  const treatmentDiscount = payload.treatmentDiscountRial == null ? '0' : nonNegativeRial(payload.treatmentDiscountRial, 'INVALID_TREATMENT_DISCOUNT');
+  if (payload.isFullDiscount !== undefined && typeof payload.isFullDiscount !== 'boolean') fail('INVALID_FULL_DISCOUNT_FLAG');
+  return { treatmentId: payload.treatmentId, patientAmount, insurerAmount, grossAmount, patientShareBeforeDiscount, treatmentDiscount, isFullDiscount: payload.isFullDiscount === true, discountCategory: optionalText(payload.discountCategory, 'INVALID_DISCOUNT_CATEGORY', 80), discountReason: optionalText(payload.discountReason, 'INVALID_DISCOUNT_REASON', 500) };
 }
 function resolveModeDAmounts(treatment) {
   const total = treatment.tariff_contract_price_rial_snapshot;
@@ -56,16 +70,41 @@ async function postTreatment({ client, actor, payload }) {
   if (treatmentResult.rowCount !== 1 || treatmentResult.rows[0].status !== 'performed') fail('PERFORMED_TREATMENT_NOT_FOUND', 404);
   const treatment = treatmentResult.rows[0];
   let amounts;
+  let financial;
   if (treatment.treatment_mode === 'D') {
-    if (value.patientAmount !== null || value.insurerAmount !== null) fail('MODE_D_AMOUNTS_ARE_SNAPSHOT_DERIVED');
+    if (value.patientAmount !== null || value.insurerAmount !== null || value.grossAmount !== null
+      || value.patientShareBeforeDiscount !== null || value.treatmentDiscount !== '0'
+      || value.isFullDiscount || value.discountCategory || value.discountReason) fail('MODE_D_AMOUNTS_ARE_SNAPSHOT_DERIVED');
     amounts = resolveModeDAmounts(treatment);
+    financial = {
+      gross: treatment.tariff_contract_price_rial_snapshot,
+      patientBefore: amounts.patient, patientAfter: amounts.patient,
+      insurer: amounts.insurer, discount: '0', fullDiscount: false,
+      discountCategory: null, discountReason: null,
+    };
   } else {
-    if (value.patientAmount === null) fail('PATIENT_AMOUNT_REQUIRED');
+    if (value.grossAmount === null || value.patientShareBeforeDiscount === null) fail('TREATMENT_FINANCIAL_SNAPSHOT_REQUIRED');
     if (value.insurerAmount !== null && value.insurerAmount !== '0') fail('INSURER_AMOUNT_ONLY_ALLOWED_FOR_MODE_D');
-    amounts = { patient: value.patientAmount, insurer: '0' };
+    const discount = BigInt(value.treatmentDiscount);
+    const patientBefore = BigInt(value.patientShareBeforeDiscount);
+    if (discount > patientBefore) fail('TREATMENT_DISCOUNT_EXCEEDS_PATIENT_SHARE');
+    if (BigInt(value.grossAmount) !== patientBefore) fail('GROSS_AMOUNT_MUST_MATCH_PATIENT_SHARE_FOR_NON_INSURANCE');
+    const patientAfter = patientBefore - discount;
+    const isFullDiscount = value.isFullDiscount;
+    if (isFullDiscount !== (patientAfter === 0n && discount === BigInt(value.grossAmount))) fail('FULL_DISCOUNT_FLAG_MISMATCH');
+    if (discount > 0n && !value.discountReason) fail('TREATMENT_DISCOUNT_REASON_REQUIRED');
+    amounts = { patient: patientAfter.toString(), insurer: '0' };
+    financial = { gross: value.grossAmount, patientBefore: value.patientShareBeforeDiscount,
+      patientAfter: patientAfter.toString(), insurer: '0', discount: value.treatmentDiscount,
+      fullDiscount: isFullDiscount, discountCategory: value.discountCategory, discountReason: value.discountReason };
   }
   const exists = await client.query("SELECT 1 FROM dr.finance_ledger_entries WHERE source_key IN ($1, $2)", ['treatment:' + value.treatmentId, 'treatment-insurer:' + value.treatmentId]);
   if (exists.rowCount) fail('TREATMENT_ALREADY_POSTED', 409);
+  const financialSnapshotId = randomUUID();
+  await client.query(
+    'INSERT INTO dr.treatment_financial_snapshots (id,treatment_id,gross_amount_rial,patient_share_before_discount_rial,patient_share_after_discount_rial,insurer_share_rial,treatment_discount_rial,is_full_discount,discount_category,discount_reason,currency_code,created_by_user_id) VALUES ($1::uuid,$2::uuid,$3::bigint,$4::bigint,$5::bigint,$6::bigint,$7::bigint,$8,$9,$10,\'IRR\',$11::uuid)',
+    [financialSnapshotId,value.treatmentId,financial.gross,financial.patientBefore,financial.patientAfter,financial.insurer,financial.discount,financial.fullDiscount,financial.discountCategory,financial.discountReason,actor.userId],
+  );
   const createdIds = [];
   if (BigInt(amounts.patient) > 0n) {
     const id = randomUUID();
@@ -98,8 +137,8 @@ async function postTreatment({ client, actor, payload }) {
     );
     createdIds.push(id);
   }
-  if (!createdIds.length) fail('ZERO_VALUE_TREATMENT_NOT_POSTABLE');
-  return { entityId: createdIds[0], treatmentId: value.treatmentId, patientAmountRial: amounts.patient, insurerAmountRial: amounts.insurer, status: 'posted' };
+  if (!createdIds.length && !financial.fullDiscount) fail('ZERO_VALUE_TREATMENT_NOT_POSTABLE');
+  return { entityId: createdIds[0] ?? financialSnapshotId, financialSnapshotId, treatmentId: value.treatmentId, grossAmountRial: financial.gross, patientAmountRial: amounts.patient, insurerAmountRial: amounts.insurer, treatmentDiscountRial: financial.discount, isFullDiscount: financial.fullDiscount, status: 'posted' };
 }
 async function recordPatientPayment({ client, actor, payload }) {
   object(payload);
