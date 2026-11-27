@@ -143,7 +143,8 @@ async function issuePeriod({ client, actor, payload }) {
     'sum(CASE WHEN x.attendance_state IN (\'present\',\'late\') THEN x.overtime_minutes ELSE 0 END) AS overtime_minutes ' +
     'FROM dr.staff_shifts x LEFT JOIN LATERAL (SELECT count(*)::integer AS assignment_count ' +
     'FROM dr.shift_doctor_assignments d WHERE d.shift_id=x.id) a ON TRUE ' +
-    'WHERE x.staff_id=s.id AND x.status=\'approved\' AND x.work_date_gregorian BETWEEN $4::date AND $5::date) sh ON TRUE ' +
+    'WHERE x.staff_id=s.id AND x.status=\'approved\' AND x.work_date_gregorian BETWEEN $4::date AND $5::date ' +
+    'AND NOT EXISTS (SELECT 1 FROM dr.staff_shift_void_events v WHERE v.shift_id=x.id)) sh ON TRUE ' +
     'LEFT JOIN LATERAL (SELECT sum(amount_rial) FILTER (WHERE direction=\'addition\') AS additions, ' +
     'sum(amount_rial) FILTER (WHERE direction=\'deduction\') AS deductions ' +
     'FROM dr.payroll_adjustments z WHERE z.staff_id=s.id AND z.payroll_period_key=$1) adj ON TRUE ' +
@@ -362,6 +363,38 @@ async function createStaffShift({ client, actor, payload }) {
   return { entityId:id, staffId, workDateJalali:workDate, assignedDoctorCount:doctors.length, status:'approved' };
 }
 
+
+async function voidStaffShift({ client, actor, payload }) {
+  object(payload);
+  if (Object.keys(payload).some((key) => !['shiftId','reason'].includes(key))) fail('UNEXPECTED_SHIFT_CORRECTION_FIELD');
+  const shiftId = uuid(payload.shiftId, 'INVALID_SHIFT_ID');
+  const reason = cleanText(payload.reason, 'INVALID_SHIFT_CORRECTION_REASON', 1000, 3);
+  const shift = await client.query(
+    'SELECT id::text AS id, work_date_gregorian::text AS work_date_gregorian ' +
+    'FROM dr.staff_shifts WHERE id=$1::uuid FOR UPDATE',
+    [shiftId],
+  );
+  if (shift.rowCount !== 1) fail('STAFF_SHIFT_NOT_FOUND', 404);
+  const lockedPeriod = await client.query(
+    'SELECT 1 FROM dr.payroll_periods WHERE status IN (\'issued\',\'closed\') ' +
+    'AND start_date_gregorian <= $1::date AND end_date_gregorian >= $1::date LIMIT 1',
+    [shift.rows[0].work_date_gregorian],
+  );
+  if (lockedPeriod.rowCount) fail('SHIFT_BELONGS_TO_ISSUED_PAYROLL', 409);
+  const id = randomUUID();
+  try {
+    await client.query(
+      'INSERT INTO dr.staff_shift_void_events (id,shift_id,void_reason,voided_by_user_id,voided_by_label_snapshot) ' +
+      'VALUES ($1::uuid,$2::uuid,$3,$4::uuid,$5)',
+      [id,shiftId,reason,actor.userId,actor.displayName],
+    );
+  } catch (error) {
+    if (error?.code === '23505') fail('STAFF_SHIFT_ALREADY_VOIDED', 409);
+    throw error;
+  }
+  return { entityId:id, shiftId, status:'voided', replacementRequired:true };
+}
+
 export function registerPayrollCommands(registry) {
   register(registry, 'payroll.period.create', createPeriod);
   register(registry, 'payroll.payment.record', recordEmployeePayment);
@@ -369,5 +402,6 @@ export function registerPayrollCommands(registry) {
   register(registry, 'payroll.compensation.manage', createCompensationTerm);
   register(registry, 'payroll.adjustment.manage', createPayrollAdjustment);
   register(registry, 'staff.shift.manage', createStaffShift);
+  register(registry, 'staff.shift.correct', voidStaffShift);
   return registry;
 }
