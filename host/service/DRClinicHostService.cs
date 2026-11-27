@@ -279,7 +279,31 @@ internal sealed class DrClinicHostService : ServiceBase
 
     private static string Quote(string value)
     {
-        return "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+        StringBuilder result = new StringBuilder();
+        result.Append('"');
+        int backslashes = 0;
+        for (int i = 0; i < value.Length; i++)
+        {
+            char character = value[i];
+            if (character == '\\')
+            {
+                backslashes++;
+                continue;
+            }
+            if (character == '"')
+            {
+                result.Append('\\', backslashes * 2 + 1);
+                result.Append('"');
+                backslashes = 0;
+                continue;
+            }
+            result.Append('\\', backslashes);
+            result.Append(character);
+            backslashes = 0;
+        }
+        result.Append('\\', backslashes * 2);
+        result.Append('"');
+        return result.ToString();
     }
 }
 
