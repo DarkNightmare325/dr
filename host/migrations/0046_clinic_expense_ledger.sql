@@ -13,7 +13,7 @@ CREATE TABLE dr.expenses (
   payee_label TEXT CHECK (payee_label IS NULL OR length(btrim(payee_label)) BETWEEN 1 AND 160),
   description TEXT NOT NULL CHECK (length(btrim(description)) BETWEEN 2 AND 500),
   amount_rial BIGINT NOT NULL CHECK (amount_rial > 0),
-  payment_method TEXT NOT NULL CHECK (payment_method IN ('cash','card','transfer','other')),
+  method_code TEXT NOT NULL CHECK (method_code IN ('cash','card','transfer','other')),
   payment_reference TEXT CHECK (payment_reference IS NULL OR length(btrim(payment_reference)) BETWEEN 1 AND 120),
   created_by_user_id UUID NOT NULL REFERENCES dr.users(user_id) ON DELETE RESTRICT,
   creator_label_snapshot TEXT NOT NULL CHECK (length(btrim(creator_label_snapshot)) BETWEEN 1 AND 160),
@@ -36,5 +36,5 @@ CREATE TRIGGER expenses_append_only
 
 REVOKE ALL PRIVILEGES ON TABLE dr.expenses FROM PUBLIC, dr_host_runtime;
 GRANT SELECT ON TABLE dr.expenses TO dr_host_runtime;
-GRANT INSERT (id, expense_date_jalali, expense_date_gregorian, category_label, payee_label, description, amount_rial, payment_method, payment_reference, created_by_user_id, creator_label_snapshot, created_at_utc)
+GRANT INSERT (id, expense_date_jalali, expense_date_gregorian, category_label, payee_label, description, amount_rial, method_code, payment_reference, created_by_user_id, creator_label_snapshot, created_at_utc)
   ON TABLE dr.expenses TO dr_host_runtime;
