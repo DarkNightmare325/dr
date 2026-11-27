@@ -337,7 +337,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         jalaliProbes.push({ value: prefix + String(maximumDay + 1).padStart(2, '0'), expected: false });
       }
     }
-    for (const value of ['0000-01-01', '3178-01-01', '1405-00-01', '1405-13-01', '1405-01-00', '۱۴۰۵-۰۱-۰۱', '1405/01/01', '1405-1-01']) {
+    for (const value of ['0000-01-01', '3178-01-01', '1405-00-01', '1405-13-01', '1405-01-00', '۱۴۰۵-۰۱-۰۱', '1405/01/01', '1405-1-01', '1405-01-01garbage', '1405-01-01 ']) {
       jalaliProbes.push({ value, expected: false });
     }
     const jalaliProbeResult = await pool.query(
@@ -921,6 +921,10 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       assert.equal(runtimeJalaliDomainProbe.rows[0].value, '1406-01-01');
       await assert.rejects(
         () => runtimePool.query("SELECT $1::dr.jalali_date", ['1405-12-30']),
+        (error) => error.code === '23514',
+      );
+      await assert.rejects(
+        () => runtimePool.query("SELECT $1::dr.jalali_date", ['1405-01-01garbage']),
         (error) => error.code === '23514',
       );
       const runtimeIdentityRead = await runtimePool.query(

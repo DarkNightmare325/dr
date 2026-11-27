@@ -271,3 +271,15 @@ The direct official 1405 PDF is also listed on the same official homepage. These
 **Acquisition integrity remains a release task:** during the controlled data-ingestion step, download each PDF from the exact official links above, archive the original bytes in the repository's restricted calendar-source archive, record byte length, SHA-256, retrieval timestamp and HTTP metadata, then transcribe and independently review every day/holiday/occasion. The present web inspection verified the official homepage links and the 1406 PDF contents, but did not produce a local byte-for-byte archive or SHA-256. Do not mark source archival or full-year conformance VERIFIED until those artifacts exist.
 
 The official calendar PDF is authoritative for the year-specific public dates and holiday/occasion data. It does not, by itself, prove that jalaali-js or any other arithmetic engine matches every official date; the complete year-by-year conformance harness in section 11.3 remains mandatory.
+
+
+## 12. Disposable Host POC implementation update — 2026-11-27
+
+A candidate Host-owned Borkowski implementation and PostgreSQL validator have been added on the isolated branch `implementation/postgresql-host-poc-20261127`:
+
+- `host/src/calendar/jalali-date.mjs` implements canonical positive Jalali dates in the product range 0001..3177, conversion via Julian Day numbers, leap/month-length validation, day arithmetic, month arithmetic with the agreed clamp rule, and clinic-time-zone date acquisition. `Intl` is used only to obtain the clinic-local Gregorian civil date; it is not used as a Persian-calendar calculation authority.
+- `host/migrations/0007_jalali_date_domain.sql` adds the same Borkowski leap-year calculation and a PostgreSQL `dr.jalali_date` domain. Runtime has only the execute/type privileges needed to validate dates; no patient table is created in this increment.
+- The PostgreSQL domain uses `TEXT COLLATE "C"` with an exact ten-byte ASCII validator rather than a bounded `VARCHAR(10)` base type. PostgreSQL explicitly truncates over-length values when explicitly cast to `VARCHAR(n)`; preserving the original input lets the domain reject an overlong value instead of accidentally accepting a valid-looking prefix. See the PostgreSQL character-type casting rule in the official documentation: https://www.postgresql.org/docs/current/datatype-character.html.
+- Unit and disposable integration tests compare JavaScript month-boundary decisions with PostgreSQL over boundary years and validate malformed/noncanonical dates, type checks, runtime access and rejection paths.
+
+**Status: implementation committed; owner Windows/PostgreSQL verification pending.** The selected algorithm remains a candidate until the complete date-by-date conformance process against archived official annual calendar publications for 1405 and 1406 is completed. No annual holiday dataset, official PDF byte archive or source SHA-256 is claimed as verified by this code increment. No production application code or clinic data is changed.
