@@ -102,12 +102,17 @@ function getPinnedHealth(url, agent) {
   });
 }
 
-async function waitForPinnedHostProcess({ child, url, agent, timeoutMs = 15_000 }) {
+async function waitForPinnedHostProcess({ child, url, agent, getOutput = () => '', getSpawnError = () => null, timeoutMs = 15_000 }) {
   const deadline = Date.now() + timeoutMs;
   let lastError = null;
   while (Date.now() < deadline) {
     if (child.exitCode !== null || child.signalCode !== null) {
-      throw new Error('Separate Host process exited before HTTPS health became available.');
+      const spawnError = getSpawnError();
+      const output = String(getOutput() || '').trim().slice(-3_000);
+      const status = 'exitCode=' + child.exitCode + ', signal=' + child.signalCode;
+      throw new Error('Separate Host process exited before HTTPS health became available (' + status + ').'
+        + (spawnError ? ' Spawn error: ' + spawnError : '')
+        + (output ? ' Host startup output: ' + output : ' No Host startup output was captured.'));
     }
     try {
       const health = await getPinnedHealth(url, agent);
@@ -1121,16 +1126,22 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
           windowsHide: true,
         });
         let processOutput = '';
+        let processSpawnError = null;
         const appendProcessOutput = (chunk) => {
           processOutput = (processOutput + chunk.toString('utf8')).slice(-4_000);
         };
         processHost.stdout.on('data', appendProcessOutput);
         processHost.stderr.on('data', appendProcessOutput);
+        processHost.once('error', (error) => {
+          processSpawnError = error?.message || 'Unknown child-process launch error';
+        });
         processPinnedAgent = createPinnedHttpsAgent(processTrustBundle);
         await waitForPinnedHostProcess({
           child: processHost,
           url: processBaseUrl + '/health/live',
           agent: processPinnedAgent,
+          getOutput: () => processOutput,
+          getSpawnError: () => processSpawnError,
         });
 
         processClient = new HostIdentityClient({
