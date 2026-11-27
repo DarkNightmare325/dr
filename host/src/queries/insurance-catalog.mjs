@@ -27,7 +27,7 @@ export function registerInsuranceDirectoryQuery(registry) {
         'LEFT JOIN dr.tariff_versions v ON v.insurer_id = i.id AND (c.id IS NULL OR v.contract_id = c.id OR v.contract_id IS NULL) ' +
         'LEFT JOIN dr.tariff_lines l ON l.tariff_version_id = v.id ' +
         'WHERE ($1::uuid IS NULL OR i.id = $1::uuid) AND ($2::boolean OR i.status = \'active\') ' +
-        'ORDER BY i.normalized_name, c.effective_from_jalali DESC NULLS LAST, v.version_order DESC NULLS LAST, l.service_code NULLS FIRST',
+        'ORDER BY i.normalized_name, c.effective_from_gregorian DESC NULLS LAST, v.version_order DESC NULLS LAST, l.service_code NULLS FIRST',
         [insurerId, includeInactive],
       );
       return { items: result.rows.map((r) => ({
@@ -55,7 +55,7 @@ export function registerPatientInsuranceReferralQuery(registry) {
       const includeInactive = criteria.includeInactive ?? false;
       if (typeof includeInactive !== 'boolean') throw new QueryAuthorizationError('INVALID_QUERY_CRITERIA', 400);
       const result = await client.query(
-        "SELECT r.id::text AS referral_id, r.patient_id::text AS patient_id, r.insurer_id::text AS insurer_id, i.name AS insurer_name, r.contract_id::text AS contract_id, c.contract_number, r.referral_number, r.policy_number, r.issued_date_jalali::text AS issued_date_jalali, r.expiry_date_jalali::text AS expiry_date_jalali, r.status, r.notes, r.created_at_utc FROM dr.patient_insurance_referrals r JOIN dr.insurers i ON i.id = r.insurer_id LEFT JOIN dr.insurance_contracts c ON c.id = r.contract_id WHERE r.patient_id = $1::uuid AND ($2::boolean OR r.status = 'active') ORDER BY r.expiry_date_jalali DESC, r.created_at_utc DESC, r.id LIMIT $3",
+        "SELECT r.id::text AS referral_id, r.patient_id::text AS patient_id, r.insurer_id::text AS insurer_id, i.name AS insurer_name, r.contract_id::text AS contract_id, c.contract_number, r.referral_number, r.policy_number, r.issued_date_jalali::text AS issued_date_jalali, r.expiry_date_jalali::text AS expiry_date_jalali, r.status, r.notes, r.created_at_utc FROM dr.patient_insurance_referrals r JOIN dr.insurers i ON i.id = r.insurer_id LEFT JOIN dr.insurance_contracts c ON c.id = r.contract_id WHERE r.patient_id = $1::uuid AND ($2::boolean OR r.status = 'active') ORDER BY r.expiry_date_gregorian DESC, r.created_at_utc DESC, r.id LIMIT $3",
         [criteria.patientId, includeInactive, page.limit],
       );
       return { items: result.rows.map((r) => ({ referralId: r.referral_id, patientId: r.patient_id, insurerId: r.insurer_id, insurerName: r.insurer_name, contractId: r.contract_id, contractNumber: r.contract_number, referralNumber: r.referral_number, policyNumber: r.policy_number, issuedDateJalali: r.issued_date_jalali, expiryDateJalali: r.expiry_date_jalali, status: r.status, notes: r.notes, createdAt: r.created_at_utc })), nextCursor: null };
