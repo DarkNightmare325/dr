@@ -449,9 +449,9 @@ The certificate/key used by this integration path are the explicitly documented 
 
 ### 18.2 Verification status
 
-**Implementation committed; owner Windows/PostgreSQL verification pending.** Run `npm run test:postgres:local` after syncing this commit. The unit phase should include the 3 Client tests; PostgreSQL phase must pass the new Runtime-role HTTPS round trip with one test passed and zero skips.
+**Implementation committed; owner Windows/PostgreSQL verification pending.** Run `npm run test:postgres:local` after syncing this commit. In addition to the in-process pinned HTTPS Client/Runtime integration, the PostgreSQL phase now provisions a temporary LocalMachine-DPAPI Host identity, starts `src/main.mjs` as a separate Node process with the Runtime role, waits for pinned HTTPS health, logs in, reads the session, logs out and confirms the revocation in PostgreSQL. The same dedicated integration database is used; no persistent Host identity or clinic data is created.
 
 ### 18.3 Boundary
 
-This is an in-process integration test, not yet a clean separate OS process/service launch. Running `npm run setup:host-tls` for a disposable POC Host, starting the actual Host entry point, transferring its public trust bundle to a separate Client process and logging in against that process remain operational acceptance steps. No LAN listener, Electron UI wiring, Windows service identity or business CRUD API is enabled by this increment.
+The child-process test runs the real Host entry point as a separate Node process but still uses the current interactive Windows account, a temporary test identity and an in-process test Client. A Windows Service Control Manager install/start/stop/recovery proof, trust transfer between independently installed machines, and a durable Host certificate lifecycle remain open. No LAN listener, Electron UI wiring, Windows service identity or business CRUD API is enabled by this increment.
 

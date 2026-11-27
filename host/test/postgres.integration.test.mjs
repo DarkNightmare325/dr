@@ -1,13 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { createServer as createTcpServer } from 'node:net';
+import https from 'node:https';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { loadConfig } from '../src/config.mjs';
 import { runMigrations } from '../src/migrate.mjs';
 import { createHostServer } from '../src/host-server.mjs';
-import { createHostTrustBundle } from '../src/security/host-trust.mjs';
+import { createHostTrustBundle, createPinnedHttpsAgent } from '../src/security/host-trust.mjs';
+import { provisionHostTlsIdentity } from '../src/security/host-tls-identity.mjs';
 import { completeDeviceEnrollment as completeClientDeviceEnrollment, HostIdentityClient } from '../src/client/identity-client.mjs';
 import { createDeviceKeyPair, createDeviceRequestNonce, signDeviceChallenge, signDeviceRequest, hashOpaqueToken, hashPassword } from '../src/security/identity-crypto.mjs';
 import {
@@ -61,6 +67,79 @@ function signedDeviceRequestOptions({
 
 function fetchSignedDeviceRequest(url, options) {
   return fetch(url, signedDeviceRequestOptions({ ...options, url }));
+}
+
+
+async function reserveLoopbackPort() {
+  const server = createTcpServer();
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const port = server.address().port;
+  await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  return port;
+}
+
+function getPinnedHealth(url, agent) {
+  return new Promise((resolve, reject) => {
+    const request = https.get(url, { agent }, (response) => {
+      const chunks = [];
+      response.on('data', (chunk) => chunks.push(chunk));
+      response.once('error', reject);
+      response.once('end', () => {
+        try {
+          resolve({
+            statusCode: response.statusCode,
+            body: JSON.parse(Buffer.concat(chunks).toString('utf8')),
+          });
+        } catch {
+          reject(new Error('Separate Host process returned invalid health JSON.'));
+        }
+      });
+    });
+    request.once('error', reject);
+    request.setTimeout(2_000, () => request.destroy(new Error('Separate Host health request timed out.')));
+  });
+}
+
+async function waitForPinnedHostProcess({ child, url, agent, timeoutMs = 15_000 }) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError = null;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error('Separate Host process exited before HTTPS health became available.');
+    }
+    try {
+      const health = await getPinnedHealth(url, agent);
+      if (health.statusCode === 200
+        && health.body?.status === 'ok'
+        && health.body?.service === 'dr-clinic-host-poc') return health;
+      lastError = new Error('Host health endpoint did not return the expected status.');
+    } catch (error) {
+      lastError = error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error('Separate Host process did not become ready through pinned HTTPS: '
+    + (lastError?.message || 'timeout'));
+}
+
+async function stopHostChildProcess(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  child.kill('SIGTERM');
+  const graceful = await Promise.race([
+    exited.then(() => true),
+    new Promise((resolve) => setTimeout(() => resolve(false), 5_000)),
+  ]);
+  if (!graceful && child.exitCode === null && child.signalCode === null) {
+    child.kill();
+    await Promise.race([
+      exited,
+      new Promise((resolve) => setTimeout(resolve, 2_000)),
+    ]);
+  }
 }
 
 test('PostgreSQL 18 disposable integration: migrations, constraints, manager guard, audit and numbers', { skip: !enabled }, async () => {
@@ -1000,6 +1079,90 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         await new Promise((resolve, reject) => runtimeIdentityServer.close(
           (error) => error ? reject(error) : resolve(),
         ));
+      }
+
+
+      // Prove that the actual Host entry point can load its DPAPI LocalMachine
+      // identity in a separate Node process, accept a pinned HTTPS Client and
+      // complete a real Runtime-role login/session/logout against PostgreSQL.
+      const temporaryHostRoot = await mkdtemp(path.join(tmpdir(), 'dr-host-process-e2e-'));
+      const processIdentityPath = path.join(temporaryHostRoot, 'Host', 'host-tls-identity.json');
+      let processHost = null;
+      let processPinnedAgent = null;
+      let processClient = null;
+      try {
+        await provisionHostTlsIdentity({ filePath: processIdentityPath });
+        const processIdentityRecord = JSON.parse(await readFile(processIdentityPath, 'utf8'));
+        const processTrustBundle = createHostTrustBundle({
+          certificatePem: processIdentityRecord.certificatePem,
+          serverName: '127.0.0.1',
+        });
+        const processPort = await reserveLoopbackPort();
+        const processBaseUrl = 'https://127.0.0.1:' + processPort;
+        const hostDirectory = fileURLToPath(new URL('../', import.meta.url));
+        processHost = spawn(process.execPath, [
+          '--import',
+          fileURLToPath(new URL('../src/load-env.mjs', import.meta.url)),
+          fileURLToPath(new URL('../src/main.mjs', import.meta.url)),
+        ], {
+          cwd: hostDirectory,
+          env: {
+            ...process.env,
+            PGHOST: config.postgres.host,
+            PGPORT: String(config.postgres.port),
+            PGDATABASE: config.postgres.database,
+            PGUSER: 'dr_host_runtime',
+            PGPASSWORD: process.env.DR_HOST_RUNTIME_PASSWORD,
+            PGSSLMODE: 'disable',
+            DR_HOST_BIND_ADDRESS: '127.0.0.1',
+            DR_HOST_PORT: String(processPort),
+            DR_HOST_TLS_IDENTITY_FILE: processIdentityPath,
+          },
+          stdio: ['ignore', 'pipe', 'pipe'],
+          windowsHide: true,
+        });
+        let processOutput = '';
+        const appendProcessOutput = (chunk) => {
+          processOutput = (processOutput + chunk.toString('utf8')).slice(-4_000);
+        };
+        processHost.stdout.on('data', appendProcessOutput);
+        processHost.stderr.on('data', appendProcessOutput);
+        processPinnedAgent = createPinnedHttpsAgent(processTrustBundle);
+        await waitForPinnedHostProcess({
+          child: processHost,
+          url: processBaseUrl + '/health/live',
+          agent: processPinnedAgent,
+        });
+
+        processClient = new HostIdentityClient({
+          baseUrl: processBaseUrl,
+          trustBundle: processTrustBundle,
+          deviceIdentity: {
+            deviceId: initialDeviceId,
+            privateKeyPem: initialDeviceKeyPair.privateKeyPem,
+          },
+        });
+        const processSession = await processClient.login({
+          username: 'ClinicOwner',
+          password: initialManagerPassword,
+        });
+        assert.equal(processSession.userId, firstRun.managerUserId);
+        assert.equal(processSession.deviceId, initialDeviceId);
+        assert.equal(processSession.isManager, true);
+        const processSessionView = await processClient.getSession();
+        assert.equal(processSessionView.sessionId, processSession.sessionId);
+        assert.equal(await processClient.logout(), true);
+        const persistedProcessLogout = await pool.query(
+          'SELECT revoked_at IS NOT NULL AS revoked FROM dr.user_sessions WHERE session_id = $1',
+          [processSession.sessionId],
+        );
+        assert.equal(persistedProcessLogout.rows[0].revoked, true);
+        assert.match(processOutput, /HTTPS listening on 127\.0\.0\.1:/);
+      } finally {
+        processClient?.close();
+        processPinnedAgent?.destroy();
+        if (processHost) await stopHostChildProcess(processHost);
+        await rm(temporaryHostRoot, { recursive: true, force: true });
       }
     } finally {
       await runtimeIdentityPool.end();
