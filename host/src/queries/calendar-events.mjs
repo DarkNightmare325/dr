@@ -15,7 +15,7 @@ function decodeCursor(value) {
     if (Buffer.from(json, 'utf8').toString('base64url') !== value
       || !decoded || typeof decoded !== 'object' || Array.isArray(decoded)
       || Object.keys(decoded).sort().join(',') !== 'date,title'
-      || typeof decoded.date !== 'string' || !/^\d{4}-\\d{2}-\\d{2}$/.test(decoded.date)
+      || typeof decoded.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(decoded.date)
       || typeof decoded.title !== 'string' || decoded.title.length > 180) throw new Error('Invalid cursor');
     return decoded;
   } catch {
