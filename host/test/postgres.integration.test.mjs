@@ -483,7 +483,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       [canonicalPermissionIds],
     );
     assert.deepEqual(
-      canonicalCatalogue.rows.map((row) => row.permission_id),
+      canonicalCatalogue.rows.map((row) => row.permission_id).sort(),
       [...canonicalPermissionIds].sort(),
       'every current operation in the canonical matrix must exist in the database catalogue',
     );
@@ -507,11 +507,15 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       'WHERE permission_id = ANY($1::text[]) ORDER BY permission_id',
       [retiredPermissionIds],
     );
-    assert.deepEqual(
-      retiredCatalogue.rows,
-      [...retiredPermissionIds].sort().map((permission_id) => ({ permission_id, assignable: false })),
-      'all retired aliases must remain non-assignable in the live database catalogue',
+    const retiredById = new Map(
+      retiredCatalogue.rows.map((row) => [row.permission_id, row.assignable]),
     );
+    assert.equal(retiredById.size, retiredPermissionIds.length,
+      'all retired aliases must remain in the database catalogue');
+    for (const permissionId of retiredPermissionIds) {
+      assert.equal(retiredById.get(permissionId), false,
+        'retired alias must remain non-assignable: ' + permissionId);
+    }
     const identityTables = await pool.query(
       "SELECT to_regclass('dr.device_enrollment_challenges') AS challenges, " +
       "to_regclass('dr.devices') AS devices, " +
