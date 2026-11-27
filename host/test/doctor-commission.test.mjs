@@ -14,7 +14,7 @@ function payload(overrides = {}) {
   return {
     doctorStaffId:doctorId, effectiveFromJalali:'۱۴۰۵/۰۱/۰۱',
     effectiveToJalali:'1405-12-29', freeRate:'35.5', franchiseRate:'20',
-    insuranceRate:'15.75', insuranceBasis:'insurer_received',
+    insuranceRate:'15.75', insuranceBasis:'insurer_received', insurancePayoutBasis:'full_claimed',
     freePayoutCadence:'monthly', franchisePayoutCadence:'monthly',
     insurancePayoutCadence:'quarterly', ...overrides,
   };
@@ -35,7 +35,8 @@ test('doctor commission rate history stores normalized Jalali dates and exact pe
   assert.equal(result.insuranceRate,'15.75');
   assert.equal(calls[2].params[4],'35.50');
   assert.equal(calls[2].params[6],'15.75');
-  assert.equal(calls[2].params[10],'quarterly');
+  assert.equal(calls[2].params[8],'full_claimed');
+  assert.equal(calls[2].params[11],'quarterly');
 });
 
 test('doctor commission rate history rejects overlapping periods and invalid rates', async () => {
@@ -49,6 +50,9 @@ test('doctor commission rate history rejects overlapping periods and invalid rat
   await assert.rejects(command().operation({
     client:noOverlap,actor,payload:payload({insuranceRate:'100.01'}),
   }), {code:'INVALID_INSURANCE_COMMISSION_RATE'});
+  await assert.rejects(command().operation({
+    client:noOverlap,actor,payload:payload({insurancePayoutBasis:'whatever'}),
+  }), {code:'INVALID_INSURANCE_PAYOUT_BASIS'});
   await assert.rejects(command().operation({
     client:noOverlap,actor,payload:payload({effectiveToJalali:'1405-13-01'}),
   }), {code:'INVALID_COMMISSION_EFFECTIVE_TO'});
