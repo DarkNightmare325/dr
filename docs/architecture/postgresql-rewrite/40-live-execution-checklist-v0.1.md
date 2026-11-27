@@ -18,7 +18,7 @@ A check mark is never awarded for a document alone where the item requires worki
 
 - Implementation branch: `implementation/postgresql-host-poc-20261127`
 - Last owner-verified test baseline: `d2d023b30503e5d3af169f344b0e1cb08f9c2182`
-- Current implementation head: patient-directory first read slice `1b1e028540f8513d3b0619ee11781e7d19b8136e` (owner rerun pending)
+- Current implementation head: patient-directory first read slice `e30fcbce2752ed5f14c34bf8e513f6cf68839c1a` (owner rerun pending)
 - Checklist closure: **23 / 60 items verified (38%)**
 - In progress: **3 items**
 - Not started: **34 items**
@@ -131,12 +131,12 @@ Owner ran `npm run test:postgres:local` successfully:
 ## Patient directory first read slice — owner verification pending
 
 - Added migration `0009_patient_directory_foundation.sql` with typed patient identity/profile columns, required unique positive file numbers, optional unique normalized 10-digit national IDs, Jalali dates and a primary-doctor FK.
-- Added `patient.directory.search` to the existing signed HTTPS query registry. Search accepts file number, national ID, landline/mobile and first/last name; Persian/Arabic digits and common Arabic Yeh/Kaf variants normalize consistently.
+- Added `patient.directory.search` to the existing signed HTTPS query registry. Search accepts file number, national ID, landline/mobile and first/last name; Persian/Arabic digits and common Arabic Yeh/Kaf variants normalize consistently. Integration coverage exercises all five search paths and keyset pagination.
 - Query returns only patient ID, file number, names, phone/mobile, Jalali registration date and active state. National ID is searchable but not included in this directory projection; clinical history, address, notes, balances and installment data are not returned.
 - PostgreSQL Runtime receives column-level SELECT only for this projection and search fields. The integration suite proves unrelated columns and patient writes remain denied.
 - R-07 patient scopes are not yet implemented, so this initial query is Manager-only. Ordinary users fail closed; no hidden role-based access was added.
 - Patient create/edit, transactional file-number allocation, medical/dental/referral data, SQLite migration and full patient UI remain open. Item 34 is in progress, not complete; the 23/60 verified count is unchanged.
-- **Source head:** `1b1e028540f8513d3b0619ee11781e7d19b8136e`. Owner rerun is required before this slice is marked verified.
+- **Source head:** `e30fcbce2752ed5f14c34bf8e513f6cf68839c1a`. Owner rerun is required before this slice is marked verified.
 
 ## Next execution batch
 

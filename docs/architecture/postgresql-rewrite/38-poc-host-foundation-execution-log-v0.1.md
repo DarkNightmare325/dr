@@ -943,7 +943,7 @@ This closes owner verification for the signed HTTPS query route and account-dire
 
 ## 39. Patient-directory first read slice — implementation committed, owner validation pending
 
-Source head: `1b1e028540f8513d3b0619ee11781e7d19b8136e`.
+Source head: `e30fcbce2752ed5f14c34bf8e513f6cf68839c1a`.
 
 - Added migration `0009_patient_directory_foundation.sql` for relational patient identity/profile columns and a minimal staff identity anchor for the primary-doctor FK.
 - Added a partial unique index for non-null normalized patient national IDs, a unique positive BIGINT file number and a `patient_file_number` counter initialized at 1. The actual transactional number allocator is not implemented in this slice.
@@ -951,7 +951,7 @@ Source head: `1b1e028540f8513d3b0619ee11781e7d19b8136e`.
 - The result projection omits NID, address, clinical history, notes and financial balances. NID is used only in the search predicate for this query.
 - Runtime receives column-specific SELECT only. Patient writes and access to unrelated profile columns remain denied.
 - R-07 patient-resource scopes are not yet implemented; this first query is Manager-only and ordinary accounts fail closed.
-- Unit tests and live PostgreSQL integration assertions cover digit/name/phone matching, pagination, duplicate NID rejection, NID format validation and Runtime privilege boundaries.
+- Unit tests and live PostgreSQL integration assertions cover Persian/Arabic digit and name normalization, NID/landline/mobile/file-number matching, keyset pagination, duplicate NID rejection, NID format validation and Runtime privilege boundaries.
 - This source head is **not owner-verified** until the next local `npm run test:postgres:local` passes.
 
 The patient create/edit command, file-number allocator, full patient subresources and SQLite data migration remain open.
