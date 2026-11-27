@@ -36,7 +36,32 @@ export function registerInsurerReceivablesQuery(registry) {
         "SELECT i.id::text AS insurer_id, i.name AS insurer_name, count(e.id)::integer AS treatment_count, COALESCE(sum(e.amount_rial),0)::text AS claimed_rial, COALESCE(sum(COALESCE(a.allocated_rial,0)),0)::text AS allocated_to_claims_rial, COALESCE(sum(e.amount_rial - COALESCE(a.allocated_rial,0)),0)::text AS outstanding_rial, COALESCE(sum(e.amount_rial - COALESCE(a.allocated_rial,0)),0)::text AS receivable_rial, COALESCE(max(s.collected_rial),0)::text AS collected_rial, COALESCE(max(s.unapplied_credit_rial),0)::text AS unapplied_credit_rial FROM dr.insurers i JOIN dr.treatment_events t ON t.insurer_id = i.id JOIN dr.finance_ledger_entries e ON e.treatment_id = t.id AND e.account_type = 'insurer_receivable' LEFT JOIN LATERAL (SELECT sum(sa.amount_rial) AS allocated_rial FROM dr.insurer_settlement_allocations sa WHERE sa.receivable_entry_id = e.id) a ON TRUE LEFT JOIN LATERAL (SELECT COALESCE(sum(st.amount_rial),0) AS collected_rial, COALESCE(sum(st.amount_rial - COALESCE(x.allocated_rial,0)),0) AS unapplied_credit_rial FROM dr.insurer_settlements st LEFT JOIN LATERAL (SELECT sum(sa.amount_rial) AS allocated_rial FROM dr.insurer_settlement_allocations sa WHERE sa.settlement_id = st.id) x ON TRUE WHERE st.insurer_id = i.id) s ON TRUE WHERE ($1::uuid IS NULL OR i.id = $1::uuid) GROUP BY i.id, i.name ORDER BY i.name, i.id LIMIT $2",
         [insurerId, page.limit],
       );
-      return { items: result.rows.map((r) => ({ insurerId: r.insurer_id, insurerName: r.insurer_name, treatmentCount: r.treatment_count, claimedRial: r.claimed_rial, collectedRial: r.collected_rial, allocatedToClaimsRial: r.allocated_to_claims_rial, outstandingRial: r.outstanding_rial, receivableRial: r.receivable_rial, unappliedCreditRial: r.unapplied_credit_rial })), nextCursor: null };
+      const settlements = await client.query(
+        'SELECT st.id::text AS settlement_id,st.insurer_id::text AS insurer_id,st.amount_rial::text AS amount_rial,' +
+        'st.payment_method,st.payment_reference,st.payment_date_jalali::text AS recorded_date_jalali,' +
+        'COALESCE(latest.payment_date_jalali,st.payment_date_jalali)::text AS effective_date_jalali,' +
+        'latest.reason AS reconciliation_reason,latest.actor_label_snapshot AS reconciled_by,' +
+        'latest.created_at_utc AS reconciled_at_utc,COALESCE(alloc.allocated_rial,0)::text AS allocated_rial,' +
+        '(st.amount_rial-COALESCE(alloc.allocated_rial,0))::text AS unapplied_credit_rial ' +
+        'FROM dr.insurer_settlements st ' +
+        'LEFT JOIN LATERAL (SELECT x.payment_date_jalali,x.reason,x.actor_label_snapshot,x.created_at_utc ' +
+        'FROM dr.insurer_settlement_date_reconciliations x WHERE x.settlement_id=st.id ' +
+        'ORDER BY x.created_at_utc DESC,x.id DESC LIMIT 1) latest ON TRUE ' +
+        'LEFT JOIN LATERAL (SELECT sum(sa.amount_rial) AS allocated_rial FROM dr.insurer_settlement_allocations sa ' +
+        'WHERE sa.settlement_id=st.id) alloc ON TRUE ' +
+        'WHERE ($1::uuid IS NULL OR st.insurer_id=$1::uuid) ' +
+        'ORDER BY COALESCE(latest.payment_date_jalali,st.payment_date_jalali) DESC NULLS LAST,st.id DESC LIMIT $2',
+        [insurerId, Math.min(page.limit,100)],
+      );
+      const settlementHistory = settlements.rows.map((s)=>({
+        settlementId:s.settlement_id,insurerId:s.insurer_id,amountRial:s.amount_rial,
+        method:s.payment_method,reference:s.payment_reference,
+        recordedDateJalali:s.recorded_date_jalali,effectiveDateJalali:s.effective_date_jalali,
+        reconciliationReason:s.reconciliation_reason,reconciledBy:s.reconciled_by,
+        reconciledAtUtc:s.reconciled_at_utc,allocatedRial:s.allocated_rial,
+        unappliedCreditRial:s.unapplied_credit_rial,
+      }));
+      return { items: result.rows.map((r) => ({ insurerId: r.insurer_id, insurerName: r.insurer_name, treatmentCount: r.treatment_count, claimedRial: r.claimed_rial, collectedRial: r.collected_rial, allocatedToClaimsRial: r.allocated_to_claims_rial, outstandingRial: r.outstanding_rial, receivableRial: r.receivable_rial, unappliedCreditRial: r.unapplied_credit_rial, settlementHistory:settlementHistory.filter((s)=>s.insurerId===r.insurer_id) })), nextCursor: null };
     },
   }));
   return registry;
