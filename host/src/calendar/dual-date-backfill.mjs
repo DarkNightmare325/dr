@@ -30,24 +30,29 @@ export async function backfillDualCalendarDates(pool) {
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock($1::bigint)', [BACKFILL_LOCK_KEY]);
     for (const pair of DATE_PAIRS) {
-      const selected = await client.query(
-        'SELECT ' + pair.id + '::text AS id, ' + pair.jalali + '::text AS jalali ' +
-        'FROM ' + pair.table + ' WHERE ' + pair.jalali + ' IS NOT NULL AND ' +
-        pair.gregorian + ' IS NULL ORDER BY ' + pair.id,
-      );
-      const updates = selected.rows.map((row) => ({
-        id: row.id,
-        gregorian: jalaliToGregorianIsoDate(row.jalali),
-      }));
+      let cursor = null;
       let updated = 0;
-      if (updates.length) {
+      while (true) {
+        const selected = await client.query(
+          'SELECT ' + pair.id + '::text AS id, ' + pair.jalali + '::text AS jalali ' +
+          'FROM ' + pair.table + ' WHERE ' + pair.jalali + ' IS NOT NULL AND ' +
+          pair.gregorian + ' IS NULL AND ($1::uuid IS NULL OR ' + pair.id + ' > $1::uuid) ' +
+          'ORDER BY ' + pair.id + ' LIMIT 500',
+          [cursor],
+        );
+        if (selected.rowCount === 0) break;
+        const updates = selected.rows.map((row) => ({
+          id: row.id,
+          gregorian: jalaliToGregorianIsoDate(row.jalali),
+        }));
         const result = await client.query(
           'UPDATE ' + pair.table + ' AS target SET ' + pair.gregorian + ' = batch.gregorian ' +
           'FROM jsonb_to_recordset($1::jsonb) AS batch(id uuid, gregorian date) ' +
           'WHERE target.' + pair.id + ' = batch.id AND target.' + pair.gregorian + ' IS NULL',
           [JSON.stringify(updates)],
         );
-        updated = result.rowCount;
+        updated += result.rowCount;
+        cursor = selected.rows[selected.rows.length - 1].id;
       }
       counts[pair.table + '.' + pair.jalali] = updated;
     }
