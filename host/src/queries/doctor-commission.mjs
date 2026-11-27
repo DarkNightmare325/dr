@@ -71,7 +71,7 @@ export function registerDoctorCommissionQuery(registry) {
         'SELECT r.id::text AS id,r.doctor_staff_id::text AS doctor_staff_id,s.full_name AS doctor_name,' +
         'r.effective_from_jalali::text AS effective_from_jalali,r.effective_to_jalali::text AS effective_to_jalali,' +
         'r.free_rate::text AS free_rate,r.franchise_rate::text AS franchise_rate,r.insurance_rate::text AS insurance_rate,' +
-        'r.insurance_basis,r.free_payout_cadence,r.franchise_payout_cadence,r.insurance_payout_cadence ' +
+        'r.insurance_basis,r.insurance_payout_basis,r.free_payout_cadence,r.franchise_payout_cadence,r.insurance_payout_cadence ' +
         'FROM dr.doctor_commission_rate_history r JOIN dr.staff_members s ON s.id=r.doctor_staff_id ' +
         'WHERE ($1::uuid IS NULL OR r.doctor_staff_id=$1::uuid) ' +
         'AND ($2::text IS NULL OR (r.effective_from_jalali::text <= ($2 || \'-32\') ' +
@@ -103,7 +103,7 @@ export function registerDoctorCommissionQuery(registry) {
           id:r.id,doctorStaffId:r.doctor_staff_id,doctorName:r.doctor_name,
           effectiveFromJalali:r.effective_from_jalali,effectiveToJalali:r.effective_to_jalali,
           freeRate:r.free_rate,franchiseRate:r.franchise_rate,insuranceRate:r.insurance_rate,
-          insuranceBasis:r.insurance_basis,freePayoutCadence:r.free_payout_cadence,
+          insuranceBasis:r.insurance_basis,insurancePayoutBasis:r.insurance_payout_basis,freePayoutCadence:r.free_payout_cadence,
           franchisePayoutCadence:r.franchise_payout_cadence,insurancePayoutCadence:r.insurance_payout_cadence,
         })),
         payments:payments.rows.map((r)=>({
