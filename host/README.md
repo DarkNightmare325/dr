@@ -71,6 +71,7 @@ The disposable POC now includes `src/client/identity-client.mjs`. It is intended
 - Performs the device-challenge + password login sequence, holds the opaque access token only in the Client object's private main-process memory, retrieves the authoritative session and logs out.
 - Provides Manager-only API calls for enrollment challenge creation and device revocation.
 - Exposes a separate `completeDeviceEnrollment()` helper for the new device's one-time Manager-approved challenge proof. It does not add enrolled-device request headers to that one exception route.
+- Exposes `createHostIdentityClientFromFiles()` for trusted main-process startup. It validates a bounded out-of-band trust-bundle file and exact HTTPS origin before unlocking the DPAPI CurrentUser-protected device identity file, then constructs the Client without returning the private key to its caller.
 - Bounds request/response sizes and request timeout, rejects redirects, and returns typed API/transport errors without logging credentials.
 
 The Client adapter includes tests against a local pinned HTTPS fixture for the complete challenge/password/session/logout flow and new-device enrollment proof. It is not yet wired into the existing Electron application's current SQLite IPC/storage path; that path remains unchanged and must not be mixed with this POC. A later migration step will replace the UI data adapter with typed Host commands after the command/permission contract is implemented and verified.
