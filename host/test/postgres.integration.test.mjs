@@ -1871,8 +1871,14 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         processPinnedAgent?.destroy();
         if (processHost) {
           const shutdownResult = await stopHostChildProcess(processHost);
-          assert.equal(shutdownResult.graceful, true,
-            'Host must honor the same stdin shutdown command used by the Windows SCM supervisor.');
+          assert.equal(
+            shutdownResult.graceful,
+            true,
+            'Host must honor the same stdin shutdown command used by the Windows SCM supervisor. '
+              + 'exitCode=' + shutdownResult.exitCode
+              + ', signalCode=' + shutdownResult.signalCode
+              + '. Captured Host output: ' + (processOutput || '(none)'),
+          );
           assert.equal(shutdownResult.exitCode, 0);
         }
         await rm(temporaryHostRoot, { recursive: true, force: true });
