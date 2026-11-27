@@ -62,7 +62,11 @@ export async function editPatientDentalChart({ client, actor, payload }) {
     'ON CONFLICT (patient_id, tooth_number, surface_code) DO UPDATE SET ' +
     'surface_state = EXCLUDED.surface_state, last_changed_by_user_id = EXCLUDED.last_changed_by_user_id, ' +
     'last_changed_at_utc = EXCLUDED.last_changed_at_utc RETURNING tooth_number',
-    [normalized.patientId, JSON.stringify(normalized.surfaces), actor.userId],
+    [normalized.patientId, JSON.stringify(normalized.surfaces.map((surface) => ({
+      tooth_number: surface.toothNumber,
+      surface_code: surface.surfaceCode,
+      surface_state: surface.surfaceState,
+    }))), actor.userId],
   );
   if (result.rowCount !== normalized.surfaces.length) fail('PATIENT_NOT_FOUND', 404);
   return { entityId: normalized.patientId, updatedSurfaces: result.rowCount };
