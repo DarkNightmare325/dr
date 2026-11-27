@@ -78,3 +78,10 @@ Remaining payroll limitations: commission accrual calculation and settlement are
 
 
 Migration `0043_staff_compensation_append_only.sql` now enforces the same append-only rule at the database layer for compensation terms. A rate change must be represented by a new effective-dated term; existing historical terms cannot be edited or deleted.
+
+
+## Doctor commission rate history command — 2026-11-27
+
+A manager-only `payroll.doctor.commission.manage` command is now registered. It creates immutable effective-dated rate records for the three commission buckets (free, franchise, insurance), their individual payout cadences, and the insurance basis. It normalizes Jalali dates, validates percentages to two decimal places without floating-point money arithmetic, locks the doctor row to serialize concurrent edits, and rejects overlapping effective ranges. Tests cover Persian-digit date normalization, exact percentage storage, invalid rates/dates, overlap rejection and Manager scope.
+
+This is rate-history administration only. Commission accrual calculation, quarter/month eligibility, insurer receipt-date policy, allocations, payment posting and reconciliation remain unfinished. The source analysis explicitly leaves the receipt-period assignment rule unresolved; no assumption is encoded by this command.
