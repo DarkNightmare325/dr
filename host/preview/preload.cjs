@@ -7,5 +7,7 @@ contextBridge.exposeInMainWorld('hostPreview', Object.freeze({
   searchPatients: (search) => ipcRenderer.invoke('dr-host-preview:search-patients', search),
   createPatient: (idempotencyKey, payload) =>
     ipcRenderer.invoke('dr-host-preview:create-patient', idempotencyKey, payload),
+  refreshCalendar: (year) => ipcRenderer.invoke('dr-host-preview:refresh-calendar', year),
+  getCalendarEvents: (year) => ipcRenderer.invoke('dr-host-preview:get-calendar-events', year),
   logout: () => ipcRenderer.invoke('dr-host-preview:logout'),
 }));
