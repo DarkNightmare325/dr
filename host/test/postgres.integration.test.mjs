@@ -299,6 +299,17 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       sql: commandAuthorizationMigrationSql,
       checksum: createHash('sha256').update(commandAuthorizationMigrationSql, 'utf8').digest('hex'),
     };
+    const migrationsThroughCommandAuthorization = [
+      migrationOne, identityMigration, authMigration, runtimePrivilegesMigration,
+      requestProofMigration, commandAuthorizationMigration,
+    ];
+    const commandAuthorizationMigrationRun = await runMigrations(pool, migrationsThroughCommandAuthorization);
+    assert.ok(commandAuthorizationMigrationRun.applied.length === 0
+      || (commandAuthorizationMigrationRun.applied.length === 1
+        && commandAuthorizationMigrationRun.applied[0] === commandAuthorizationMigrationName));
+    const commandAuthorizationMigrationRepeat = await runMigrations(pool, migrationsThroughCommandAuthorization);
+    assert.deepEqual(commandAuthorizationMigrationRepeat.applied, []);
+
     const jalaliDateMigrationName = '0007_jalali_date_domain.sql';
     const jalaliDateMigrationSql = await readFile(path.join(migrationsDirectory, jalaliDateMigrationName), 'utf8');
     const jalaliDateMigration = {
@@ -307,18 +318,15 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       sql: jalaliDateMigrationSql,
       checksum: createHash('sha256').update(jalaliDateMigrationSql, 'utf8').digest('hex'),
     };
-    const migrationsThroughJalaliDate = [
-      migrationOne, identityMigration, authMigration, runtimePrivilegesMigration,
-      requestProofMigration, commandAuthorizationMigration, jalaliDateMigration,
-    ];
-    const commandAuthorizationMigrationRun = await runMigrations(pool, migrationsThroughJalaliDate);
-    assert.ok(commandAuthorizationMigrationRun.applied.length === 0
-      || (commandAuthorizationMigrationRun.applied.length === 1
-        && commandAuthorizationMigrationRun.applied[0] === commandAuthorizationMigrationName));
-    const commandAuthorizationMigrationRepeat = await runMigrations(pool, migrationsThroughJalaliDate);
-    assert.deepEqual(commandAuthorizationMigrationRepeat.applied, []);
+    const migrationsThroughJalaliDate = [...migrationsThroughCommandAuthorization, jalaliDateMigration];
+    const jalaliDateMigrationRun = await runMigrations(pool, migrationsThroughJalaliDate);
+    assert.ok(jalaliDateMigrationRun.applied.length === 0
+      || (jalaliDateMigrationRun.applied.length === 1
+        && jalaliDateMigrationRun.applied[0] === jalaliDateMigrationName));
+    const jalaliDateMigrationRepeat = await runMigrations(pool, migrationsThroughJalaliDate);
+    assert.deepEqual(jalaliDateMigrationRepeat.applied, []);
 
-    const jalaliProbeYears = [1, 2, 4, 1399, 1400, 1403, 1404, 1405, 1406, 1634, 1635, 1636, 3176, 3177];
+    const jalaliProbeYears = [1, 2, 4, 1399, 1400, 1403, 1404, 1405, 1406, 1407, 1408, 1634, 1635, 1636, 3176, 3177];
     const jalaliProbes = [];
     for (const year of jalaliProbeYears) {
       for (let month = 1; month <= 12; month += 1) {
@@ -893,10 +901,10 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     ]));
     const rollbackCheck = await pool.query(`
       SELECT to_regclass('dr.poc_should_rollback') AS table_name,
-             (SELECT count(*) FROM dr_meta.dr_schema_migrations WHERE version = 7) AS version_seven_count
+             (SELECT count(*) FROM dr_meta.dr_schema_migrations WHERE version = 8) AS version_eight_count
     `);
     assert.equal(rollbackCheck.rows[0].table_name, null);
-    assert.equal(rollbackCheck.rows[0].version_seven_count, '0');
+    assert.equal(rollbackCheck.rows[0].version_eight_count, '0');
 
     const runtimeConfig = loadConfig({
       ...process.env,

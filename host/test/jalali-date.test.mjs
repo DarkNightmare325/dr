@@ -36,9 +36,11 @@ test('legacy Persian and Arabic-Indic date input normalizes to canonical ASCII',
 test('Borkowski leap-year and month lengths match known year boundaries', () => {
   assert.equal(isLeapJalaliYear(1404), false);
   assert.equal(isLeapJalaliYear(1405), false);
-  assert.equal(isLeapJalaliYear(1406), true);
+  assert.equal(isLeapJalaliYear(1406), false);
+  assert.equal(isLeapJalaliYear(1408), true);
   assert.equal(daysInJalaliMonth(1405, 12), 29);
-  assert.equal(daysInJalaliMonth(1406, 12), 30);
+  assert.equal(daysInJalaliMonth(1406, 12), 29);
+  assert.equal(daysInJalaliMonth(1408, 12), 30);
 });
 
 test('official-year anchor dates and weekdays convert consistently', () => {
@@ -60,12 +62,13 @@ test('day arithmetic crosses month and year boundaries without Gregorian millise
 test('month arithmetic clamps to the final day of a shorter Jalali month', () => {
   assert.equal(addJalaliMonths('1405-06-31', 1), '1405-07-30');
   assert.equal(addJalaliMonths('1405-11-30', 1), '1405-12-29');
-  assert.equal(addJalaliMonths('1406-11-30', 1), '1406-12-30');
+  assert.equal(addJalaliMonths('1406-11-30', 1), '1406-12-29');
+  assert.equal(addJalaliMonths('1408-11-30', 1), '1408-12-30');
   assert.equal(addJalaliMonths('1405-01-31', -1), '1404-12-29');
 });
 
 test('clinic-local current date uses Gregorian parts then the single Jalali engine', () => {
-  const now = new Date('2026-03-20T20:00:00.000Z');
+  const now = new Date('2026-03-20T22:00:00.000Z');
   assert.equal(getCurrentJalaliDate({ timeZone: 'Asia/Tehran', now }), '1405-01-01');
   assert.equal(getCurrentJalaliDate({ timeZone: 'UTC', now }), '1404-12-29');
   assert.throws(() => getCurrentJalaliDate({ timeZone: 'Not/A_Zone', now }), RangeError);
