@@ -28,3 +28,15 @@ The existing `insurance_basis` field remains the basis selector for the legacy/o
 ## Treatment financial source snapshots
 
 Migration `0049_treatment_financial_snapshots.sql` adds one immutable, append-only financial snapshot per posted treatment. It preserves gross service value, patient share before and after treatment discount, insurer share, discount amount/category/reason, full-discount status and IRR currency. Database checks enforce gross = patient share before discount + insurer share, and patient share after discount = patient share before discount - treatment discount. Ordinary treatment posting now requires these source values and derives the net patient receivable; a full-discount treatment stores its gross commission basis without creating a patient receivable. Mode D continues to derive its split only from its immutable insurer tariff snapshot and stores a zero-discount financial snapshot. Conflicting caller-supplied net amounts are rejected. This is the required source layer; automatic accrual generation remains a separate next step.
+
+
+## Automatic commission accrual generation
+
+`payroll.doctor.commission.accrual.generate` is Manager-only and accepts one Jalali month key (`YYYY-MM`). It is safe to rerun: every accrual is keyed by doctor, bucket, period and stable source version, and conflicting repeats are ignored. The three buckets are generated independently:
+
+- **Free:** gross treatment value for a full-discount treatment, using the free rate effective on the service date.
+- **Franchise:** patient share after treatment discount, using the franchise rate effective on the service date; full-discount treatments are excluded from this bucket.
+- **Insurance — full_claimed:** full posted insurer receivable in the treatment's Jalali month.
+- **Insurance — collected_only:** actual insurer settlement allocation in the settlement's Jalali business month. The rate is still selected from the treatment service date's effective rate record; receipt date controls only when the collected commission is recognized.
+
+Rates are converted to integer basis points and commissions are rounded to the nearest Rial using integer arithmetic. The accrual command writes separate immutable rows and returns totals by bucket. Payout cadence remains attached to the effective rate record; payment-period enforcement, reversals/corrections, and polished UI remain open work. Legacy insurer remittances with no reconciled business date are excluded from collected-only accruals until corrected.
