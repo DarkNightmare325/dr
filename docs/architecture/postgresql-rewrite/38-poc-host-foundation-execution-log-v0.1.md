@@ -786,3 +786,36 @@ The integration uses only temporary Host/client identity files and synthetic Man
 ### 29.3 Pre-test source review correction
 
 Before asking for the owner run, the integration assertion's regular-expression escaping was corrected and the ESM import block was normalized. The exact-origin unit test also now verifies that a renderer-configured Host URL cannot differ from the Main-process expected origin.
+
+
+## 30. Electron Host bridge integration — Windows/PostgreSQL verification passed (2026-11-27)
+
+The owner updated the isolated worktree to `87c29ead992eed042d6a568586963ed1dd04afa9` and ran `npm run test:postgres:local`.
+
+### 30.1 Results
+
+| Check | Result | Evidence |
+|---|---|---|
+| `npm run check` | PASS | Host, Electron Main/Preload and bridge source/test syntax checks completed |
+| `npm run check:windows-service` | PASS | `WINDOWS_HOST_SERVICE_SOURCE_CHECKS_PASSED`; temporary C# service wrapper compiled (SHA-256 `4bc906acb27c0f4d3eb6a1b386a39ec687e776a1584f2f806597e7d7f043133e`) |
+| `npm test` | PASS | 86 discovered; 85 passed, 0 failed, 1 expected PostgreSQL integration skip during the unit-only phase |
+| `npm run test:postgres` | PASS | PostgreSQL 18 disposable integration: 1 passed, 0 failed, 0 skipped |
+| Full `npm run test:postgres:local` | PASS | `SUCCESS: all local Host checks and PostgreSQL integration tests passed.` |
+
+The integration target was `dr_host_integration_poc` using `dr_host_migrator`; the persistent `dr_host_poc` database was not reset.
+
+### 30.2 End-to-end bridge evidence
+
+The PostgreSQL integration now invokes the actual `electron/host-poc-bridge.cjs` handlers through the test IPC harness while a separate real HTTPS Host child process is running. The test uses the actual file-backed Client factory, temporary DPAPI-protected device identity and pinned Host trust. It completed login, session retrieval and logout through the bridge channels, confirmed the access token is absent from the renderer-facing IPC result, and verified that the PostgreSQL session record was revoked.
+
+The nine bridge unit cases also pass, including disabled-by-default behavior, untrusted-renderer rejection, exact-origin enforcement, rejection of renderer-supplied identity/permission/URL authority and safe Client disposal.
+
+### 30.3 Boundaries and remaining evidence
+
+- The Windows service source/temporary C# compile check is not proof of clean-machine service installation, boot, user logout, unexpected process recovery or upgrade/uninstall.
+- The IPC integration uses a controlled test harness; it is not a launch of the packaged Electron desktop executable and does not prove the native renderer/login UI path.
+- No LAN listener or remote client was enabled.
+- No production SQLite database, clinic record, production installer or live migration was accessed.
+- The existing persistent POC PostgreSQL database/volume was not dropped or reset.
+
+**Status:** checklist items 21–23 are VERIFIED at the POC boundary. Native Electron runtime/UI integration and the full Windows service lifecycle remain open (see document 40).

@@ -58,6 +58,7 @@ Implementation evidence is recorded only against the dedicated POC branch and di
 | [36 — Jalali calendar engine and business arithmetic decision](36-jalali-calendar-engine-and-business-arithmetic-decision-v0.1.md) | Recommends one pinned Borkowski engine, canonical Jalali storage, exact month clamping, contract/referral arithmetic, cross-engine tests and links to the primary official 1405/1406 calendar PDFs |
 | [37 — Analysis closure and disposable POC contract](37-analysis-closure-and-poc-execution-contract-v0.1.md) | Freezes the correct source baseline, records confirmed/deferred requirements, defines technical risks and the bounded PostgreSQL/Host POC exit criteria |
 | [38 — PostgreSQL Host POC foundation execution log](38-poc-host-foundation-execution-log-v0.1.md) | Records the committed Host foundation, local test evidence, blocked Actions runner attempt and remaining PostgreSQL verification gates |
+| [40 — Live PostgreSQL rewrite execution checklist](40-live-execution-checklist-v0.1.md) | One 60-item, evidence-backed status board for implementation batches, verified work and sale-readiness gates |
 | [39 — Three deployment profiles and installer contract](39-three-deployment-profiles-and-installer-contract-v0.1.md) | Formalizes Standalone, Host + Client on the primary laptop, and Dedicated Host + remote Clients, including profile transitions and install acceptance tests |
 
 ## Confirmed authorization decisions
