@@ -3,7 +3,7 @@
 const path = require('node:path');
 
 const DEFAULT_HOST_URL = 'https://127.0.0.1:48321';
-const OPERATION_ID_PATTERN = /^[a-z][a-z0-9_]*(?:\\.[a-z0-9_]+)*$/;
+const OPERATION_ID_PATTERN = /^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_OPERATION_BODY_BYTES = 24 * 1024;
 const SESSION_FIELDS = [
