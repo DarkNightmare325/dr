@@ -115,14 +115,40 @@ export function parseQueryEnvelope(requestBodyBytes) {
   });
 }
 
-function serializeQueryResult(value) {
+function serializeQueryResult(value, { queryId, requestId, page }) {
   if (!value || typeof value !== 'object' || Array.isArray(value)
     || Object.getPrototypeOf(value) !== Object.prototype) {
     throw new QueryAuthorizationError('INVALID_QUERY_RESULT', 500);
   }
+  for (const key of Object.keys(value)) {
+    if (!['items', 'nextCursor'].includes(key)) {
+      throw new QueryAuthorizationError('INVALID_QUERY_RESULT', 500);
+    }
+  }
+  if (!Array.isArray(value.items) || value.items.length > page.limit) {
+    throw new QueryAuthorizationError('INVALID_QUERY_PAGE_RESULT', 500);
+  }
+  for (const item of value.items) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)
+      || Object.getPrototypeOf(item) !== Object.prototype) {
+      throw new QueryAuthorizationError('INVALID_QUERY_ROW', 500);
+    }
+  }
+  const nextCursor = value.nextCursor === undefined ? null : value.nextCursor;
+  if (nextCursor !== null && (typeof nextCursor !== 'string' || !CURSOR_PATTERN.test(nextCursor))) {
+    throw new QueryAuthorizationError('INVALID_QUERY_CURSOR_RESULT', 500);
+  }
+
+  const response = {
+    version: 1,
+    queryId,
+    requestId,
+    items: value.items,
+    page: { limit: page.limit, nextCursor },
+  };
   let encoded;
   try {
-    encoded = JSON.stringify(value);
+    encoded = JSON.stringify(response);
   } catch {
     throw new QueryAuthorizationError('INVALID_QUERY_RESULT', 500);
   }
@@ -269,7 +295,7 @@ export async function executeAuthorizedQuery(pool, input = {}) {
       criteria: envelope.criteria,
       page: envelope.page,
     });
-    const snapshot = serializeQueryResult(result);
+    const snapshot = serializeQueryResult(result, { queryId, requestId, page: envelope.page });
     await client.query('COMMIT');
     transactionOpen = false;
     return snapshot;

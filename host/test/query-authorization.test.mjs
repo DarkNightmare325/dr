@@ -160,11 +160,15 @@ test('Manager query runs in a read-only transaction with trusted actor and bound
       assert.equal(context.queryId, QUERY);
       assert.equal(context.page.limit, 20);
       assert.equal(context.criteria.search, 'test');
-      return { items: [{ fileNumber: '1' }], page: { limit: 20, nextCursor: null } };
+      return { items: [{ fileNumber: '1' }], nextCursor: null };
     },
   }));
   assert.equal(called, true);
+  assert.equal(result.version, 1);
+  assert.equal(result.queryId, QUERY);
+  assert.match(result.requestId, /^[0-9a-f-]{36}$/i);
   assert.deepEqual(result.items, [{ fileNumber: '1' }]);
+  assert.deepEqual(result.page, { limit: 20, nextCursor: null });
   assert.equal(mock.committed, true);
   assert.equal(mock.rolledBack, false);
   assert.equal(mock.released, true);
@@ -272,9 +276,41 @@ test('query handler errors and oversized results roll back and release the clien
   const oversized = mockPool();
   await assert.rejects(
     executeAuthorizedQuery(oversized.pool, input({
-      query: async () => ({ rows: ['x'.repeat(65 * 1024)] }),
+      query: async () => ({ items: [{ value: 'x'.repeat(65 * 1024) }], nextCursor: null }),
     })),
     (error) => error instanceof QueryAuthorizationError && error.code === 'QUERY_RESULT_TOO_LARGE',
   );
   assert.equal(oversized.rolledBack, true);
+});
+
+
+test('query responses enforce the requested row limit and exact response contract', async () => {
+  const tooMany = mockPool();
+  await assert.rejects(
+    executeAuthorizedQuery(tooMany.pool, input({
+      query: async () => ({ items: Array.from({ length: 21 }, (_, index) => ({ index })), nextCursor: null }),
+    })),
+    (error) => error instanceof QueryAuthorizationError && error.code === 'INVALID_QUERY_PAGE_RESULT',
+  );
+  const extra = mockPool();
+  await assert.rejects(
+    executeAuthorizedQuery(extra.pool, input({
+      query: async () => ({ items: [], nextCursor: null, totalRows: 1000 }),
+    })),
+    (error) => error instanceof QueryAuthorizationError && error.code === 'INVALID_QUERY_RESULT',
+  );
+  const malformedCursor = mockPool();
+  await assert.rejects(
+    executeAuthorizedQuery(malformedCursor.pool, input({
+      query: async () => ({ items: [], nextCursor: 'not a cursor!' }),
+    })),
+    (error) => error instanceof QueryAuthorizationError && error.code === 'INVALID_QUERY_CURSOR_RESULT',
+  );
+  const invalidRow = mockPool();
+  await assert.rejects(
+    executeAuthorizedQuery(invalidRow.pool, input({
+      query: async () => ({ items: [['not', 'an', 'object']], nextCursor: null }),
+    })),
+    (error) => error instanceof QueryAuthorizationError && error.code === 'INVALID_QUERY_ROW',
+  );
 });
