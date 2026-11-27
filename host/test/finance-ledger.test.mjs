@@ -152,15 +152,16 @@ test('duplicate external payment reference is rejected for the same patient', as
 });
 
 test('insurer settlement allocates FIFO against only that insurer receivables', async () => {
+  let callsForSettlementDate = null;
   const registry = registerFinanceCommands(new Map());
   const allocations = [];
   const result = await registry.get('finance.insurer_payment.record').operation({
     actor: { userId: actorId },
-    payload: { insurerId: patientId, amountRial: '1200', method: 'transfer', reference: 'BANK-9' },
+    payload: { insurerId: patientId, amountRial: '1200', method: 'transfer', reference: 'BANK-9', paymentDateJalali: '1405/02/20' },
     client: { query: async (sql, params) => {
       if (sql.includes('FROM dr.insurers')) return { rowCount: 1, rows: [{ id: patientId }] };
       if (sql.includes('FROM dr.insurer_settlements WHERE')) return { rowCount: 0, rows: [] };
-      if (sql.includes('INSERT INTO dr.insurer_settlements')) return { rowCount: 1, rows: [{ id: params[0] }] };
+      if (sql.includes('INSERT INTO dr.insurer_settlements')) { callsForSettlementDate = params; return { rowCount: 1, rows: [{ id: params[0] }] }; }
       if (sql.includes('FROM dr.finance_ledger_entries e JOIN dr.treatment_events')) return { rowCount: 1, rows: [{ id: treatmentId, amount_rial: '900', allocated: '100' }] };
       if (sql.includes('INSERT INTO dr.insurer_settlement_allocations')) allocations.push(params);
       return { rowCount: 1, rows: [] };
@@ -169,4 +170,18 @@ test('insurer settlement allocates FIFO against only that insurer receivables', 
   assert.equal(allocations[0][3], '800');
   assert.equal(result.allocatedRial, '800');
   assert.equal(result.unappliedCreditRial, '400');
+  const settlementInsert = callsForSettlementDate;
+  assert.ok(settlementInsert);
+  assert.equal(settlementInsert[7], '1405-02-20');
+  assert.equal(settlementInsert[8], '2026-05-10');
+});
+
+
+test('insurer settlement requires a valid Jalali business date', async () => {
+  const command = registerFinanceCommands(new Map()).get('finance.insurer_payment.record');
+  await assert.rejects(command.operation({
+    actor: { userId: actorId },
+    payload: { insurerId: patientId, amountRial: '100', method: 'transfer', paymentDateJalali: '1405-13-01' },
+    client: { query: async () => ({ rowCount: 1, rows: [{ id: patientId }] }) },
+  }), (error) => error.code === 'INVALID_INSURER_PAYMENT_DATE');
 });
