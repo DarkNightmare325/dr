@@ -94,4 +94,5 @@ test('Jalali and Gregorian conversion round-trips every day across cycle and ran
 test('formatting rejects invalid numeric components', () => {
   assert.equal(formatJalaliDate({ year: 1405, month: 8, day: 20 }), '1405-08-20');
   assert.throws(() => formatJalaliDate({ year: 1405, month: 13, day: 1 }), RangeError);
+  assert.throws(() => addJalaliMonths('1405-01-01', Number.MAX_SAFE_INTEGER), RangeError);
 });
