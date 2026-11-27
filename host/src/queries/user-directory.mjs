@@ -1,5 +1,6 @@
 import { QueryAuthorizationError } from '../security/query-authorization.mjs';
 import { registerPatientDirectoryQuery } from './patient-directory.mjs';
+import { registerPatientProfileQuery } from './patient-profile.mjs';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const QUERY_ID = 'user.directory.view';
@@ -54,11 +55,6 @@ function normalizeCriteria(criteria) {
   return { search, includeInactive };
 }
 
-/**
- * The first concrete, permission-bound Host read projection.
- * It deliberately exposes only account-directory fields; secret/auth columns
- * are not selected and are never serialized into the response.
- */
 export function createCoreQueryRegistry() {
   const registry = new Map();
   registry.set(QUERY_ID, Object.freeze({
@@ -103,5 +99,6 @@ export function createCoreQueryRegistry() {
     },
   }));
   registerPatientDirectoryQuery(registry);
+  registerPatientProfileQuery(registry);
   return registry;
 }
