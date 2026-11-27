@@ -73,7 +73,7 @@ The disposable POC now includes `src/client/identity-client.mjs`. It is intended
 - Exposes a separate `completeDeviceEnrollment()` helper for the new device's one-time Manager-approved challenge proof. It does not add enrolled-device request headers to that one exception route.
 - Bounds request/response sizes and request timeout, rejects redirects, and returns typed API/transport errors without logging credentials.
 
-The Client adapter is tested against a local pinned HTTPS fixture, including complete challenge/password/session/logout flow and new-device enrollment proof. It is not yet wired into the existing Electron application's current SQLite IPC/storage path; that path remains unchanged and must not be mixed with this POC. A later migration step will replace the UI data adapter with typed Host commands after the command/permission contract is implemented and verified.
+The Client adapter includes tests against a local pinned HTTPS fixture for the complete challenge/password/session/logout flow and new-device enrollment proof. It is not yet wired into the existing Electron application's current SQLite IPC/storage path; that path remains unchanged and must not be mixed with this POC. A later migration step will replace the UI data adapter with typed Host commands after the command/permission contract is implemented and verified.
 
 ## First-run Manager/device bootstrap
 
