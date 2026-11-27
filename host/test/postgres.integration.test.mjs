@@ -45,18 +45,21 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
 
     // The integration database is disposable. Reset only its dedicated application
     // schemas so repeated runs cannot inherit migration history from an earlier run.
-    await pool.query('BEGIN');
+    const resetClient = await pool.connect();
     try {
-      await pool.query('DROP SCHEMA IF EXISTS dr CASCADE');
-      await pool.query('DROP SCHEMA IF EXISTS dr_meta CASCADE');
-      await pool.query('CREATE SCHEMA dr AUTHORIZATION CURRENT_USER');
-      await pool.query('CREATE SCHEMA dr_meta AUTHORIZATION CURRENT_USER');
-      await pool.query('REVOKE ALL ON SCHEMA dr FROM PUBLIC');
-      await pool.query('REVOKE ALL ON SCHEMA dr_meta FROM PUBLIC');
-      await pool.query('COMMIT');
+      await resetClient.query('BEGIN');
+      await resetClient.query('DROP SCHEMA IF EXISTS dr CASCADE');
+      await resetClient.query('DROP SCHEMA IF EXISTS dr_meta CASCADE');
+      await resetClient.query('CREATE SCHEMA dr AUTHORIZATION CURRENT_USER');
+      await resetClient.query('CREATE SCHEMA dr_meta AUTHORIZATION CURRENT_USER');
+      await resetClient.query('REVOKE ALL ON SCHEMA dr FROM PUBLIC');
+      await resetClient.query('REVOKE ALL ON SCHEMA dr_meta FROM PUBLIC');
+      await resetClient.query('COMMIT');
     } catch (error) {
-      await pool.query('ROLLBACK');
+      try { await resetClient.query('ROLLBACK'); } catch { /* Preserve the reset failure. */ }
       throw error;
+    } finally {
+      resetClient.release();
     }
   } catch (error) {
     await pool.end();
