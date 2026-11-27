@@ -17,11 +17,12 @@ A check mark is never awarded for a document alone where the item requires worki
 ## Current progress snapshot — 2026-11-27
 
 - Implementation branch: `implementation/postgresql-host-poc-20261127`
-- Last owner-verified test baseline: `d2d023b30503e5d3af169f344b0e1cb08f9c2182`
-- Current implementation head: migration-harness and patient-constraint correction `6fc78f3f21a370cdce3fd43fb0c0de0669bf884a` (owner rerun pending)
+- Last owner-verified test baseline: `65a66da70f0b3e49502f6182fb21c0b038024740`
+- Current implementation head: patient migration SQL correction and regression guard `65a66da70f0b3e49502f6182fb21c0b038024740` (owner PostgreSQL 18 validation PASSED on 2026-11-27)
 - Checklist closure: **23 / 60 items verified (38%)**
 - In progress: **3 items**
 - Not started: **34 items**
+- The patient-directory read slice in item 34 is now owner-validated, but item 34 remains IN PROGRESS because patient create/edit commands, transactional file-number allocation, full profile workflows and SQLite data migration remain open.
 - The percentage is the count of checklist deliverables closed, with each line counted once. It is not an effort-weighted estimate and does **not** mean the product is 35% sale-ready. Business modules, migration, installer and final acceptance are still outstanding.
 
 ## A. PostgreSQL and Host foundation
@@ -71,7 +72,7 @@ A check mark is never awarded for a document alone where the item requires worki
 ## E. Clinic business domains
 
 - [ ] **33.** Approved relational DDL for all operational clinic domains is implemented; no whole-record JSON/JSONB business storage and no pre-seeded insurers/tariffs.
-- [~] **34.** Patient-directory query is registered under its exact assignable permission; the permission itself authorizes the bounded directory projection without an extra Manager-only role ceiling. The relational patient table enforces required normalized 10-digit unique national ID and unique positive file number. Patient create/edit commands, transactional file-number allocation and full SQLite data migration remain open. Owner validation of the corrected migration/test chain is pending.
+- [~] **34.** Patient-directory query is registered under its exact assignable permission; the permission authorizes the bounded directory projection without an extra Manager-only role ceiling. The relational patient table enforces required normalized 10-digit unique national ID and unique positive file number. **Owner PostgreSQL 18 validation of migrations 0001–0009, constraints, Runtime column grants and signed HTTPS directory query PASSED on 2026-11-27.** Patient create/edit commands, transactional file-number allocation, full SQLite data migration and complete patient profile workflows remain open.
 - [ ] **35.** Appointments, edits/cancellations, follow-ups, patient linking, Jalali calendar and clinic workday/holiday rules are implemented.
 - [ ] **36.** Insurers, contracts, tariff versions/lines, ordering, activation/deactivation and contract expiry rules are implemented without hard-coded insurer/tariff data.
 - [ ] **37.** Treatment modes A/B/C/D, immutable financial snapshots, corrections and non-overridable Mode D confidentiality are implemented.
@@ -137,6 +138,22 @@ Owner ran `npm run test:postgres:local` successfully:
 - Runtime has column-level SELECT only for the projection and search predicates. Patient writes and unrelated profile columns remain denied.
 - Patient create/edit, transactional file-number allocation, complete clinical/financial subresources, full SQLite migration and UI remain open. Item 34 is in progress, not complete; the 23/60 verified count is unchanged.
 - **Source head:** `6fc78f3f21a370cdce3fd43fb0c0de0669bf884a`. Owner rerun is required before this slice is marked verified.
+
+## Latest owner-verified patient-directory slice — 2026-11-27
+
+Source commit: `65a66da70f0b3e49502f6182fb21c0b038024740`
+
+Owner ran `npm run test:postgres:local` from the isolated Windows worktree:
+- `npm run check`: PASS.
+- `npm run check:windows-service`: PASS; temporary C# wrapper compiled (SHA-256 `871d9d9ae4bb6a822a54583d8bbed1b3b558623df1fe11d1e16a2d8c42892920`). This was not a service installation or lifecycle test.
+- `npm test`: 109 discovered, 108 passed, 0 failed, 1 expected PostgreSQL integration skip in the unit-only phase.
+- `npm run test:postgres`: 1 real PostgreSQL 18 integration test passed, 0 failed, 0 skipped.
+- Final result: `SUCCESS: all local Host checks and PostgreSQL integration tests passed.`
+- The verified database was `dr_host_integration_poc`, role `dr_host_migrator`. The test applied the full migration chain 0001–0009, checked patient constraints and Runtime privileges, and exercised the signed HTTPS patient-directory query with the disposable PostgreSQL Runtime role.
+- The persistent `dr_host_poc`, production SQLite data, installed service, packaged Electron runtime and LAN listener were not modified or accepted by this run.
+
+**Checklist effect:** item 34 remains IN PROGRESS, but its patient-directory schema + read/query + migration-chain verification sub-slice is now owner-verified. Patient create/edit, safe transactional file-number allocation, broader patient profile commands and SQLite migration remain unimplemented. Overall verified checklist count stays 23/60.
+
 ## Next execution batch
 
 After this directory slice passes owner validation, build the typed Host command HTTP boundary and its idempotent signed request handling, then add Manager-scoped patient creation with transactional `patient_file_number` allocation. Do not expose patient writes until the command route and atomicity/failure tests pass. R-07 remains a separate scope decision; no ordinary-account patient access is inferred.
