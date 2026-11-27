@@ -151,6 +151,7 @@ async function issuePeriod({ client, actor, payload }) {
     [payload.periodKey, period.start_jalali, period.end_jalali, period.start_gregorian, period.end_gregorian],
   );
 
+  if (staffResult.rows.length === 0) fail('PAYROLL_NO_ACTIVE_STAFF', 409);
   if (staffResult.rows.some((row) => row.has_midperiod_change)) {
     fail('PAYROLL_COMPENSATION_CHANGED_DURING_PERIOD', 409);
   }
