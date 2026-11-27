@@ -136,3 +136,80 @@ export async function verifyPassword(password, encodedHash) {
     return false;
   }
 }
+
+
+const DEVICE_REQUEST_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const DEVICE_REQUEST_NONCE = /^[A-Za-z0-9_-]{22}$/;
+
+export function createDeviceRequestNonce() {
+  return randomBytes(16).toString('base64url');
+}
+
+function deviceRequestMessage({
+  deviceId,
+  method,
+  path,
+  timestamp,
+  nonce,
+  body = Buffer.alloc(0),
+}) {
+  if (typeof deviceId !== 'string' || !DEVICE_REQUEST_UUID.test(deviceId)) {
+    throw new TypeError('Device request ID must be a UUID.');
+  }
+  if (typeof method !== 'string' || !/^[A-Z]{3,10}$/.test(method)) {
+    throw new TypeError('Device request method must be an uppercase HTTP method.');
+  }
+  if (typeof path !== 'string' || !path.startsWith('/') || path.length > 2048 || /[\\r\\n]/.test(path)) {
+    throw new TypeError('Device request path is invalid.');
+  }
+  if (typeof timestamp !== 'string' || !/^\\d{13}$/.test(timestamp)
+    || !Number.isSafeInteger(Number(timestamp))) {
+    throw new TypeError('Device request timestamp must be Unix milliseconds.');
+  }
+  if (typeof nonce !== 'string' || !DEVICE_REQUEST_NONCE.test(nonce)) {
+    throw new TypeError('Device request nonce must be 128-bit base64url.');
+  }
+  const nonceBytes = Buffer.from(nonce, 'base64url');
+  if (nonceBytes.length !== 16 || nonceBytes.toString('base64url') !== nonce) {
+    throw new TypeError('Device request nonce is not canonical base64url.');
+  }
+  const bodyBytes = Buffer.isBuffer(body) ? body : Buffer.from(body);
+  if (bodyBytes.length > 24 * 1024) {
+    throw new RangeError('Device request body exceeds the POC limit.');
+  }
+  const bodyHash = createHash('sha256').update(bodyBytes).digest('hex');
+  return [
+    'DR-DEVICE-REQUEST-V1',
+    deviceId.toLowerCase(),
+    method,
+    path,
+    timestamp,
+    nonce,
+    bodyHash,
+  ].join('\\n');
+}
+
+export function signDeviceRequest(privateKeyPem, request) {
+  requireNonEmptyText(privateKeyPem, 'privateKeyPem', 16_384);
+  return cryptoSign(null, Buffer.from(deviceRequestMessage(request), 'utf8'), privateKeyPem)
+    .toString('base64url');
+}
+
+export function verifyDeviceRequest(publicKeyPem, request, signatureBase64Url) {
+  try {
+    requireNonEmptyText(publicKeyPem, 'publicKeyPem', 16_384);
+    requireNonEmptyText(signatureBase64Url, 'signature', 256);
+    const publicKey = createPublicKey(publicKeyPem);
+    if (publicKey.asymmetricKeyType !== 'ed25519') return false;
+    const signature = Buffer.from(signatureBase64Url, 'base64url');
+    if (signature.length !== 64 || signature.toString('base64url') !== signatureBase64Url) return false;
+    return cryptoVerify(
+      null,
+      Buffer.from(deviceRequestMessage(request), 'utf8'),
+      publicKey,
+      signature,
+    );
+  } catch {
+    return false;
+  }
+}
