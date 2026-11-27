@@ -725,7 +725,8 @@ This closes the specific Migration 0007 parser defect. It does **not** yet estab
 - The Main process validates the exact trusted top-level renderer, rejects renderer-supplied device/role/permission/Host URL fields, keeps the Host Client and access token in Main-process memory, and closes the Client during app shutdown.
 - The bridge is disabled unless `DR_HOST_POC_ENABLED=1`. The POC URL is restricted to `https://127.0.0.1:48321`; plain HTTP, alternate ports and LAN destinations are rejected. Trust and device-key file paths are Main-process environment/configuration only.
 - The Host identity library is loaded lazily from the isolated POC source tree. The existing SQLite authentication/storage IPC and UI startup flow were not replaced or redirected; this is an opt-in identity-only bridge, not the production client cutover.
-- Added seven bridge unit tests and included the new Main/Preload/bridge syntax checks in the local Host validation script.
+- Added eight bridge unit tests and included the new Main/Preload/bridge syntax checks in the local Host validation script.
+- Closed the shutdown race where a Client factory could resolve after bridge disposal: the late Client is now closed and the pending login fails with `BRIDGE_CLOSED`; a dedicated deferred-factory regression test covers it.
 
 ### 27.2 Verification still required
 

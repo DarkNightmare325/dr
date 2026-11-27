@@ -154,7 +154,12 @@ function registerHostPocIdentityBridge({
       clientPromise = Promise.resolve().then(() => factory(options));
     }
     try {
-      client = await clientPromise;
+      const createdClient = await clientPromise;
+      if (disposed) {
+        try { createdClient?.close(); } catch {}
+        throw new HostPocBridgeError('BRIDGE_CLOSED');
+      }
+      client = createdClient;
       if (!client || typeof client.login !== 'function'
         || typeof client.getSession !== 'function'
         || typeof client.logout !== 'function'

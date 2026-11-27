@@ -213,6 +213,32 @@ test('Host POC clears the in-memory Client session when the Host rejects the ses
   }
 });
 
+test('Host POC bridge closes a Client that finishes loading after disposal', async () => {
+  let resolveClient;
+  let closeCount = 0;
+  const { ipcMain, bridge } = makeBridge({
+    loadClient: () => new Promise((resolve) => { resolveClient = resolve; }),
+  });
+  const pendingLogin = ipcMain.invoke('clinic-host-poc:login', trustedEvent, {
+    username: 'manager',
+    password: 'secret',
+  });
+  await Promise.resolve();
+  assert.equal(typeof resolveClient, 'function');
+  bridge.dispose();
+  resolveClient({
+    async login() { throw new Error('must not be called after disposal'); },
+    async getSession() { return safeSession; },
+    async logout() { return true; },
+    close() { closeCount += 1; },
+  });
+  await assert.rejects(
+    () => pendingLogin,
+    (error) => error instanceof HostPocBridgeError && error.code === 'BRIDGE_CLOSED',
+  );
+  assert.equal(closeCount, 1);
+});
+
 test('Host POC bridge disposal closes the in-memory Client and rejects later calls', async () => {
   let closeCount = 0;
   const fakeClient = {
