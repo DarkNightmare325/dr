@@ -18,6 +18,7 @@ export function registerClinicServiceDirectoryQuery(registry) {
         'SELECT s.id::text AS service_id, s.service_code, s.service_name, s.category, s.description, s.status, ' +
         'v.id::text AS version_id, v.version_number, v.version_label, v.status AS version_status, ' +
         'v.effective_from_jalali::text AS effective_from_jalali, v.effective_to_jalali::text AS effective_to_jalali, ' +
+        'v.effective_from_gregorian::text AS effective_from_gregorian, v.effective_to_gregorian::text AS effective_to_gregorian, ' +
         'p.id::text AS price_id, p.price_label, p.price_rial::text AS price_rial ' +
         'FROM dr.clinic_services s LEFT JOIN dr.clinic_service_tariff_versions v ON v.service_id = s.id ' +
         'LEFT JOIN dr.clinic_service_tariff_prices p ON p.tariff_version_id = v.id ' +
@@ -35,7 +36,7 @@ export function registerClinicServiceDirectoryQuery(registry) {
         if (r.version_id) {
           let version = item.tariffVersions.find((x) => x.tariffVersionId === r.version_id);
           if (!version) {
-            version = { tariffVersionId: r.version_id, versionNumber: r.version_number, versionLabel: r.version_label, status: r.version_status, effectiveFromJalali: r.effective_from_jalali, effectiveToJalali: r.effective_to_jalali, prices: [] };
+            version = { tariffVersionId: r.version_id, versionNumber: r.version_number, versionLabel: r.version_label, status: r.version_status, effectiveFromJalali: r.effective_from_jalali, effectiveToJalali: r.effective_to_jalali, effectiveFromGregorian: r.effective_from_gregorian, effectiveToGregorian: r.effective_to_gregorian, prices: [] };
             item.tariffVersions.push(version);
           }
           if (r.price_id) version.prices.push({ priceId: r.price_id, label: r.price_label, priceRial: r.price_rial });

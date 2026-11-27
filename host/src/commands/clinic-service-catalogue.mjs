@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
-import { normalizeJalaliDateInput } from '../calendar/jalali-date.mjs';
+import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_RIAL = 9223372036854775807n;
@@ -65,11 +65,13 @@ async function createTariffVersion({ client, actor, payload }) {
   const label = cleanText(payload.versionLabel, 'INVALID_VERSION_LABEL', 120);
   const from = jalali(payload.effectiveFromJalali, 'INVALID_EFFECTIVE_DATE');
   const to = jalali(payload.effectiveToJalali, 'INVALID_EXPIRY_DATE');
+  const fromGregorian = from ? jalaliToGregorianIsoDate(from) : null;
+  const toGregorian = to ? jalaliToGregorianIsoDate(to) : null;
   if (from && to && to < from) fail('TARIFF_EXPIRY_BEFORE_START');
   const id = randomUUID();
   try {
-    const result = await client.query("INSERT INTO dr.clinic_service_tariff_versions (id, service_id, version_number, version_label, effective_from_jalali, effective_to_jalali, created_by_user_id) SELECT $1::uuid, id, $3, $4, $5::dr.jalali_date, $6::dr.jalali_date, $7::uuid FROM dr.clinic_services WHERE id = $2::uuid AND status = 'active' RETURNING id::text AS id",
-      [id, serviceId, payload.versionNumber, label, from, to, actor.userId]);
+    const result = await client.query("INSERT INTO dr.clinic_service_tariff_versions (id, service_id, version_number, version_label, effective_from_jalali, effective_to_jalali, effective_from_gregorian, effective_to_gregorian, created_by_user_id) SELECT $1::uuid, id, $3, $4, $5::dr.jalali_date, $6::dr.jalali_date, $7::date, $8::date, $9::uuid FROM dr.clinic_services WHERE id = $2::uuid AND status = 'active' RETURNING id::text AS id",
+      [id, serviceId, payload.versionNumber, label, from, to, fromGregorian, toGregorian, actor.userId]);
     if (result.rowCount !== 1) fail('ACTIVE_CLINIC_SERVICE_NOT_FOUND', 404);
   } catch (e) { if (e?.code === '23505') fail('CLINIC_TARIFF_VERSION_EXISTS', 409); throw e; }
   return { entityId: id, serviceId, versionNumber: payload.versionNumber, status: 'draft' };
