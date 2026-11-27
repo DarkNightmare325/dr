@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHostServer } from '../src/host-server.mjs';
 
 async function withServer(pool, run, options = {}) {
-  const server = createHostServer({ pool, ...options });
+  const server = createHostServer({ pool, allowPlainHttpForTests: true, ...options });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
@@ -69,11 +69,14 @@ test('unknown routes and unsupported methods fail closed', async () => {
   });
 });
 
-test('refuses a missing PostgreSQL pool and invalid readiness timeouts', () => {
+test('refuses a missing PostgreSQL pool, invalid timeouts and accidental plain HTTP', () => {
   assert.throws(() => createHostServer(), /pool with query/);
-  assert.throws(() => createHostServer({ pool: { query() {} }, readinessTimeoutMs: 10 }), /between 100 and 10000/);
+  assert.throws(
+    () => createHostServer({ pool: { query() {} }, readinessTimeoutMs: 10, allowPlainHttpForTests: true }),
+    /between 100 and 10000/,
+  );
+  assert.throws(() => createHostServer({ pool: { query() {} } }), /Plain HTTP is disabled/);
 });
-
 
 test('HEAD health requests return headers without a response body', async () => {
   await withServer({ query: async () => ({ rows: [{ ready: 1 }] }) }, async (base) => {
