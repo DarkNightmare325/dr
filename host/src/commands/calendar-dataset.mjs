@@ -28,6 +28,7 @@ async function refreshCalendarDataset({ client, actor, payload }) {
   }
   const feedUrl = feedTemplate.replaceAll('{year}', String(year));
   const calendar = await downloadCalendarPackage(feedUrl, { publicKeyPem });
+  await client.query("SELECT pg_advisory_xact_lock(hashtext('dr.calendar.dataset.refresh'), $1)", [year]);
   if (calendar.year !== year) fail('CALENDAR_FEED_YEAR_MISMATCH');
 
   const active = await client.query(
