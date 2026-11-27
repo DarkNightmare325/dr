@@ -105,6 +105,24 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     assert.ok(authMigrationRun.applied.length === 0 || (authMigrationRun.applied.length === 1 && authMigrationRun.applied[0] === authMigrationName));
     const authMigrationRepeat = await runMigrations(pool, [migrationOne, identityMigration, authMigration]);
     assert.deepEqual(authMigrationRepeat.applied, []);
+
+    const runtimePrivilegesMigrationName = '0004_runtime_identity_privileges.sql';
+    const runtimePrivilegesMigrationSql = await readFile(path.join(migrationsDirectory, runtimePrivilegesMigrationName), 'utf8');
+    const runtimePrivilegesMigration = {
+      version: 4,
+      name: runtimePrivilegesMigrationName,
+      sql: runtimePrivilegesMigrationSql,
+      checksum: createHash('sha256').update(runtimePrivilegesMigrationSql, 'utf8').digest('hex'),
+    };
+    const runtimePrivilegesRun = await runMigrations(pool, [
+      migrationOne, identityMigration, authMigration, runtimePrivilegesMigration,
+    ]);
+    assert.ok(runtimePrivilegesRun.applied.length === 0
+      || (runtimePrivilegesRun.applied.length === 1 && runtimePrivilegesRun.applied[0] === runtimePrivilegesMigrationName));
+    const runtimePrivilegesRepeat = await runMigrations(pool, [
+      migrationOne, identityMigration, authMigration, runtimePrivilegesMigration,
+    ]);
+    assert.deepEqual(runtimePrivilegesRepeat.applied, []);
     const identityTables = await pool.query(
       "SELECT to_regclass('dr.device_enrollment_challenges') AS challenges, " +
       "to_regclass('dr.devices') AS devices, " +
@@ -615,14 +633,16 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     assert.deepEqual(allocated, ['1', '2']);
     await pool.query('DELETE FROM dr.business_number_counters WHERE counter_key = $1', [counterKey]);
 
-    const migrationFourSql = 'CREATE TABLE dr.poc_should_rollback (id INTEGER); SELECT dr.poc_missing_function();';
-    const migrationFour = {
-      version: 4,
-      name: '0004_failure_injection_test.sql',
-      sql: migrationFourSql,
-      checksum: createHash('sha256').update(migrationFourSql, 'utf8').digest('hex'),
+    const migrationFiveSql = 'CREATE TABLE dr.poc_should_rollback (id INTEGER); SELECT dr.poc_missing_function();';
+    const migrationFive = {
+      version: 5,
+      name: '0005_failure_injection_test.sql',
+      sql: migrationFiveSql,
+      checksum: createHash('sha256').update(migrationFiveSql, 'utf8').digest('hex'),
     };
-    await assert.rejects(() => runMigrations(pool, [migrationOne, identityMigration, authMigration, migrationFour]));
+    await assert.rejects(() => runMigrations(pool, [
+      migrationOne, identityMigration, authMigration, runtimePrivilegesMigration, migrationFive,
+    ]));
     const rollbackCheck = await pool.query(`
       SELECT to_regclass('dr.poc_should_rollback') AS table_name,
              (SELECT count(*) FROM dr_meta.dr_schema_migrations WHERE version = 4) AS version_four_count
@@ -639,6 +659,10 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     try {
       const runtimeProbe = await runtimePool.query('SELECT 1 AS alive');
       assert.equal(runtimeProbe.rows[0].alive, 1);
+      const runtimeIdentityRead = await runtimePool.query(
+        'SELECT user_id, username_normalized, password_hash, is_active, is_manager, auth_version FROM dr.users LIMIT 1',
+      );
+      assert.equal(runtimeIdentityRead.rowCount, 1);
       const hostServer = createHostServer({ pool: runtimePool });
       await new Promise((resolve, reject) => {
         hostServer.once('error', reject);
@@ -658,6 +682,10 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       );
       await assert.rejects(
         () => runtimePool.query('SELECT * FROM dr.users'),
+        (error) => error.code === '42501',
+      );
+      await assert.rejects(
+        () => runtimePool.query('SELECT * FROM dr.business_number_counters'),
         (error) => error.code === '42501',
       );
     } finally {
@@ -803,6 +831,127 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     );
     const managerCountAfterRetry = await pool.query('SELECT count(*) AS count FROM dr.users');
     assert.equal(managerCountAfterRetry.rows[0].count, '1');
+
+    // Exercise the full identity API using the actual least-privilege runtime role,
+    // not the schema-migration role used by the test harness above.
+    const runtimeIdentityConfig = loadConfig({
+      ...process.env,
+      PGUSER: 'dr_host_runtime',
+      PGPASSWORD: process.env.DR_HOST_RUNTIME_PASSWORD,
+    });
+    const runtimeIdentityPool = createPostgresPool(runtimeIdentityConfig.postgres);
+    try {
+      const runtimeIdentityServer = createHostServer({ pool: runtimeIdentityPool });
+      await new Promise((resolve, reject) => {
+        runtimeIdentityServer.once('error', reject);
+        runtimeIdentityServer.listen(0, '127.0.0.1', resolve);
+      });
+      const runtimeAddress = runtimeIdentityServer.address();
+      const runtimeBase = 'http://127.0.0.1:' + runtimeAddress.port;
+      try {
+        const runtimeDeviceChallengeResponse = await fetch(runtimeBase + '/api/v1/auth/device-challenge', {
+          method: 'POST',
+          headers: { 'x-dr-device-id': initialDeviceId },
+        });
+        assert.equal(runtimeDeviceChallengeResponse.status, 200);
+        const runtimeDeviceChallenge = await runtimeDeviceChallengeResponse.json();
+
+        const runtimeLoginResponse = await fetch(runtimeBase + '/api/v1/auth/login', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-dr-device-id': initialDeviceId,
+          },
+          body: JSON.stringify({
+            username: 'ClinicOwner',
+            password: initialManagerPassword,
+            challenge: runtimeDeviceChallenge.challenge,
+            signature: signDeviceChallenge(initialDeviceKeyPair.privateKeyPem, runtimeDeviceChallenge.challenge),
+          }),
+        });
+        assert.equal(runtimeLoginResponse.status, 200);
+        const runtimeSession = await runtimeLoginResponse.json();
+        assert.match(runtimeSession.accessToken, /^[A-Za-z0-9_-]{43}$/);
+
+        const runtimeSessionResponse = await fetch(runtimeBase + '/api/v1/auth/session', {
+          headers: {
+            'x-dr-device-id': initialDeviceId,
+            authorization: 'Bearer ' + runtimeSession.accessToken,
+          },
+        });
+        assert.equal(runtimeSessionResponse.status, 200);
+        const runtimeSessionView = await runtimeSessionResponse.json();
+        assert.equal(runtimeSessionView.userId, firstRun.managerUserId);
+        assert.equal(runtimeSessionView.isManager, true);
+
+        const runtimeNewDeviceKey = createDeviceKeyPair();
+        const runtimeEnrollmentChallengeResponse = await fetch(
+          runtimeBase + '/api/v1/devices/enrollment-challenges',
+          {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'x-dr-device-id': initialDeviceId,
+              authorization: 'Bearer ' + runtimeSession.accessToken,
+            },
+            body: JSON.stringify({
+              deviceName: 'Runtime API Test Device',
+              publicKeyPem: runtimeNewDeviceKey.publicKeyPem,
+            }),
+          },
+        );
+        assert.equal(runtimeEnrollmentChallengeResponse.status, 200);
+        const runtimeEnrollmentChallenge = await runtimeEnrollmentChallengeResponse.json();
+
+        const runtimeEnrollmentResponse = await fetch(runtimeBase + '/api/v1/devices/enroll', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            challenge: runtimeEnrollmentChallenge.challenge,
+            signature: signDeviceChallenge(runtimeNewDeviceKey.privateKeyPem, runtimeEnrollmentChallenge.challenge),
+          }),
+        });
+        assert.equal(runtimeEnrollmentResponse.status, 201);
+        const runtimeEnrolledDevice = await runtimeEnrollmentResponse.json();
+
+        const runtimeRevokeResponse = await fetch(
+          runtimeBase + '/api/v1/devices/' + runtimeEnrolledDevice.deviceId + '/revoke',
+          {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'x-dr-device-id': initialDeviceId,
+              authorization: 'Bearer ' + runtimeSession.accessToken,
+            },
+            body: JSON.stringify({ reason: 'Runtime role integration test' }),
+          },
+        );
+        assert.equal(runtimeRevokeResponse.status, 200);
+
+        const runtimeLogoutResponse = await fetch(runtimeBase + '/api/v1/auth/logout', {
+          method: 'POST',
+          headers: {
+            'x-dr-device-id': initialDeviceId,
+            authorization: 'Bearer ' + runtimeSession.accessToken,
+          },
+        });
+        assert.equal(runtimeLogoutResponse.status, 200);
+
+        const runtimeAfterLogout = await fetch(runtimeBase + '/api/v1/auth/session', {
+          headers: {
+            'x-dr-device-id': initialDeviceId,
+            authorization: 'Bearer ' + runtimeSession.accessToken,
+          },
+        });
+        assert.equal(runtimeAfterLogout.status, 401);
+      } finally {
+        await new Promise((resolve, reject) => runtimeIdentityServer.close(
+          (error) => error ? reject(error) : resolve(),
+        ));
+      }
+    } finally {
+      await runtimeIdentityPool.end();
+    }
 
   } finally {
     await pool.end();
