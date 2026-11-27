@@ -17,7 +17,9 @@ export const MAX_JALALI_YEAR = 3177;
 export const DEFAULT_CLINIC_TIME_ZONE = 'Asia/Tehran';
 
 function div(value, divisor) {
-  return Math.floor(value / divisor);
+  // Match the upstream Borkowski implementation's integer division:
+  // truncate toward zero, including when the Gregorian month adjustment is negative.
+  return Math.trunc(value / divisor);
 }
 
 function mod(value, divisor) {
