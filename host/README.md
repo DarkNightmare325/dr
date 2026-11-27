@@ -4,11 +4,14 @@ This is a separate Node.js service project. It does not replace or import the cu
 
 ## Pinned POC baseline
 
-- Node.js 26.13.1 LTS (the pinned CI and local runtime target)
+- Node.js 26.13.1 for the current development/test shell, or Node.js 24.22.3 LTS.
+- Windows SCM service runtime: Node.js 24.22.3 LTS, downloaded from the official Node.js release archive and SHA-256 verified before installation.
 - PostgreSQL 18.7
 - `pg` 8.23.1
 
 These are POC pins and must be reviewed before a production release.
+
+The Windows service deliberately uses Node.js 24.22.3 rather than the development-shell Node.js 26 runtime. A documented Windows-specific Node.js 26/OpenSSL CSPRNG startup regression causes `crypto.randomBytes()` to fail with `ERR_OSSL_ENTROPY_SOURCE_STRENGTH_TOO_WEAK`; Node.js 24.22.3 is the current security-patched LTS release used as the service runtime. The system-wide Node installation is not changed. The service installer downloads the official x64 ZIP, verifies its pinned SHA-256 digest, checks `crypto.randomBytes(64)`, preserves the prior runtime executable, and then places Node 24 at the service's existing private runtime path.
 
 ## Safety boundary
 
