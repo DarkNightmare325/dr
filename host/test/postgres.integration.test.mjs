@@ -7,7 +7,7 @@ import path from 'node:path';
 import { loadConfig } from '../src/config.mjs';
 import { runMigrations } from '../src/migrate.mjs';
 import { createHostServer } from '../src/host-server.mjs';
-import { createDeviceKeyPair, signDeviceChallenge, hashOpaqueToken, hashPassword } from '../src/security/identity-crypto.mjs';
+import { createDeviceKeyPair, createDeviceRequestNonce, signDeviceChallenge, signDeviceRequest, hashOpaqueToken, hashPassword } from '../src/security/identity-crypto.mjs';
 import {
   authenticateUserSession,
   bootstrapFirstManager,
@@ -19,7 +19,45 @@ import {
 } from '../src/security/identity-store.mjs';
 
 const enabled = process.env.DR_RUN_POSTGRES_TESTS === '1';
+
 const migrationsDirectory = fileURLToPath(new URL('../migrations/', import.meta.url));
+
+function signedDeviceRequestOptions({
+  deviceId,
+  keyPair,
+  method = 'GET',
+  url,
+  headers = {},
+  body,
+  timestamp = String(Date.now()),
+  nonce = createDeviceRequestNonce(),
+}) {
+  const bodyBytes = body === undefined ? Buffer.alloc(0) : Buffer.from(body, 'utf8');
+  const pathname = new URL(url).pathname;
+  const signature = signDeviceRequest(keyPair.privateKeyPem, {
+    deviceId,
+    method,
+    path: pathname,
+    timestamp,
+    nonce,
+    body: bodyBytes,
+  });
+  return {
+    method,
+    headers: {
+      ...headers,
+      'x-dr-device-id': deviceId,
+      'x-dr-device-timestamp': timestamp,
+      'x-dr-device-nonce': nonce,
+      'x-dr-device-signature': signature,
+    },
+    ...(body === undefined ? {} : { body }),
+  };
+}
+
+function fetchSignedDeviceRequest(url, options) {
+  return fetch(url, signedDeviceRequestOptions({ ...options, url }));
+}
 
 test('PostgreSQL 18 disposable integration: migrations, constraints, manager guard, audit and numbers', { skip: !enabled }, async () => {
   const config = loadConfig();
@@ -123,6 +161,23 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       migrationOne, identityMigration, authMigration, runtimePrivilegesMigration,
     ]);
     assert.deepEqual(runtimePrivilegesRepeat.applied, []);
+    const requestProofMigrationName = '0005_device_request_proof.sql';
+    const requestProofMigrationSql = await readFile(path.join(migrationsDirectory, requestProofMigrationName), 'utf8');
+    const requestProofMigration = {
+      version: 5,
+      name: requestProofMigrationName,
+      sql: requestProofMigrationSql,
+      checksum: createHash('sha256').update(requestProofMigrationSql, 'utf8').digest('hex'),
+    };
+    const requestProofMigrationRun = await runMigrations(pool, [
+      migrationOne, identityMigration, authMigration, runtimePrivilegesMigration, requestProofMigration,
+    ]);
+    assert.ok(requestProofMigrationRun.applied.length === 0
+      || (requestProofMigrationRun.applied.length === 1 && requestProofMigrationRun.applied[0] === requestProofMigrationName));
+    const requestProofMigrationRepeat = await runMigrations(pool, [
+      migrationOne, identityMigration, authMigration, runtimePrivilegesMigration, requestProofMigration,
+    ]);
+    assert.deepEqual(requestProofMigrationRepeat.applied, []);
     const identityTables = await pool.query(
       "SELECT to_regclass('dr.device_enrollment_challenges') AS challenges, " +
       "to_regclass('dr.devices') AS devices, " +
@@ -448,23 +503,53 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       authorization: 'Bearer ' + renewedSession.accessToken,
     };
     try {
-      const unauthenticatedSession = await fetch(identityApiBase + '/api/v1/auth/session', {
+      const missingRequestProof = await fetch(identityApiBase + '/api/v1/auth/device-challenge', {
+        method: 'POST',
         headers: { 'x-dr-device-id': enrolledDevice.deviceId },
+      });
+      assert.equal(missingRequestProof.status, 401);
+      assert.deepEqual(await missingRequestProof.json(), { error: 'DEVICE_PROOF_REQUIRED' });
+
+      const tamperedBody = '{"probe":"original"}';
+      const tamperedOptions = signedDeviceRequestOptions({
+        deviceId: enrolledDevice.deviceId, keyPair: deviceKeyPair, method: 'POST',
+        url: identityApiBase + '/api/v1/auth/device-challenge', body: tamperedBody,
+      });
+      tamperedOptions.body = '{"probe":"modified"}';
+      const tamperedRequest = await fetch(identityApiBase + '/api/v1/auth/device-challenge', tamperedOptions);
+      assert.equal(tamperedRequest.status, 401);
+
+      const staleRequestOptions = signedDeviceRequestOptions({
+        deviceId: enrolledDevice.deviceId, keyPair: deviceKeyPair, method: 'POST',
+        url: identityApiBase + '/api/v1/auth/device-challenge',
+        timestamp: String(Date.now() - 120_000),
+      });
+      const staleRequest = await fetch(identityApiBase + '/api/v1/auth/device-challenge', staleRequestOptions);
+      assert.equal(staleRequest.status, 401);
+
+      const replayUrl = identityApiBase + '/api/v1/auth/device-challenge';
+      const replayOptions = signedDeviceRequestOptions({
+        deviceId: enrolledDevice.deviceId, keyPair: deviceKeyPair, method: 'POST', url: replayUrl,
+      });
+      const firstSignedUse = await fetch(replayUrl, replayOptions);
+      assert.equal(firstSignedUse.status, 200);
+      const replayedRequest = await fetch(replayUrl, replayOptions);
+      assert.equal(replayedRequest.status, 401);
+      assert.deepEqual(await replayedRequest.json(), { error: 'DEVICE_PROOF_REJECTED' });
+
+      const unauthenticatedSession = await fetchSignedDeviceRequest(identityApiBase + '/api/v1/auth/session', {
+        deviceId: enrolledDevice.deviceId, keyPair: deviceKeyPair,
       });
       assert.equal(unauthenticatedSession.status, 401);
 
-      const deviceChallengeResponse = await fetch(identityApiBase + '/api/v1/auth/device-challenge', {
-        method: 'POST',
-        headers: { 'x-dr-device-id': enrolledDevice.deviceId },
+      const deviceChallengeResponse = await fetchSignedDeviceRequest(identityApiBase + '/api/v1/auth/device-challenge', {
+        deviceId: enrolledDevice.deviceId, keyPair: deviceKeyPair, method: 'POST',
       });
       assert.equal(deviceChallengeResponse.status, 200);
       const apiDeviceChallenge = await deviceChallengeResponse.json();
-      const apiLoginResponse = await fetch(identityApiBase + '/api/v1/auth/login', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-dr-device-id': enrolledDevice.deviceId,
-        },
+      const apiLoginResponse = await fetchSignedDeviceRequest(identityApiBase + '/api/v1/auth/login', {
+        deviceId: enrolledDevice.deviceId, keyPair: deviceKeyPair, method: 'POST',
+        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           username: raceUsernameTwo,
           password: managerPassword,
@@ -476,11 +561,9 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       const apiSession = await apiLoginResponse.json();
       assert.match(apiSession.accessToken, /^[A-Za-z0-9_-]{43}$/);
 
-      const sessionResponse = await fetch(identityApiBase + '/api/v1/auth/session', {
-        headers: {
-          'x-dr-device-id': enrolledDevice.deviceId,
-          authorization: 'Bearer ' + apiSession.accessToken,
-        },
+      const sessionResponse = await fetchSignedDeviceRequest(identityApiBase + '/api/v1/auth/session', {
+        deviceId: enrolledDevice.deviceId, keyPair: deviceKeyPair,
+        headers: { authorization: 'Bearer ' + apiSession.accessToken },
       });
       assert.equal(sessionResponse.status, 200);
       const sessionView = await sessionResponse.json();
@@ -488,9 +571,9 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       assert.equal(sessionView.isManager, true);
 
       const apiEnrolledKeyPair = createDeviceKeyPair();
-      const actorSpoofResponse = await fetch(identityApiBase + '/api/v1/devices/enrollment-challenges', {
-        method: 'POST',
-        headers: managerHeaders,
+      const actorSpoofResponse = await fetchSignedDeviceRequest(identityApiBase + '/api/v1/devices/enrollment-challenges', {
+        deviceId: enrolledDevice.deviceId, keyPair: deviceKeyPair, method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + renewedSession.accessToken },
         body: JSON.stringify({
           deviceName: 'API enrollment test device',
           publicKeyPem: apiEnrolledKeyPair.publicKeyPem,
@@ -499,12 +582,9 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       });
       assert.equal(actorSpoofResponse.status, 400);
 
-      const enrollmentChallengeResponse = await fetch(identityApiBase + '/api/v1/devices/enrollment-challenges', {
-        method: 'POST',
-        headers: {
-          ...managerHeaders,
-          authorization: 'Bearer ' + apiSession.accessToken,
-        },
+      const enrollmentChallengeResponse = await fetchSignedDeviceRequest(identityApiBase + '/api/v1/devices/enrollment-challenges', {
+        deviceId: enrolledDevice.deviceId, keyPair: deviceKeyPair, method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + apiSession.accessToken },
         body: JSON.stringify({
           deviceName: 'API enrollment test device',
           publicKeyPem: apiEnrolledKeyPair.publicKeyPem,
@@ -523,38 +603,29 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       assert.equal(completeEnrollmentResponse.status, 201);
       const apiEnrolledDevice = await completeEnrollmentResponse.json();
 
-      const revokeResponse = await fetch(identityApiBase + '/api/v1/devices/' + apiEnrolledDevice.deviceId + '/revoke', {
-        method: 'POST',
-        headers: {
-          ...managerHeaders,
-          authorization: 'Bearer ' + apiSession.accessToken,
-        },
+      const revokeResponse = await fetchSignedDeviceRequest(identityApiBase + '/api/v1/devices/' + apiEnrolledDevice.deviceId + '/revoke', {
+        deviceId: enrolledDevice.deviceId, keyPair: deviceKeyPair, method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + apiSession.accessToken },
         body: JSON.stringify({ reason: 'Integration API revoke' }),
       });
       assert.equal(revokeResponse.status, 200);
       assert.deepEqual(await revokeResponse.json(), { revoked: true, deviceId: apiEnrolledDevice.deviceId });
 
-      const logoutResponse = await fetch(identityApiBase + '/api/v1/auth/logout', {
-        method: 'POST',
-        headers: {
-          'x-dr-device-id': enrolledDevice.deviceId,
-          authorization: 'Bearer ' + apiSession.accessToken,
-        },
+      const logoutResponse = await fetchSignedDeviceRequest(identityApiBase + '/api/v1/auth/logout', {
+        deviceId: enrolledDevice.deviceId, keyPair: deviceKeyPair, method: 'POST',
+        headers: { authorization: 'Bearer ' + apiSession.accessToken },
       });
       assert.equal(logoutResponse.status, 200);
       assert.deepEqual(await logoutResponse.json(), { loggedOut: true });
 
-      const afterLogoutResponse = await fetch(identityApiBase + '/api/v1/auth/session', {
-        headers: {
-          'x-dr-device-id': enrolledDevice.deviceId,
-          authorization: 'Bearer ' + apiSession.accessToken,
-        },
+      const afterLogoutResponse = await fetchSignedDeviceRequest(identityApiBase + '/api/v1/auth/session', {
+        deviceId: enrolledDevice.deviceId, keyPair: deviceKeyPair,
+        headers: { authorization: 'Bearer ' + apiSession.accessToken },
       });
       assert.equal(afterLogoutResponse.status, 401);
 
-      const revokedDeviceChallenge = await fetch(identityApiBase + '/api/v1/auth/device-challenge', {
-        method: 'POST',
-        headers: { 'x-dr-device-id': apiEnrolledDevice.deviceId },
+      const revokedDeviceChallenge = await fetchSignedDeviceRequest(identityApiBase + '/api/v1/auth/device-challenge', {
+        deviceId: apiEnrolledDevice.deviceId, keyPair: apiEnrolledKeyPair, method: 'POST',
       });
       assert.equal(revokedDeviceChallenge.status, 401);
     } finally {
@@ -633,22 +704,22 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     assert.deepEqual(allocated, ['1', '2']);
     await pool.query('DELETE FROM dr.business_number_counters WHERE counter_key = $1', [counterKey]);
 
-    const migrationFiveSql = 'CREATE TABLE dr.poc_should_rollback (id INTEGER); SELECT dr.poc_missing_function();';
-    const migrationFive = {
-      version: 5,
-      name: '0005_failure_injection_test.sql',
-      sql: migrationFiveSql,
-      checksum: createHash('sha256').update(migrationFiveSql, 'utf8').digest('hex'),
+    const migrationSixSql = 'CREATE TABLE dr.poc_should_rollback (id INTEGER); SELECT dr.poc_missing_function();';
+    const migrationSix = {
+      version: 6,
+      name: '0006_failure_injection_test.sql',
+      sql: migrationSixSql,
+      checksum: createHash('sha256').update(migrationSixSql, 'utf8').digest('hex'),
     };
     await assert.rejects(() => runMigrations(pool, [
-      migrationOne, identityMigration, authMigration, runtimePrivilegesMigration, migrationFive,
+      migrationOne, identityMigration, authMigration, runtimePrivilegesMigration, requestProofMigration, migrationSix,
     ]));
     const rollbackCheck = await pool.query(`
       SELECT to_regclass('dr.poc_should_rollback') AS table_name,
-             (SELECT count(*) FROM dr_meta.dr_schema_migrations WHERE version = 5) AS version_five_count
+             (SELECT count(*) FROM dr_meta.dr_schema_migrations WHERE version = 6) AS version_six_count
     `);
     assert.equal(rollbackCheck.rows[0].table_name, null);
-    assert.equal(rollbackCheck.rows[0].version_five_count, '0');
+    assert.equal(rollbackCheck.rows[0].version_six_count, '0');
 
     const runtimeConfig = loadConfig({
       ...process.env,
@@ -849,19 +920,15 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       const runtimeAddress = runtimeIdentityServer.address();
       const runtimeBase = 'http://127.0.0.1:' + runtimeAddress.port;
       try {
-        const runtimeDeviceChallengeResponse = await fetch(runtimeBase + '/api/v1/auth/device-challenge', {
-          method: 'POST',
-          headers: { 'x-dr-device-id': initialDeviceId },
+        const runtimeDeviceChallengeResponse = await fetchSignedDeviceRequest(runtimeBase + '/api/v1/auth/device-challenge', {
+          deviceId: initialDeviceId, keyPair: initialDeviceKeyPair, method: 'POST',
         });
         assert.equal(runtimeDeviceChallengeResponse.status, 200);
         const runtimeDeviceChallenge = await runtimeDeviceChallengeResponse.json();
 
-        const runtimeLoginResponse = await fetch(runtimeBase + '/api/v1/auth/login', {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            'x-dr-device-id': initialDeviceId,
-          },
+        const runtimeLoginResponse = await fetchSignedDeviceRequest(runtimeBase + '/api/v1/auth/login', {
+          deviceId: initialDeviceId, keyPair: initialDeviceKeyPair, method: 'POST',
+          headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             username: 'ClinicOwner',
             password: initialManagerPassword,
@@ -873,11 +940,9 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         const runtimeSession = await runtimeLoginResponse.json();
         assert.match(runtimeSession.accessToken, /^[A-Za-z0-9_-]{43}$/);
 
-        const runtimeSessionResponse = await fetch(runtimeBase + '/api/v1/auth/session', {
-          headers: {
-            'x-dr-device-id': initialDeviceId,
-            authorization: 'Bearer ' + runtimeSession.accessToken,
-          },
+        const runtimeSessionResponse = await fetchSignedDeviceRequest(runtimeBase + '/api/v1/auth/session', {
+          deviceId: initialDeviceId, keyPair: initialDeviceKeyPair,
+          headers: { authorization: 'Bearer ' + runtimeSession.accessToken },
         });
         assert.equal(runtimeSessionResponse.status, 200);
         const runtimeSessionView = await runtimeSessionResponse.json();
@@ -885,15 +950,11 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         assert.equal(runtimeSessionView.isManager, true);
 
         const runtimeNewDeviceKey = createDeviceKeyPair();
-        const runtimeEnrollmentChallengeResponse = await fetch(
+        const runtimeEnrollmentChallengeResponse = await fetchSignedDeviceRequest(
           runtimeBase + '/api/v1/devices/enrollment-challenges',
           {
-            method: 'POST',
-            headers: {
-              'content-type': 'application/json',
-              'x-dr-device-id': initialDeviceId,
-              authorization: 'Bearer ' + runtimeSession.accessToken,
-            },
+            deviceId: initialDeviceId, keyPair: initialDeviceKeyPair, method: 'POST',
+            headers: { 'content-type': 'application/json', authorization: 'Bearer ' + runtimeSession.accessToken },
             body: JSON.stringify({
               deviceName: 'Runtime API Test Device',
               publicKeyPem: runtimeNewDeviceKey.publicKeyPem,
@@ -914,34 +975,25 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         assert.equal(runtimeEnrollmentResponse.status, 201);
         const runtimeEnrolledDevice = await runtimeEnrollmentResponse.json();
 
-        const runtimeRevokeResponse = await fetch(
+        const runtimeRevokeResponse = await fetchSignedDeviceRequest(
           runtimeBase + '/api/v1/devices/' + runtimeEnrolledDevice.deviceId + '/revoke',
           {
-            method: 'POST',
-            headers: {
-              'content-type': 'application/json',
-              'x-dr-device-id': initialDeviceId,
-              authorization: 'Bearer ' + runtimeSession.accessToken,
-            },
+            deviceId: initialDeviceId, keyPair: initialDeviceKeyPair, method: 'POST',
+            headers: { 'content-type': 'application/json', authorization: 'Bearer ' + runtimeSession.accessToken },
             body: JSON.stringify({ reason: 'Runtime role integration test' }),
           },
         );
         assert.equal(runtimeRevokeResponse.status, 200);
 
-        const runtimeLogoutResponse = await fetch(runtimeBase + '/api/v1/auth/logout', {
-          method: 'POST',
-          headers: {
-            'x-dr-device-id': initialDeviceId,
-            authorization: 'Bearer ' + runtimeSession.accessToken,
-          },
+        const runtimeLogoutResponse = await fetchSignedDeviceRequest(runtimeBase + '/api/v1/auth/logout', {
+          deviceId: initialDeviceId, keyPair: initialDeviceKeyPair, method: 'POST',
+          headers: { authorization: 'Bearer ' + runtimeSession.accessToken },
         });
         assert.equal(runtimeLogoutResponse.status, 200);
 
-        const runtimeAfterLogout = await fetch(runtimeBase + '/api/v1/auth/session', {
-          headers: {
-            'x-dr-device-id': initialDeviceId,
-            authorization: 'Bearer ' + runtimeSession.accessToken,
-          },
+        const runtimeAfterLogout = await fetchSignedDeviceRequest(runtimeBase + '/api/v1/auth/session', {
+          deviceId: initialDeviceId, keyPair: initialDeviceKeyPair,
+          headers: { authorization: 'Bearer ' + runtimeSession.accessToken },
         });
         assert.equal(runtimeAfterLogout.status, 401);
       } finally {
