@@ -9,8 +9,8 @@ export function registerStaffDirectoryQuery(registry){
   assertScope:async()=>true,
   query:async({client,criteria,page})=>{
    if(!criteria||typeof criteria!=='object'||Array.isArray(criteria)||Object.getPrototypeOf(criteria)!==Object.prototype||Object.keys(criteria).some(k=>!['search','status','positionCode'].includes(k)))invalid('INVALID_STAFF_DIRECTORY_CRITERIA');
-   const search=criteria.search==null?null:criteria.search.trim();
-   if(search!==null&&(typeof search!=='string'||search.length<1||search.length>120))invalid('INVALID_STAFF_SEARCH');
+   if(criteria.search!==undefined&&criteria.search!==null&&(typeof criteria.search!=='string'||criteria.search.length>120))invalid('INVALID_STAFF_SEARCH');
+   const search=criteria.search==null?null:criteria.search.trim()||null;
    const status=criteria.status??'active';
    if(!['active','inactive','all'].includes(status))invalid('INVALID_STAFF_STATUS');
    const position=criteria.positionCode==null?null:criteria.positionCode;
