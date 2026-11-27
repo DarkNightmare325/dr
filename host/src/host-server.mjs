@@ -1,11 +1,12 @@
 import { createServer } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
 import { createIdentityApi } from './identity-api.mjs';
 
 const HEALTH_PATHS = new Set(['/health/live', '/health/ready']);
 
 function writeJson(response, statusCode, body, { headOnly = false } = {}) {
   const payload = Buffer.from(JSON.stringify(body), 'utf8');
-  response.writeHead(statusCode, {
+  const headers = {
     'content-type': 'application/json; charset=utf-8',
     'content-length': payload.byteLength,
     'cache-control': 'no-store, max-age=0',
@@ -14,7 +15,9 @@ function writeJson(response, statusCode, body, { headOnly = false } = {}) {
     'referrer-policy': 'no-referrer',
     'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
     'cross-origin-resource-policy': 'same-origin',
-  });
+  };
+  if (response.socket?.encrypted) headers['strict-transport-security'] = 'max-age=31536000';
+  response.writeHead(statusCode, headers);
   response.end(headOnly ? undefined : payload);
 }
 
@@ -36,7 +39,14 @@ async function checkDatabase(pool, timeoutMs) {
   }
 }
 
-export function createHostServer({ pool, readinessTimeoutMs = 1200, onReadinessFailure = () => {}, onIdentityError = () => {} } = {}) {
+export function createHostServer({
+  pool,
+  tlsOptions,
+  allowPlainHttpForTests = false,
+  readinessTimeoutMs = 1200,
+  onReadinessFailure = () => {},
+  onIdentityError = () => {},
+} = {}) {
   if (!pool || typeof pool.query !== 'function') {
     throw new TypeError('A PostgreSQL-compatible pool with query() is required.');
   }
@@ -44,8 +54,19 @@ export function createHostServer({ pool, readinessTimeoutMs = 1200, onReadinessF
     throw new RangeError('readinessTimeoutMs must be between 100 and 10000.');
   }
 
+  const hasProtectedPfx = Buffer.isBuffer(tlsOptions?.pfx)
+    && typeof tlsOptions.passphrase === 'string' && tlsOptions.passphrase.length >= 32;
+  const hasPemPair = (typeof tlsOptions?.key === 'string' || Buffer.isBuffer(tlsOptions?.key))
+    && (typeof tlsOptions?.cert === 'string' || Buffer.isBuffer(tlsOptions?.cert));
+  if (tlsOptions !== undefined && tlsOptions !== null && !hasProtectedPfx && !hasPemPair) {
+    throw new TypeError('HTTPS Host requires a validated PFX identity or a certificate/private-key pair.');
+  }
+  if (!tlsOptions && allowPlainHttpForTests !== true) {
+    throw new Error('Plain HTTP is disabled. Supply a protected TLS identity; the HTTP-only option is reserved for isolated tests.');
+  }
+
   const identityApi = typeof pool.connect === 'function' ? createIdentityApi({ pool, onError: onIdentityError }) : null;
-  const server = createServer({ maxHeaderSize: 8 * 1024 }, async (request, response) => {
+  const handler = async (request, response) => {
     let pathname;
     try {
       pathname = new URL(request.url || '/', 'http://127.0.0.1').pathname;
@@ -79,7 +100,19 @@ export function createHostServer({ pool, readinessTimeoutMs = 1200, onReadinessF
       return;
     }
     writeJson(response, 200, { status: 'ready' }, { headOnly: request.method === 'HEAD' });
-  });
+  };
+
+  const server = tlsOptions
+    ? createHttpsServer({
+      ...(hasProtectedPfx
+        ? { pfx: tlsOptions.pfx, passphrase: tlsOptions.passphrase }
+        : { key: tlsOptions.key, cert: tlsOptions.cert }),
+      minVersion: 'TLSv1.2',
+      maxVersion: 'TLSv1.3',
+      ALPNProtocols: ['http/1.1'],
+      maxHeaderSize: 8 * 1024,
+    }, handler)
+    : createServer({ maxHeaderSize: 8 * 1024 }, handler);
 
   server.requestTimeout = 5_000;
   server.headersTimeout = 6_000;
