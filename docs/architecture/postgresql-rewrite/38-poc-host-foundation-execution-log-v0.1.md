@@ -494,3 +494,37 @@ The child-process test runs the real Host entry point as a separate Node process
 ### 19.3 Boundary
 
 This closes the missing protected-key-to-Client composition step in the isolated POC, but it does **not** mean the Client is wired into the existing Electron application's IPC/renderer command contract. Host trust still requires an authenticated out-of-band handoff; trust-file delivery over an untrusted network is not supported. Windows Service Control Manager supervision, dedicated service identity/ACL migration, certificate renewal/rotation, LAN trust bootstrap, business-command authorization and business APIs remain open. Host and PostgreSQL must remain loopback-only, and no clinic records or production credentials may be used.
+
+
+
+## 20. Real Host process + DPAPI-backed Client file identity + PostgreSQL — implementation committed, owner verification pending
+
+### 20.1 Combined end-to-end integration
+
+The real separate-process PostgreSQL integration test has been extended so that it no longer injects the Client's private-key PEM directly. It now exercises the persistent identity path used by a main-process Client:
+
+1. Creates a temporary Host TLS identity using the real Windows certificate/DPAPI LocalMachine provisioning path.
+2. Exports and validates the public Host trust bundle from that exact certificate.
+3. Saves the bootstrap device key pair to a temporary Client identity file using Windows DPAPI CurrentUser, bound to the same device ID and public key enrolled in PostgreSQL.
+4. Starts the real `host/src/main.mjs` Host entry point in a separate Node process using the `dr_host_runtime` PostgreSQL role and a temporary HTTPS loopback port.
+5. Waits for the Host's HTTPS health endpoint using the exact certificate trust pin.
+6. Creates the Client using `createHostIdentityClientFromFiles()`, which validates the trust bundle before unprotecting the device private key from disk.
+7. Completes signed device challenge, password login, authoritative session retrieval and logout through HTTPS.
+8. Confirms in PostgreSQL that the session was revoked, then stops the Host child process and removes all temporary test material.
+
+This single test now proves the end-to-end relationship among the real Host process, LocalMachine-protected Host TLS identity, CurrentUser-protected Client device identity, pinned trust bundle, signed device request, Runtime DB role, and persisted PostgreSQL session lifecycle.
+
+### 20.2 Additional negative tests
+
+- File-backed Client rejects a trust-bundle server name that differs from the configured HTTPS URL before trying to open the device key file.
+- Malformed JSON trust files are rejected.
+- Trust files larger than the 96 KiB limit are rejected before attempting device-key unprotection.
+- The Windows-specific file-backed login/session/logout test remains as a focused unit-level check in addition to the real PostgreSQL/child-process integration.
+
+### 20.3 Verification status
+
+**Implementation committed; owner Windows/PostgreSQL verification pending.** The prior successful owner run verifies the previous version of section 18 and the focused file-backed unit test that existed at that point, but it does not verify these new section 20 changes. Run one complete `npm run test:postgres:local` after syncing the latest batch. The expected Windows unit count should increase by two negative tests, and the PostgreSQL integration phase should continue to report one passed test and zero skips.
+
+### 20.4 Safety boundary
+
+All new files are created under a random temporary directory and removed in the integration test's `finally` cleanup. The test continues to use only `dr_host_integration_poc`, loopback networking and synthetic identities. It does not touch the persistent `dr_host_poc` database, production SQLite data, the existing Electron application or any installer. LAN exposure, SCM service installation and production certificate trust remain disabled.
