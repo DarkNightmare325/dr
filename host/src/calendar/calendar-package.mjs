@@ -61,16 +61,16 @@ export function verifyCalendarPackage(envelope, publicKeyPem) {
   const events = payload.events.map((event) => {
     if (!exactKeys(event, ['date', 'title', 'type'])
       || typeof event.date !== 'string' || typeof event.title !== 'string'
-      || event.title.trim().length < 1 || event.title.length > 180
-      || /[\u0000-\u001f\u007f]/.test(event.title)
       || !EVENT_TYPES.has(event.type)) fail('INVALID_CALENDAR_EVENT');
+    const title = event.title.normalize('NFC').trim();
+    if (title.length < 1 || title.length > 180 || /[\u0000-\u001f\u007f]/.test(title)) fail('INVALID_CALENDAR_EVENT');
     let date;
     try { date = parseJalaliDate(event.date); } catch { fail('INVALID_CALENDAR_EVENT_DATE'); }
     if (date.year !== payload.year) fail('CALENDAR_EVENT_YEAR_MISMATCH');
-    const identity = event.date + '\u0000' + event.title.trim();
+    const identity = event.date + '\u0000' + title;
     if (seen.has(identity)) fail('DUPLICATE_CALENDAR_EVENT');
     seen.add(identity);
-    return Object.freeze({ date: event.date, title: event.title.normalize('NFC').trim(), type: event.type });
+    return Object.freeze({ date: event.date, title, type: event.type });
   }).sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title, 'fa'));
 
   return Object.freeze({
