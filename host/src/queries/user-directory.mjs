@@ -5,7 +5,7 @@ import { registerPatientMedicalHistoryQuery } from './patient-medical-history.mj
 import { registerPatientDentalChartQuery } from './patient-dental-chart.mjs';
 import { registerTreatmentPatientHistoryQuery } from './treatment-patient-history.mjs';
 import { registerInsuranceDirectoryQuery } from './insurance-catalog.mjs';
-import { registerPatientFinanceQuery } from './patient-finance.mjs';
+import { registerPatientFinanceQuery, registerInsurerReceivablesQuery } from './patient-finance.mjs';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const QUERY_ID = 'user.directory.view';
@@ -110,5 +110,6 @@ export function createCoreQueryRegistry() {
   registerTreatmentPatientHistoryQuery(registry);
   registerInsuranceDirectoryQuery(registry);
   registerPatientFinanceQuery(registry);
+  registerInsurerReceivablesQuery(registry);
   return registry;
 }

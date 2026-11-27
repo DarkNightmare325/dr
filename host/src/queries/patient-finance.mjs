@@ -22,3 +22,22 @@ export function registerPatientFinanceQuery(registry) {
   }));
   return registry;
 }
+export function registerInsurerReceivablesQuery(registry) {
+  const id = 'finance.insurer_receivables.view';
+  if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Insurer receivables query registry collision.');
+  registry.set(id, Object.freeze({
+    permissionId: id, resource: 'insurer_finance', maxExecutionMs: 5000, assertScope: async () => true,
+    query: async ({ client, criteria, page }) => {
+      if (!criteria || typeof criteria !== 'object' || Array.isArray(criteria) || Object.getPrototypeOf(criteria) !== Object.prototype
+        || Object.keys(criteria).some((k) => k !== 'insurerId')) throw new QueryAuthorizationError('INVALID_QUERY_CRITERIA');
+      const insurerId = criteria.insurerId ?? null;
+      if (insurerId !== null && (typeof insurerId !== 'string' || !UUID.test(insurerId))) throw new QueryAuthorizationError('INVALID_INSURER_ID');
+      const result = await client.query(
+        "SELECT i.id::text AS insurer_id, i.name AS insurer_name, count(e.id)::integer AS treatment_count, COALESCE(sum(e.amount_rial),0)::text AS receivable_rial FROM dr.insurers i JOIN dr.treatment_events t ON t.insurer_id = i.id JOIN dr.finance_ledger_entries e ON e.treatment_id = t.id AND e.account_type = 'insurer_receivable' WHERE ($1::uuid IS NULL OR i.id = $1::uuid) GROUP BY i.id, i.name ORDER BY i.name, i.id LIMIT $2",
+        [insurerId, page.limit],
+      );
+      return { items: result.rows.map((r) => ({ insurerId: r.insurer_id, insurerName: r.insurer_name, treatmentCount: r.treatment_count, receivableRial: r.receivable_rial })), nextCursor: null };
+    },
+  }));
+  return registry;
+}
