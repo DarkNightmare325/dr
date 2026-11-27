@@ -45,6 +45,7 @@ test('commission accruals are calculated independently per bucket with exact Ria
   assert.equal(inserts[1][2], 'franchise');
   assert.equal(inserts[2][2], 'insurance');
   assert.match(inserts[2][7], /settlement:/);
+  assert.equal(inserts[2][8], 'quarterly');
 });
 
 test('commission accrual generation is idempotent when source rows already exist', async () => {
