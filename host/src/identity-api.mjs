@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { verifyDeviceRequest } from './security/identity-crypto.mjs';
 import { executeAuthorizedQuery, QueryAuthorizationError } from './security/query-authorization.mjs';
+import { CommandAuthorizationError, executeAuthorizedCommand } from './security/command-authorization.mjs';
 import {
   authenticateUserSession,
   completeDeviceEnrollment,
@@ -17,6 +18,8 @@ const DEVICE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a
 const BEARER_PATTERN = /^Bearer ([A-Za-z0-9_-]{43})$/;
 const DEVICE_NONCE_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 const DEVICE_REQUEST_CLOCK_SKEW_MS = 60_000;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const COMMAND_PATTERN = /^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*$/;
 
 const ROUTES = new Map([
   ['/api/v1/auth/device-challenge', { method: 'POST', key: 'deviceChallenge' }],
@@ -155,6 +158,36 @@ async function verifySignedDeviceRequest(pool, request, pathname) {
     throw new HttpError(401, 'DEVICE_PROOF_REJECTED');
   }
 }
+function parseCommandEnvelope(requestBodyBytes) {
+  if (!Buffer.isBuffer(requestBodyBytes) || requestBodyBytes.byteLength === 0) {
+    throw new HttpError(400, 'COMMAND_BODY_REQUIRED');
+  }
+  let source;
+  try {
+    source = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(requestBodyBytes));
+  } catch {
+    throw new HttpError(400, 'INVALID_COMMAND_BODY');
+  }
+  if (!source || typeof source !== 'object' || Array.isArray(source)
+    || Object.getPrototypeOf(source) !== Object.prototype) {
+    throw new HttpError(400, 'COMMAND_OBJECT_REQUIRED');
+  }
+  for (const key of Object.keys(source)) {
+    if (!['version', 'idempotencyKey', 'payload'].includes(key)) {
+      throw new HttpError(400, 'UNEXPECTED_COMMAND_FIELD');
+    }
+  }
+  if (source.version !== 1) throw new HttpError(400, 'UNSUPPORTED_COMMAND_VERSION');
+  if (typeof source.idempotencyKey !== 'string' || !UUID_PATTERN.test(source.idempotencyKey)) {
+    throw new HttpError(400, 'INVALID_IDEMPOTENCY_KEY');
+  }
+  if (!source.payload || typeof source.payload !== 'object' || Array.isArray(source.payload)
+    || Object.getPrototypeOf(source.payload) !== Object.prototype) {
+    throw new HttpError(400, 'COMMAND_PAYLOAD_OBJECT_REQUIRED');
+  }
+  return Object.freeze({ idempotencyKey: source.idempotencyKey, payload: source.payload });
+}
+
 function assertAllowedKeys(value, allowedKeys) {
   for (const key of Object.keys(value)) {
     if (!allowedKeys.includes(key)) throw new HttpError(400, 'UNEXPECTED_FIELD');
@@ -187,6 +220,7 @@ async function requireSession(pool, request) {
 function mapIdentityError(error) {
   if (error instanceof HttpError) return { status: error.status, code: error.code };
   if (error instanceof QueryAuthorizationError) return { status: error.status, code: error.code };
+  if (error instanceof CommandAuthorizationError) return { status: error.status, code: error.code };
   if (error instanceof IdentityError) {
     const statusByCode = {
       INVALID_INPUT: 400,
@@ -202,7 +236,7 @@ function mapIdentityError(error) {
   return { status: 500, code: 'INTERNAL_ERROR' };
 }
 
-export function createIdentityApi({ pool, queries = new Map(), onError = () => {} } = {}) {
+export function createIdentityApi({ pool, queries = new Map(), commands = new Map(), onError = () => {} } = {}) {
   if (!pool || typeof pool.query !== 'function' || typeof pool.connect !== 'function') {
     throw new TypeError('A PostgreSQL-compatible pool is required for the identity API.');
   }
@@ -216,6 +250,18 @@ export function createIdentityApi({ pool, queries = new Map(), onError = () => {
       throw new TypeError('Host query registry entries must use an exact query/permission ID and trusted handlers.');
     }
     queryRegistry.set(queryId, Object.freeze({ ...definition }));
+  }
+
+  if (!(commands instanceof Map)) throw new TypeError('Host command registry must be a Map.');
+  const commandRegistry = new Map();
+  for (const [commandId, definition] of commands) {
+    if (typeof commandId !== 'string' || !COMMAND_PATTERN.test(commandId)
+      || !definition || definition.permissionId !== commandId
+      || typeof definition.operation !== 'function' || typeof definition.assertScope !== 'function'
+      || typeof definition.entityType !== 'string' || !/^[a-z][a-z0-9_]*$/.test(definition.entityType)) {
+      throw new TypeError('Host command registry entries must use an exact command/permission ID and trusted handlers.');
+    }
+    commandRegistry.set(commandId, Object.freeze({ ...definition }));
   }
 
   return Object.freeze({
@@ -241,8 +287,16 @@ export function createIdentityApi({ pool, queries = new Map(), onError = () => {
         const queryMatch = pathname.match(/^\/api\/v1\/queries\/([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*)$/);
         if (queryMatch) route = { method: 'POST', key: 'query', queryId: queryMatch[1] };
       }
+      if (!route) {
+        const commandMatch = pathname.match(/^\/api\/v1\/commands\/([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*)$/);
+        if (commandMatch) route = { method: 'POST', key: 'command', commandId: commandMatch[1] };
+      }
       if (!route) return false;
       if (route.key === 'query' && !queryRegistry.has(route.queryId)) {
+        writeJson(response, 404, { error: 'NOT_FOUND' });
+        return true;
+      }
+      if (route.key === 'command' && !commandRegistry.has(route.commandId)) {
         writeJson(response, 404, { error: 'NOT_FOUND' });
         return true;
       }
@@ -252,8 +306,9 @@ export function createIdentityApi({ pool, queries = new Map(), onError = () => {
       }
 
       try {
-        const requestBodyBytes = route.key === 'query' ? await readRequestBodyBytes(request) : null;
-        const body = route.key === 'query' ? {} : await readJsonBody(request);
+        const signedEnvelopeRoute = route.key === 'query' || route.key === 'command';
+        const requestBodyBytes = signedEnvelopeRoute ? await readRequestBodyBytes(request) : null;
+        const body = signedEnvelopeRoute ? {} : await readJsonBody(request);
         // Completing an approved one-time enrollment challenge is the sole route
         // for a not-yet-enrolled device; its Ed25519 challenge proof is its trust.
         if (route.key !== 'completeEnrollment') {
@@ -328,6 +383,24 @@ export function createIdentityApi({ pool, queries = new Map(), onError = () => {
               maxExecutionMs: definition.maxExecutionMs,
             });
             writeJson(response, 200, result);
+            return true;
+          }
+          case 'command': {
+            const envelope = parseCommandEnvelope(requestBodyBytes);
+            const definition = commandRegistry.get(route.commandId);
+            const result = await executeAuthorizedCommand(pool, {
+              accessToken: readBearerToken(request),
+              deviceId: requireDeviceId(request),
+              commandId: route.commandId,
+              permissionId: definition.permissionId,
+              idempotencyKey: envelope.idempotencyKey,
+              requestBodyBytes,
+              entityType: definition.entityType,
+              resource: definition.resource,
+              assertScope: definition.assertScope,
+              operation: (context) => definition.operation({ ...context, payload: envelope.payload }),
+            });
+            writeJson(response, 200, { version: 1, commandId: route.commandId, result });
             return true;
           }
           case 'revokeDevice': {
