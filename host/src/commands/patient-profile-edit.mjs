@@ -1,5 +1,5 @@
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
-import { normalizeJalaliDateInput } from '../calendar/jalali-date.mjs';
+import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
 
 const COMMAND_ID = 'patient.profile.edit';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -70,6 +70,7 @@ export function normalizePatientEditPayload(payload) {
       if (!['مرد', 'زن', ''].includes(value)) fail('INVALID_GENDER');
     }
     values[column] = value;
+    if (key === 'birthDateJalali') values.birth_date_gregorian = value === null ? null : jalaliToGregorianIsoDate(value);
   }
   return values;
 }
