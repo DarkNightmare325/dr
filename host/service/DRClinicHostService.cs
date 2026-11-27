@@ -1,0 +1,302 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Security.Cryptography;
+using System.ServiceProcess;
+using System.Text;
+using System.Threading;
+
+internal sealed class HostServiceConfiguration
+{
+    private const string Entropy = "DR.Clinic.HostServiceConfig.v1";
+    private static readonly string[] RequiredKeys = new string[] {
+        "nodeExePath", "hostDirectory", "hostTlsIdentityFile", "logDirectory",
+        "pgHost", "pgPort", "pgDatabase", "pgUser", "pgPassword", "hostPort"
+    };
+
+    public string NodeExePath;
+    public string HostDirectory;
+    public string HostTlsIdentityFile;
+    public string LogDirectory;
+    public string PgHost;
+    public string PgPort;
+    public string PgDatabase;
+    public string PgUser;
+    public string PgPassword;
+    public string HostPort;
+
+    public static HostServiceConfiguration Load(string path)
+    {
+        FileInfo info = new FileInfo(path);
+        if (!info.Exists || info.Length < 1 || info.Length > 65536)
+            throw new InvalidDataException("Protected Host service configuration is missing or has an invalid size.");
+
+        byte[] protectedBytes = File.ReadAllBytes(path);
+        byte[] plainBytes = ProtectedData.Unprotect(
+            protectedBytes,
+            Encoding.UTF8.GetBytes(Entropy),
+            DataProtectionScope.LocalMachine
+        );
+        string plain = new UTF8Encoding(false, true).GetString(plainBytes);
+        Dictionary<string, string> values = new Dictionary<string, string>(StringComparer.Ordinal);
+        string[] lines = plain.Split(new char[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        if (lines.Length != RequiredKeys.Length + 1 || lines[0] != "version=1")
+            throw new InvalidDataException("Host service configuration version or field count is invalid.");
+
+        for (int i = 1; i < lines.Length; i++)
+        {
+            int separator = lines[i].IndexOf('=');
+            if (separator < 1) throw new InvalidDataException("Host service configuration is malformed.");
+            string key = lines[i].Substring(0, separator);
+            string encoded = lines[i].Substring(separator + 1);
+            if (Array.IndexOf(RequiredKeys, key) < 0 || values.ContainsKey(key))
+                throw new InvalidDataException("Host service configuration contains an unknown or duplicate field.");
+            byte[] decoded = Convert.FromBase64String(encoded);
+            values.Add(key, new UTF8Encoding(false, true).GetString(decoded));
+        }
+
+        foreach (string key in RequiredKeys)
+            if (!values.ContainsKey(key) || String.IsNullOrWhiteSpace(values[key]))
+                throw new InvalidDataException("Host service configuration is missing a required field.");
+
+        HostServiceConfiguration config = new HostServiceConfiguration();
+        config.NodeExePath = Path.GetFullPath(values["nodeExePath"]);
+        config.HostDirectory = Path.GetFullPath(values["hostDirectory"]);
+        config.HostTlsIdentityFile = Path.GetFullPath(values["hostTlsIdentityFile"]);
+        config.LogDirectory = Path.GetFullPath(values["logDirectory"]);
+        config.PgHost = values["pgHost"];
+        config.PgPort = values["pgPort"];
+        config.PgDatabase = values["pgDatabase"];
+        config.PgUser = values["pgUser"];
+        config.PgPassword = values["pgPassword"];
+        config.HostPort = values["hostPort"];
+
+        if (config.PgHost != "127.0.0.1" && config.PgHost != "::1" && config.PgHost != "localhost")
+            throw new InvalidDataException("The POC PostgreSQL endpoint must remain loopback-only.");
+        if (config.PgUser != "dr_host_runtime")
+            throw new InvalidDataException("The Host service must use the restricted Runtime PostgreSQL role.");
+        if (config.PgDatabase == "dr_host_integration_poc"
+            || (!config.PgDatabase.EndsWith("_poc", StringComparison.Ordinal)
+                && !config.PgDatabase.EndsWith("_test", StringComparison.Ordinal)))
+            throw new InvalidDataException("The Host service can only target a disposable _poc or _test database.");
+        if (config.PgPort != "5432" || config.HostPort != "48321")
+            throw new InvalidDataException("The POC service ports differ from the approved loopback defaults.");
+        if (!File.Exists(config.NodeExePath)
+            || !Directory.Exists(config.HostDirectory)
+            || !File.Exists(Path.Combine(config.HostDirectory, "src", "main.mjs"))
+            || !File.Exists(Path.Combine(config.HostDirectory, "src", "load-env.mjs"))
+            || !Directory.Exists(Path.Combine(config.HostDirectory, "node_modules"))
+            || !File.Exists(config.HostTlsIdentityFile))
+            throw new FileNotFoundException("A required Host service runtime, source, dependency or TLS identity file is missing.");
+
+        return config;
+    }
+}
+
+internal sealed class DrClinicHostService : ServiceBase
+{
+    private readonly string _configurationPath;
+    private readonly object _logLock = new object();
+    private readonly ManualResetEvent _ready = new ManualResetEvent(false);
+    private Process _hostProcess;
+    private HostServiceConfiguration _configuration;
+    private volatile bool _stopping;
+
+    public DrClinicHostService(string configurationPath)
+    {
+        _configurationPath = configurationPath;
+        ServiceName = "DRClinicHostPoc";
+        CanStop = true;
+        CanShutdown = true;
+        AutoLog = false;
+    }
+
+    protected override void OnStart(string[] args)
+    {
+        _configuration = HostServiceConfiguration.Load(_configurationPath);
+        Directory.CreateDirectory(_configuration.LogDirectory);
+        WriteLog("SCM start requested.");
+
+        ProcessStartInfo start = new ProcessStartInfo();
+        start.FileName = _configuration.NodeExePath;
+        start.WorkingDirectory = _configuration.HostDirectory;
+        start.UseShellExecute = false;
+        start.CreateNoWindow = true;
+        start.RedirectStandardInput = true;
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
+
+        string preload = new Uri(Path.GetFullPath(Path.Combine(_configuration.HostDirectory, "src", "load-env.mjs"))).AbsoluteUri;
+        string entry = Path.GetFullPath(Path.Combine(_configuration.HostDirectory, "src", "main.mjs"));
+        start.Arguments = "--import " + Quote(preload) + " " + Quote(entry);
+
+        start.EnvironmentVariables.Clear();
+        CopyMachineEnvironment(start, "SystemRoot");
+        CopyMachineEnvironment(start, "WINDIR");
+        CopyMachineEnvironment(start, "TEMP");
+        CopyMachineEnvironment(start, "TMP");
+        CopyMachineEnvironment(start, "PATH");
+        start.EnvironmentVariables["DR_HOST_SERVICE_MODE"] = "1";
+        start.EnvironmentVariables["PGHOST"] = _configuration.PgHost;
+        start.EnvironmentVariables["PGPORT"] = _configuration.PgPort;
+        start.EnvironmentVariables["PGDATABASE"] = _configuration.PgDatabase;
+        start.EnvironmentVariables["PGUSER"] = _configuration.PgUser;
+        start.EnvironmentVariables["PGPASSWORD"] = _configuration.PgPassword;
+        start.EnvironmentVariables["PGSSLMODE"] = "disable";
+        start.EnvironmentVariables["DR_HOST_BIND_ADDRESS"] = "127.0.0.1";
+        start.EnvironmentVariables["DR_HOST_PORT"] = _configuration.HostPort;
+        start.EnvironmentVariables["DR_HOST_TLS_IDENTITY_FILE"] = _configuration.HostTlsIdentityFile;
+
+        _stopping = false;
+        _ready.Reset();
+        _hostProcess = new Process();
+        _hostProcess.StartInfo = start;
+        _hostProcess.EnableRaisingEvents = true;
+        _hostProcess.OutputDataReceived += OnHostOutput;
+        _hostProcess.ErrorDataReceived += OnHostError;
+        _hostProcess.Exited += OnHostExited;
+
+        if (!_hostProcess.Start())
+            throw new InvalidOperationException("The Node.js Host child process could not be started.");
+
+        _hostProcess.BeginOutputReadLine();
+        _hostProcess.BeginErrorReadLine();
+        if (!_ready.WaitOne(TimeSpan.FromSeconds(30)))
+        {
+            StopChildProcess();
+            throw new InvalidOperationException("The Host did not report HTTPS listening within 30 seconds.");
+        }
+        if (_hostProcess.HasExited)
+            throw new InvalidOperationException("The Host child process exited during service startup.");
+
+        WriteLog("Host HTTPS listener is ready.");
+    }
+
+    protected override void OnStop()
+    {
+        _stopping = true;
+        WriteLog("SCM stop requested.");
+        StopChildProcess();
+        WriteLog("Host service stopped.");
+    }
+
+    protected override void OnShutdown()
+    {
+        OnStop();
+    }
+
+    private void OnHostOutput(object sender, DataReceivedEventArgs e)
+    {
+        if (e.Data == null) return;
+        WriteLog("[host] " + e.Data);
+        if (e.Data.IndexOf("[host] HTTPS listening on 127.0.0.1:", StringComparison.Ordinal) >= 0)
+            _ready.Set();
+    }
+
+    private void OnHostError(object sender, DataReceivedEventArgs e)
+    {
+        if (e.Data != null) WriteLog("[host-error] " + e.Data);
+    }
+
+    private void OnHostExited(object sender, EventArgs e)
+    {
+        int exitCode = -1;
+        try { exitCode = _hostProcess.ExitCode; } catch { }
+        WriteLog("Host child process exited. Exit code: " + exitCode.ToString());
+        _ready.Set();
+        if (!_stopping)
+        {
+            WriteLog("Unexpected Host exit; handing recovery to Windows Service Control Manager.");
+            ThreadPool.QueueUserWorkItem(delegate { Environment.Exit(1); });
+        }
+    }
+
+    private void StopChildProcess()
+    {
+        Process child = _hostProcess;
+        if (child == null) return;
+        try
+        {
+            if (!child.HasExited)
+            {
+                try
+                {
+                    child.StandardInput.WriteLine("DR_HOST_STOP");
+                    child.StandardInput.Flush();
+                }
+                catch { }
+                if (!child.WaitForExit(20000))
+                {
+                    WriteLog("Graceful Host shutdown timed out; terminating the child process.");
+                    child.Kill();
+                    child.WaitForExit(5000);
+                }
+            }
+        }
+        catch (Exception error)
+        {
+            WriteLog("Host shutdown error: " + error.GetType().Name);
+        }
+        finally
+        {
+            child.Dispose();
+            _hostProcess = null;
+        }
+    }
+
+    private void WriteLog(string message)
+    {
+        if (_configuration == null || String.IsNullOrWhiteSpace(_configuration.LogDirectory)) return;
+        lock (_logLock)
+        {
+            try
+            {
+                Directory.CreateDirectory(_configuration.LogDirectory);
+                string logPath = Path.Combine(_configuration.LogDirectory, "host-service.log");
+                FileInfo existing = new FileInfo(logPath);
+                if (existing.Exists && existing.Length > 5 * 1024 * 1024)
+                {
+                    string previous = logPath + ".1";
+                    if (File.Exists(previous)) File.Delete(previous);
+                    File.Move(logPath, previous);
+                }
+                File.AppendAllText(
+                    logPath,
+                    DateTime.UtcNow.ToString("o") + " " + message + Environment.NewLine,
+                    new UTF8Encoding(false)
+                );
+            }
+            catch { }
+        }
+    }
+
+    private static void CopyMachineEnvironment(ProcessStartInfo start, string name)
+    {
+        string value = Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.Machine);
+        if (!String.IsNullOrEmpty(value)) start.EnvironmentVariables[name] = value;
+    }
+
+    private static string Quote(string value)
+    {
+        return "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    }
+}
+
+internal static class Program
+{
+    private static int Main(string[] args)
+    {
+        if (args.Length != 1)
+            return 2;
+        try
+        {
+            ServiceBase.Run(new DrClinicHostService(args[0]));
+            return 0;
+        }
+        catch
+        {
+            return 1;
+        }
+    }
+}
