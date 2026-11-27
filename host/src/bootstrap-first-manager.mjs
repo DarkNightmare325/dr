@@ -63,12 +63,14 @@ function readHidden(prompt) {
   });
 }
 
-async function readVisibleInputs({ existingDeviceKeyFile = false } = {}) {
+async function readVisibleInputs({ existingDeviceKeyFile = false, databaseName } = {}) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
     const username = await rl.question('Manager username: ');
     const displayName = await rl.question('Manager display name: ');
     const suggestedDeviceName = hostname().slice(0, 100) || 'Clinic Host PC';
+    const confirmation = await rl.question('Type the exact target database name (' + databaseName + ') to confirm first-run setup: ');
+    if (confirmation.trim() !== databaseName) throw new Error('Target database confirmation did not match. Setup cancelled.');
     const enteredDeviceName = await rl.question('This device name [' + suggestedDeviceName + ']: ');
     let reuseExistingDeviceKey = false;
     if (existingDeviceKeyFile) {
@@ -96,6 +98,9 @@ export async function runFirstManagerBootstrap({
   if (!/(?:_poc|_test)$/.test(config.postgres.database)) {
     throw new Error('POC bootstrap is restricted to a database ending in _poc or _test.');
   }
+  if (config.postgres.database === 'dr_host_integration_poc') {
+    throw new Error('The dedicated PostgreSQL integration-test database is never a bootstrap target.');
+  }
   if (config.postgres.user !== 'dr_host_migrator') {
     throw new Error('POC bootstrap must use the dedicated dr_host_migrator identity.');
   }
@@ -108,7 +113,8 @@ export async function runFirstManagerBootstrap({
   try { await access(keyFilePath); existingDeviceKeyFile = true; } catch (error) {
     if (error?.code !== 'ENOENT') throw error;
   }
-  const visible = await promptVisible({ existingDeviceKeyFile });
+  process.stdout.write('Target database: ' + config.postgres.database + ' on ' + config.postgres.host + ':' + config.postgres.port + '\n');
+  const visible = await promptVisible({ existingDeviceKeyFile, databaseName: config.postgres.database });
   if (existingDeviceKeyFile && visible.reuseExistingDeviceKey !== true) {
     throw new Error('A protected device identity already exists. Re-run and explicitly type REUSE to continue with that key; it was not overwritten.');
   }

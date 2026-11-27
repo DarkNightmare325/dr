@@ -162,3 +162,27 @@ This increment is **not yet a complete login/authentication or LAN security syst
 - **POC-2 identity primitives and persistence:** initial slice implemented and verified by the local unit/integration commands above.
 - **POC-2 end-to-end security boundary:** still in progress; API, protected private-key storage, TLS/device proof middleware, credential login, throttling, session lifecycle integration and negative network tests remain.
 - **Three deployment profiles:** requirements captured in document 39; none of the final installers/profiles is yet verified.
+
+
+## 10. First-run Manager and device bootstrap — implementation committed, verification pending
+
+The next local-security increment adds a deliberate first-run bootstrap path for the disposable Host POC.
+
+### 10.1 Added implementation
+
+- `bootstrapFirstManager` is restricted to a database ending in `_poc` or `_test`, the `dr_host_migrator` database identity, an untouched Manager guard and an entirely empty application data schema.
+- It locks the Manager guard and creates the clinic identity, first active Manager, first enrolled device, consumed enrollment evidence and two audit events in one PostgreSQL transaction.
+- It refuses a second bootstrap and refuses any pre-existing clinic/user/permission/grant/counter/audit/idempotency/device/session/lockout data.
+- The CLI `npm run bootstrap:poc` prompts for the initial username and display name, requires exact target-database confirmation, and reads the Manager password twice without terminal echo or command-line/environment storage.
+- A device key pair is generated locally. The Ed25519 private key is protected with Windows DPAPI using the current interactive user's scope and saved under `%LOCALAPPDATA%\DR Clinic\Device\device-identity.json`. Only the public key and fingerprint are stored in PostgreSQL.
+- The CLI refuses to overwrite an existing protected device identity. An interrupted first-run attempt can explicitly reuse that protected key for a retry.
+- The Host remains loopback-only. No TLS/LAN listener or Electron Client integration is enabled by this increment.
+
+### 10.2 Validation added; not yet executed after this commit
+
+- Unit tests for initial Manager password and device-key input validation.
+- Windows-only real DPAPI protect/unprotect round-trip test; a platform-independent test covers the adapter contract and encrypted-file behavior.
+- PostgreSQL integration test for successful first Manager/device creation, first login/session, manager guard version, audit evidence and second-bootstrap rejection.
+- PostgreSQL failure injection that raises during the final bootstrap audit write and asserts that clinic identity, Manager, device, enrollment, audit rows and Manager-guard counters all roll back.
+
+**Status at commit creation:** implementation is committed; these new checks have not yet been run on the owner's Windows/PostgreSQL environment. Do not mark bootstrap or DPAPI as verified until the full local test command passes.

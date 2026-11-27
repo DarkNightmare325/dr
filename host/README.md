@@ -12,7 +12,7 @@ These are POC pins and must be reviewed before a production release.
 
 ## Safety boundary
 
-- HTTP binds to `127.0.0.1` only. The config rejects LAN/wildcard binding until HTTPS, certificate trust and device enrollment are implemented.
+- HTTP binds to `127.0.0.1` only. Identity routes are local disposable POC routes; LAN exposure remains blocked until TLS, certificate trust and request-level device proof are implemented.
 - PostgreSQL is also restricted to a loopback endpoint. No database credentials are exposed to Electron or a client.
 - The service exposes `/health/live`, `/health/ready`, and the limited disposable identity routes documented below. It has no patient endpoints, business commands, clinic-data paths or production login ceremony.
 - Database migrations are a separate explicit command; the server never runs DDL at startup.
@@ -46,7 +46,7 @@ The disposable POC now includes:
 
 The API never accepts a Manager/actor ID as authority from the request body. Protected routes derive the actor from the authenticated PostgreSQL session. JSON bodies are bounded to 24 KiB; unexpected fields, invalid JSON, unsupported content encodings and non-JSON bodies fail closed.
 
-**This remains a local disposable POC, not a production login or LAN security system.** There is no TLS/mTLS listener, Windows DPAPI/certificate-store adapter for device private keys, first-Manager/first-device setup ceremony, refresh-token rotation, Windows service supervision or Electron Client integration. The Host must remain loopback-only and must not be exposed to the LAN. The API must not be used with clinic data or production credentials.
+**This remains a local disposable POC, not a production login or LAN security system.** Windows DPAPI current-user protection and first-Manager/first-device bootstrap are implemented for local POC use, but there is no TLS/mTLS listener, Host certificate provisioning/rotation, refresh-token rotation, Windows service supervision or Electron Client integration. The Host must remain loopback-only and must not be exposed to the LAN. The API must not be used with clinic data or production credentials.
 
 ## First-run Manager/device bootstrap (disposable POC)
 

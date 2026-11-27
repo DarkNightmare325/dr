@@ -147,14 +147,14 @@ export async function bootstrapFirstManager(pool, input) {
     throw new IdentityError('INVALID_INPUT', 'Clinic time zone is not supported.');
   }
 
-  const bootstrapProof = createOpaqueToken();
-  let bootstrapSignature;
+  const enrollmentToken = createOpaqueToken();
+  let enrollmentProof;
   try {
-    bootstrapSignature = signDeviceChallenge(privateKeyPem, bootstrapProof);
+    enrollmentProof = signDeviceChallenge(privateKeyPem, enrollmentToken);
   } catch {
     throw new IdentityError('INVALID_DEVICE_KEY', 'The supplied device private key is invalid.');
   }
-  if (!verifyDeviceChallenge(publicKeyPem, bootstrapProof, bootstrapSignature)) {
+  if (!verifyDeviceChallenge(publicKeyPem, enrollmentToken, enrollmentProof)) {
     throw new IdentityError('INVALID_DEVICE_KEY', 'The supplied device public and private keys do not match.');
   }
   const passwordHash = await hashPassword(password);
@@ -174,7 +174,7 @@ export async function bootstrapFirstManager(pool, input) {
     }
 
     const guard = await client.query(
-      'SELECT active_manager_count FROM dr.security_guard WHERE singleton = TRUE FOR UPDATE',
+      'SELECT active_manager_count, manager_state_version FROM dr.security_guard WHERE singleton = TRUE FOR UPDATE',
     );
     if (guard.rowCount !== 1) {
       throw new IdentityError('BOOTSTRAP_STATE_INVALID', 'The Manager security guard is missing.');
@@ -183,18 +183,23 @@ export async function bootstrapFirstManager(pool, input) {
       'SELECT ' +
       '(SELECT count(*) FROM dr.clinic_instance) AS clinic_count, ' +
       '(SELECT count(*) FROM dr.users) AS user_count, ' +
+      '(SELECT count(*) FROM dr.permission_catalogue) AS permission_count, ' +
+      '(SELECT count(*) FROM dr.user_permission_grants) AS grant_count, ' +
+      '(SELECT count(*) FROM dr.business_number_counters) AS counter_count, ' +
+      '(SELECT count(*) FROM dr.audit_events) AS audit_count, ' +
+      '(SELECT count(*) FROM dr.idempotency_records) AS idempotency_count, ' +
       '(SELECT count(*) FROM dr.devices) AS device_count, ' +
       '(SELECT count(*) FROM dr.device_enrollment_challenges) AS enrollment_count, ' +
+      '(SELECT count(*) FROM dr.device_auth_challenges) AS device_challenge_count, ' +
+      '(SELECT count(*) FROM dr.device_login_rate_limits) AS device_limit_count, ' +
+      '(SELECT count(*) FROM dr.user_login_rate_limits) AS user_limit_count, ' +
       '(SELECT count(*) FROM dr.user_sessions) AS session_count',
     );
     const state = existing.rows[0];
     if (
-      state.clinic_count !== '0'
-      || state.user_count !== '0'
-      || state.device_count !== '0'
-      || state.enrollment_count !== '0'
-      || state.session_count !== '0'
+      Object.values(state).some((count) => count !== '0')
       || guard.rows[0].active_manager_count !== '0'
+      || guard.rows[0].manager_state_version !== '0'
     ) {
       throw new IdentityError('BOOTSTRAP_ALREADY_COMPLETED', 'First-run bootstrap is available only for a completely empty clinic database.');
     }
@@ -209,7 +214,6 @@ export async function bootstrapFirstManager(pool, input) {
       [userId, usernameDisplay, username, displayName, passwordHash],
     );
 
-    const enrollmentToken = createOpaqueToken();
     await client.query(
       "INSERT INTO dr.device_enrollment_challenges " +
       "(challenge_id, challenge_token_hash, device_name, device_public_key_pem, " +
