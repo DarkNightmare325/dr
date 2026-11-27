@@ -23,21 +23,23 @@ import { DentalChart } from '../components/dental/DentalChart';
 import { ReferralCapBreakdown } from '../components/treatments/ReferralCapBreakdown';
 import { TariffSearchPicker } from '../components/treatments/TariffSearchPicker';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
-import { toPersianDigits, formatRial, formatCurrencyWithCommas, parseRialInput, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
+import { toPersianDigits, formatRial, formatRialInputPreservingInvalid, parseRialInput, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
 import { Patient, TreatmentRecord } from '../types';
-import { applyReferralInsuranceCap, calculateInsuranceSettlement, getReferralInsuranceUsage } from '../utils/financialCalculations';
-import { normalizeTariffServiceCode } from '../utils/financialValidation';
-import { canManageHiddenTreatments, filterClinicActivityForUser, hasPermission } from '../utils/authorization';
+import { applyReferralInsuranceCap, calculateInsuranceSettlement } from '../utils/financialCalculations';
+import { isValidFdiToothNumber, normalizeTariffServiceCode } from '../utils/financialValidation';
+import { canManageHiddenTreatments, hasPermission } from '../utils/authorization';
 import { isWorkDayOpenForDate } from '../utils/workDay';
 
 export const TreatmentsPage: React.FC = () => {
   const {
     activePatient,
     setActivePatient,
-    searchPatients,
-    treatments,
-    claims,
+    queryPatients,
+    getLatestTreatments,
+    getPatientTreatments,
+    getPatientTreatmentOverview,
     addTreatment,
+    waitForTreatmentPersistence,
     updateTreatment,
     deleteTreatment,
     staffList,
@@ -52,11 +54,99 @@ export const TreatmentsPage: React.FC = () => {
   // Treatment creators can inspect this service's calculation without seeing the patient's overall balance.
   const canViewTreatmentFinancialDetails = canViewFinancialBalance ||
     hasPermission(currentUser, 'create_treatments') || hasPermission(currentUser, 'edit_treatments');
+  const canReadTreatmentHistory = currentUser?.role === 'manager' ||
+    hasPermission(currentUser, 'view_treatments') ||
+    hasPermission(currentUser, 'edit_treatments') ||
+    hasPermission(currentUser, 'delete_treatments') ||
+    (hasPermission(currentUser, 'edit_treatment_financials') && canViewFinancialBalance);
   const isCurrentWorkDayOpen = isWorkDayOpenForDate(workDay, getCurrentJalaliDate());
+
+  const [latestClinicTreatments, setLatestClinicTreatments] = useState<TreatmentRecord[]>([]);
+  const [latestClinicTreatmentsLoading, setLatestClinicTreatmentsLoading] = useState(true);
+  const [latestClinicTreatmentsError, setLatestClinicTreatmentsError] = useState('');
+  const [activePatientTreatmentRows, setActivePatientTreatmentRows] = useState<TreatmentRecord[]>([]);
+  const [activePatientTreatmentError, setActivePatientTreatmentError] = useState('');
+  const [activePatientTreatmentPage, setActivePatientTreatmentPage] = useState(1);
+  const [activePatientTreatmentTotal, setActivePatientTreatmentTotal] = useState(0);
+  const [activePatientTreatmentHasMore, setActivePatientTreatmentHasMore] = useState(false);
+  const [activePatientTreatmentLoading, setActivePatientTreatmentLoading] = useState(false);
+  const [activePatientTreatmentRefresh, setActivePatientTreatmentRefresh] = useState(0);
+  const [patientTreatmentToothNumbers, setPatientTreatmentToothNumbers] = useState<number[]>([]);
+  const [referralInsuranceUsageFromStore, setReferralInsuranceUsageFromStore] = useState<number | null>(null);
+  const [patientTreatmentOverviewLoading, setPatientTreatmentOverviewLoading] = useState(false);
+  const [patientTreatmentOverviewError, setPatientTreatmentOverviewError] = useState('');
+  const patientTreatmentPageSize = 100;
+
+  useEffect(() => {
+    setActivePatientTreatmentPage(1);
+    setActivePatientTreatmentRows([]);
+    setActivePatientTreatmentTotal(0);
+    setActivePatientTreatmentHasMore(false);
+    setActivePatientTreatmentError('');
+  }, [activePatient?.fileNumber]);
+
+  useEffect(() => {
+    const fileNumber = activePatient?.fileNumber;
+    if (!fileNumber) {
+      setActivePatientTreatmentRows([]);
+      setActivePatientTreatmentTotal(0);
+      setActivePatientTreatmentHasMore(false);
+      setActivePatientTreatmentLoading(false);
+      setActivePatientTreatmentError('');
+      return;
+    }
+    let active = true;
+    setActivePatientTreatmentLoading(true);
+    setActivePatientTreatmentError('');
+    getPatientTreatments(fileNumber, {
+      limit: patientTreatmentPageSize,
+      offset: (activePatientTreatmentPage - 1) * patientTreatmentPageSize,
+    }).then(page => {
+      if (!active) return;
+      setActivePatientTreatmentRows(page.records);
+      setActivePatientTreatmentTotal(page.total);
+      setActivePatientTreatmentHasMore(page.hasMore);
+    }).catch(error => {
+      console.error('Could not load patient treatment history page:', error);
+      if (active) {
+        setActivePatientTreatmentRows([]);
+        setActivePatientTreatmentTotal(0);
+        setActivePatientTreatmentHasMore(false);
+        setActivePatientTreatmentError(error instanceof Error ? error.message : 'دریافت سوابق درمان ناموفق بود.');
+      }
+    }).finally(() => {
+      if (active) setActivePatientTreatmentLoading(false);
+    });
+    return () => { active = false; };
+  }, [activePatient?.fileNumber, activePatientTreatmentPage, activePatientTreatmentRefresh, getPatientTreatments]);
+
+  useEffect(() => {
+    let active = true;
+    setLatestClinicTreatmentsLoading(true);
+    setLatestClinicTreatmentsError('');
+    getLatestTreatments().then((rows) => {
+      if (active) setLatestClinicTreatments(rows);
+    }).catch((error) => {
+      console.error('Could not load latest clinic treatments:', error);
+      if (active) {
+        setLatestClinicTreatments([]);
+        setLatestClinicTreatmentsError(error instanceof Error ? error.message : 'دریافت آخرین درمان‌ها ناموفق بود.');
+      }
+    }).finally(() => {
+      if (active) setLatestClinicTreatmentsLoading(false);
+    });
+    return () => { active = false; };
+  }, [getLatestTreatments]);
 
   const [lookupQuery, setLookupQuery] = useState('');
   const [lookupError, setLookupError] = useState('');
   const [lookupResults, setLookupResults] = useState<Patient[]>([]);
+  const [lookupTotal, setLookupTotal] = useState(0);
+  const [lookupPage, setLookupPage] = useState(1);
+  const [lookupHasMore, setLookupHasMore] = useState(false);
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const lookupRequestVersionRef = useRef(0);
+  const lookupPageSize = 25;
   const [editingTreatment, setEditingTreatment] = useState<TreatmentRecord | null>(null);
   const [treatmentEditForm, setTreatmentEditForm] = useState({
     serviceName: '', serviceCode: '', toothNumber: '', dateJalali: '',
@@ -93,6 +183,8 @@ export const TreatmentsPage: React.FC = () => {
   const [serviceCustomPrice, setServiceCustomPrice] = useState('');
 
   const selectLookupPatient = (patient: Patient) => {
+    lookupRequestVersionRef.current += 1;
+    setLookupLoading(false);
     setShowReferralCapConfirmation(false);
     setSelectedTooth(null);
     setDiscountAmount('');
@@ -117,27 +209,49 @@ export const TreatmentsPage: React.FC = () => {
     setLookupError('');
   };
 
-  // Multi-criteria lookup; ambiguous matches are displayed for explicit selection.
-  const handleLookup = () => {
+  // Multi-criteria lookup; each request returns one bounded SQLite page.
+  const handleLookup = async (pageNumber = 1) => {
+    const requestVersion = ++lookupRequestVersionRef.current;
+    const query = lookupQuery.trim();
     setLookupError('');
-    if (!lookupQuery.trim()) {
+    if (!query) {
+      setLookupLoading(false);
       setActivePatient(null);
       setLookupResults([]);
+      setLookupTotal(0);
+      setLookupHasMore(false);
       setLookupError('لطفاً شماره پرونده، کد ملی یا نام بیمار را وارد کنید.');
       return;
     }
-    const result = searchPatients(lookupQuery);
-    const activeMatches = result.patients.filter((patient) => patient.isActive);
-    if (activeMatches.length === 1) {
-      selectLookupPatient(activeMatches[0]);
-    } else if (activeMatches.length > 1) {
-      setActivePatient(null);
-      setLookupResults(activeMatches);
-      setLookupError('چند پرونده پیدا شد؛ بیمار موردنظر را انتخاب کنید.');
-    } else {
+    setLookupLoading(true);
+    try {
+      const result = await queryPatients({
+        query, includeInactive: false, limit: lookupPageSize,
+        offset: (pageNumber - 1) * lookupPageSize,
+      });
+      if (requestVersion !== lookupRequestVersionRef.current) return;
+      const activeMatches = result.records.filter(patient => patient.isActive);
+      setLookupTotal(result.total);
+      setLookupHasMore(result.hasMore);
+      setLookupPage(pageNumber);
+      if (result.total === 1 && activeMatches.length === 1) {
+        selectLookupPatient(activeMatches[0]);
+      } else if (activeMatches.length > 0) {
+        setActivePatient(null);
+        setLookupResults(activeMatches);
+        setLookupError('چند پرونده پیدا شد؛ بیمار موردنظر را انتخاب کنید.');
+      } else {
+        setActivePatient(null);
+        setLookupResults([]);
+        setLookupError('پرونده فعال بیمار پیدا نشد.');
+      }
+    } catch (error) {
+      if (requestVersion !== lookupRequestVersionRef.current) return;
       setActivePatient(null);
       setLookupResults([]);
-      setLookupError(result.error || 'پرونده فعال بیمار پیدا نشد.');
+      setLookupError(error instanceof Error ? error.message : 'جستجوی پرونده ناموفق بود.');
+    } finally {
+      if (requestVersion === lookupRequestVersionRef.current) setLookupLoading(false);
     }
   };
 
@@ -151,11 +265,11 @@ export const TreatmentsPage: React.FC = () => {
       time: treatment.time || '',
       doctorId: treatment.doctorId || '',
       notes: treatment.notes || '',
-      grossAmount: Number.isSafeInteger(treatment.grossAmount) ? String(treatment.grossAmount) : '',
+      grossAmount: Number.isSafeInteger(treatment.grossAmount) ? formatRialInputPreservingInvalid(String(treatment.grossAmount)) : '',
     });
   };
 
-  const handleSaveTreatmentEdit = (event: React.FormEvent) => {
+  const handleSaveTreatmentEdit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!editingTreatment) return;
     const updates: Partial<Pick<TreatmentRecord,
@@ -164,7 +278,12 @@ export const TreatmentsPage: React.FC = () => {
     if (canEditTreatmentRecords) {
       updates.serviceName = treatmentEditForm.serviceName.trim();
       updates.serviceCode = treatmentEditForm.serviceCode.trim();
-      updates.toothNumber = Number(treatmentEditForm.toothNumber);
+      const editedToothNumber = Number(treatmentEditForm.toothNumber);
+      if (!Number.isSafeInteger(editedToothNumber) || !isValidFdiToothNumber(editedToothNumber)) {
+        alert('شماره دندان معتبر نیست؛ شماره باید یکی از موقعیت‌های معتبر سیستم FDI باشد.');
+        return;
+      }
+      updates.toothNumber = editedToothNumber;
       updates.dateJalali = treatmentEditForm.dateJalali.trim();
       updates.time = treatmentEditForm.time.trim();
       updates.doctorId = treatmentEditForm.doctorId;
@@ -182,15 +301,38 @@ export const TreatmentsPage: React.FC = () => {
       }
       updates.grossAmount = amount;
     }
-    if (!Object.keys(updates).length || !updateTreatment(editingTreatment.id, updates)) {
+    const hasChanges = Object.entries(updates).some(([key, value]) =>
+      JSON.stringify((editingTreatment as any)[key]) !== JSON.stringify(value)
+    );
+    if (!Object.keys(updates).length) {
+      alert('هیچ فیلد قابل ویرایشی برای این حساب فعال نیست.');
+      return;
+    }
+    if (!hasChanges) {
+      setEditingTreatment(null);
+      return;
+    }
+    if (!updateTreatment(editingTreatment.id, updates)) {
       alert('ویرایش درمان انجام نشد؛ مجوزها یا اطلاعات واردشده را بررسی کنید.');
       return;
     }
+    const editPersisted = await waitForTreatmentPersistence(editingTreatment.id);
+    if (!editPersisted) {
+      alert('تغییرات درمان در دیتابیس تأیید نشد؛ آن‌ها را ثبت‌شده در نظر نگیر.');
+      return;
+    }
+    setActivePatientTreatmentRows(previous => previous.map(item =>
+      item.id === editingTreatment.id ? { ...item, ...updates } : item
+    ));
+    setActivePatientTreatmentRefresh(value => value + 1);
+    setLatestClinicTreatments(previous => previous.map(item =>
+      item.id === editingTreatment.id ? { ...item, ...updates } : item
+    ));
     setEditingTreatment(null);
     alert('اطلاعات درمان با موفقیت اصلاح شد.');
   };
 
-  const handleDeleteTreatmentRecord = (treatment: TreatmentRecord) => {
+  const handleDeleteTreatmentRecord = async (treatment: TreatmentRecord) => {
     if (!canDeleteTreatmentRecords) return;
     const protectedTreatment = treatment.insurerId === '__protected__' ||
       Boolean(treatment.insurerId || treatment.isInsuranceOnly || treatment.isFreeByZeroFranchise ||
@@ -204,10 +346,20 @@ export const TreatmentsPage: React.FC = () => {
       alert('حذف درمان انجام نشد؛ ممکن است رکورد محافظت‌شده باشد یا مانده قابل تطبیق نباشد.');
       return;
     }
+    const deletePersisted = await waitForTreatmentPersistence(treatment.id);
+    if (!deletePersisted) {
+      alert('حذف درمان در دیتابیس تأیید نشد؛ ماندهٔ پرونده را ثبت‌شده فرض نکن.');
+      return;
+    }
+    setActivePatientTreatmentRows(previous => previous.filter(item => item.id !== treatment.id));
+    setActivePatientTreatmentRefresh(value => value + 1);
+    setLatestClinicTreatments(previous => previous.filter(item => item.id !== treatment.id));
     alert('درمان حذف شد و مانده پرونده اصلاح گردید.');
   };
 
   const handleClearPatient = () => {
+    lookupRequestVersionRef.current += 1;
+    setLookupLoading(false);
     setShowReferralCapConfirmation(false);
     setActivePatient(null);
     setLookupQuery('');
@@ -234,8 +386,51 @@ export const TreatmentsPage: React.FC = () => {
   const latestReferralLetter = activePatientReferralLetters[activePatientReferralLetters.length - 1];
   const activeInsurers = insurers.filter((insurer) => insurer.isActive && insurer.id === latestReferralLetter?.insurerId);
   const latestActiveInsurerId = activeInsurers[0]?.id || '';
+  useEffect(() => {
+    const fileNumber = activePatient?.fileNumber;
+    if (!fileNumber) {
+      setPatientTreatmentToothNumbers([]);
+      setReferralInsuranceUsageFromStore(0);
+      setPatientTreatmentOverviewLoading(false);
+      setPatientTreatmentOverviewError('');
+      return;
+    }
+    let active = true;
+    setPatientTreatmentToothNumbers([]);
+    setReferralInsuranceUsageFromStore(null);
+    setPatientTreatmentOverviewLoading(true);
+    setPatientTreatmentOverviewError('');
+    getPatientTreatmentOverview(
+      fileNumber,
+      latestReferralLetter?.insurerId ?? null,
+      latestReferralLetter ?? null,
+    ).then(overview => {
+      if (!active) return;
+      setPatientTreatmentToothNumbers(overview.toothNumbers);
+      setReferralInsuranceUsageFromStore(overview.referralInsuranceUsage);
+    }).catch(error => {
+      console.error('Could not load scoped patient treatment overview:', error);
+      if (active) {
+        setPatientTreatmentToothNumbers([]);
+        setReferralInsuranceUsageFromStore(null);
+        setPatientTreatmentOverviewError(error instanceof Error ? error.message : 'دریافت خلاصه سوابق درمان ناموفق بود.');
+      }
+    }).finally(() => {
+      if (active) setPatientTreatmentOverviewLoading(false);
+    });
+    return () => { active = false; };
+  }, [
+    activePatient?.fileNumber,
+    latestReferralLetter?.id,
+    latestReferralLetter?.number,
+    latestReferralLetter?.dateJalali,
+    latestReferralLetter?.insurerId,
+    activePatientTreatmentRefresh,
+    getPatientTreatmentOverview,
+  ]);
+
   const referralInsuranceUsed = latestReferralLetter && activePatient
-    ? getReferralInsuranceUsage(claims, treatments, latestReferralLetter, activePatient.fileNumber)
+    ? referralInsuranceUsageFromStore
     : 0;
   const referralInsuranceRemaining = latestReferralLetter?.insuranceCapAmount != null && referralInsuranceUsed !== null
     ? Math.max(0, latestReferralLetter.insuranceCapAmount - referralInsuranceUsed)
@@ -302,8 +497,12 @@ export const TreatmentsPage: React.FC = () => {
   const netPayable = isInsuranceOnly ? 0 : Math.max(0, initialPatientShare - discount);
 
   // Save treatment record
-  const handleSaveTreatment = (capOverrunConfirmed = false) => {
+  const handleSaveTreatment = async (capOverrunConfirmed = false) => {
     if (treatmentSubmitLock.current) return;
+    if (activePatientTreatmentLoading || patientTreatmentOverviewLoading) {
+      alert('خلاصه سوابق درمان پرونده هنوز در حال دریافت است؛ پس از تکمیل دریافت ثبت را انجام دهید.');
+      return;
+    }
     if (!isCurrentWorkDayOpen) { alert('روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.'); return; }
     if (!hasPermission(currentUser, 'create_treatments')) { alert('حساب کاربری شما مجوز ثبت درمان ندارد. با مدیر مطب تماس بگیرید.'); return; }
     if (!activePatient) {
@@ -325,6 +524,10 @@ export const TreatmentsPage: React.FC = () => {
     }
     if (hasInsuranceCoverage && !insuranceSettlement) {
       alert('مبنای تعرفه بیمه (خدمت معادل در صورت انتخاب) نباید از قیمت خدمت واقعی بیشتر باشد و درصد فرانشیز باید بین صفر تا صد باشد.');
+      return;
+    }
+    if (selectedInsurerId && latestReferralLetter?.insuranceCapAmount != null && patientTreatmentOverviewError) {
+      alert('دریافت مصرف قبلی سقف معرفی‌نامه از دیتابیس ناموفق بود؛ تا رفع خطا ثبت درمان بیمه‌ای انجام نمی‌شود.');
       return;
     }
     if (referralCapCalculationInvalid) {
@@ -401,12 +604,8 @@ export const TreatmentsPage: React.FC = () => {
 
     treatmentSubmitLock.current = true;
     setIsSavingTreatment(true);
-    window.setTimeout(() => {
-      treatmentSubmitLock.current = false;
-      setIsSavingTreatment(false);
-    }, 900);
-
-    const createdTreatment = addTreatment({
+    try {
+      const createdTreatment = addTreatment({
       fileNumber: activePatient.fileNumber,
       patientName: `${activePatient.firstName} ${activePatient.lastName}`,
       doctorId: performingDoctorId,
@@ -448,9 +647,26 @@ export const TreatmentsPage: React.FC = () => {
       notes,
     });
 
-    if (!createdTreatment) {
-      alert(isCurrentWorkDayOpen ? 'ثبت درمان انجام نشد. مجوز ثبت درمان، انتخاب بیمه و اعتبار مبالغ را بررسی کنید.' : 'روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.');
-      return;
+      if (!createdTreatment) {
+        alert(isCurrentWorkDayOpen ? 'ثبت درمان انجام نشد. مجوز ثبت درمان، انتخاب بیمه و اعتبار مبالغ را بررسی کنید.' : 'روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.');
+        return;
+      }
+      const saveConfirmed = await waitForTreatmentPersistence(createdTreatment.id);
+      if (!saveConfirmed) {
+        alert('SQLite ثبت این درمان را تأیید نکرد؛ آن را ثبت‌شده فرض نکن و پیام خطای ذخیره‌سازی را بررسی کن.');
+        return;
+      }
+      setLatestClinicTreatments(previous =>
+      [createdTreatment, ...previous.filter(item => item.id !== createdTreatment.id)].slice(0, 10)
+    );
+    setActivePatientTreatmentRows(previous =>
+      activePatient && activePatient.fileNumber === createdTreatment.fileNumber
+        ? [createdTreatment, ...previous.filter(item => item.id !== createdTreatment.id)].slice(0, patientTreatmentPageSize)
+        : previous
+    );
+    if (activePatient && activePatient.fileNumber === createdTreatment.fileNumber) {
+      setActivePatientTreatmentPage(1);
+      setActivePatientTreatmentRefresh(value => value + 1);
     }
     alert(isFreeByZeroFranchise
       ? 'فرانشیز این خدمت صفر انتخاب شد؛ خدمت به‌صورت آزاد ثبت شد، مبلغ آن از بیمار محاسبه می‌شود و در فهرست خدمات ارسالی به بیمه نمایش داده نخواهد شد.'
@@ -464,15 +680,18 @@ export const TreatmentsPage: React.FC = () => {
     setIsInsuranceOnly(false);
     setIsHiddenFromReception(false);
     setDiscountAmount('');
-    setDiscountReason('');
+      setDiscountReason('');
+    } finally {
+      treatmentSubmitLock.current = false;
+      setIsSavingTreatment(false);
+    }
   };
 
   // Get teeth with treatments for this patient
-  const patientTreatments = (activePatient
-    ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber)
-    : filterClinicActivityForUser(currentUser, treatments, 'view_all_treatments', getCurrentJalaliDate()))
+  const patientTreatments = (activePatient ? activePatientTreatmentRows : latestClinicTreatments)
     .filter((treatment) => treatment.serviceRole !== 'insurance_claim');
-  const teethHistory = patientTreatments.filter((t) => t.serviceRole !== 'insurance_claim').map((t) => t.toothNumber);
+  const teethHistory = activePatient ? patientTreatmentToothNumbers : patientTreatments.map((t) => t.toothNumber);
+  const visibleTreatmentHistory = patientTreatments;
 
   return (
     <div className="space-y-4">
@@ -490,7 +709,16 @@ export const TreatmentsPage: React.FC = () => {
             <input
               type="text"
               value={lookupQuery}
-              onChange={(e) => { setLookupQuery(e.target.value); setActivePatient(null); setLookupError(''); setLookupResults([]); }}
+              onChange={(e) => {
+                lookupRequestVersionRef.current += 1;
+                setLookupLoading(false);
+                setLookupQuery(e.target.value);
+                setActivePatient(null);
+                setLookupError('');
+                setLookupResults([]);
+                setLookupTotal(0);
+                setLookupHasMore(false);
+              }}
               onKeyDown={(e) => e.key === 'Enter' && handleLookup()}
               placeholder={hasPermission(currentUser, 'view_patients') && hasPermission(currentUser, 'view_national_id')
                 ? "شماره پرونده، کد ملی یا نام بیمار..."
@@ -498,7 +726,7 @@ export const TreatmentsPage: React.FC = () => {
               className="w-full sm:w-[220px] h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
             />
             <button
-              onClick={handleLookup}
+              onClick={() => { void handleLookup(); }}
               className="h-10 px-4 bg-[#59A7F5] hover:bg-[#4B96E2] text-white text-xs font-semibold rounded-xl shrink-0 cursor-pointer"
             >
               بارگذاری پرونده
@@ -520,6 +748,17 @@ export const TreatmentsPage: React.FC = () => {
                 <span className="text-[11px] text-[#A6A5B5]">پرونده {toPersianDigits(patient.fileNumber)} · {toPersianDigits(patient.mobile || '')}</span>
               </button>
             ))}
+            <div className="flex items-center justify-between gap-2 border-t border-[#30323E] pt-2 text-[10px] text-[#85869A]">
+              <span>{toPersianDigits(lookupResults.length)} مورد از {toPersianDigits(lookupTotal)} · صفحه {toPersianDigits(lookupPage)} {lookupLoading ? '· در حال دریافت...' : ''}</span>
+              <div className="flex items-center gap-1.5">
+                <button type="button" disabled={lookupPage <= 1 || lookupLoading}
+                  onClick={() => handleLookup(lookupPage - 1)}
+                  className="rounded-lg bg-[#343644] px-2 py-1.5 text-[#F4F3F8] disabled:opacity-40">قبلی</button>
+                <button type="button" disabled={!lookupHasMore || lookupLoading}
+                  onClick={() => handleLookup(lookupPage + 1)}
+                  className="rounded-lg bg-[#343644] px-2 py-1.5 text-[#F4F3F8] disabled:opacity-40">بعدی</button>
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -553,7 +792,7 @@ export const TreatmentsPage: React.FC = () => {
           </button>
         </div>
       ) : (
-        <div className="p-5 rounded-2xl bg-[#2B2D39] border border-[#414653] text-center text-sm leading-7 text-[#B9B8C8]">
+        <div className="p-5 rounded-2xl bg-[#2B2D39] border border-[#3D4050] text-center text-sm leading-7 text-[#B9B8C8]">
           برای ثبت درمان اختصاصی و به‌روزرسانی سوابق، برای ثبت درمان، ابتدا پرونده بیمار را با شماره پرونده، کد ملی یا نام جست‌وجو کنید.
         </div>
       )}
@@ -571,7 +810,7 @@ export const TreatmentsPage: React.FC = () => {
       />
 
       {/* ===================== TREATMENT RECORDING FORM ===================== */}
-      {hasPermission(currentUser, 'create_treatments') && <form onSubmit={(event) => { event.preventDefault(); handleSaveTreatment(); }} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-5 text-xs">
+      {hasPermission(currentUser, 'create_treatments') && <form onSubmit={(event) => { event.preventDefault(); void handleSaveTreatment(); }} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-5 text-xs">
         <h3 className="text-sm font-bold text-[#F4F3F8] pb-2 border-b border-[#30323E]">
           مشخصات درمان و محاسبات مالی
         </h3>
@@ -623,8 +862,8 @@ export const TreatmentsPage: React.FC = () => {
               ariaLabel="جستجوی خدمت واقعی انجام‌شده"
               allowClear
               clearLabel="بدون انتخاب از فهرست تعرفه‌ها"
-              priceForOption={(tar) => tariffTypeOf(tar) === 'insurance' ? tar.contractPrice : tar.freePrice}
-              descriptionForOption={(tar) => `${tariffTypeOf(tar) === 'insurance' ? 'تعرفه بیمه' : 'تعرفه آزاد'} · نسخه ${tar.version}`}
+              priceForOption={(tar) => tariffTypeOf(tar) === 'insurance' && !isFreeByZeroFranchise ? tar.contractPrice : tar.freePrice}
+              descriptionForOption={(tar) => `${tariffTypeOf(tar) === 'insurance' && !isFreeByZeroFranchise ? 'تعرفه بیمه' : 'تعرفه آزاد'} · نسخه ${tar.version}`}
             />
           </div>
           {selectedInsurerId && (
@@ -707,7 +946,7 @@ export const TreatmentsPage: React.FC = () => {
                   inputMode="numeric"
                   value={serviceCustomPrice}
                   disabled={!canViewTreatmentFinancialDetails}
-                  onChange={(e) => setServiceCustomPrice(formatCurrencyWithCommas(e.target.value))}
+                  onChange={(e) => setServiceCustomPrice(formatRialInputPreservingInvalid(e.target.value))}
                   placeholder="مبلغ را وارد کنید"
                   className="mt-1 w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums disabled:opacity-40"
                 />
@@ -754,7 +993,7 @@ export const TreatmentsPage: React.FC = () => {
               inputMode="numeric"
               value={discountAmount}
               disabled={!hasPermission(currentUser, 'manage_discounts') || isInsuranceOnly}
-              onChange={(e) => setDiscountAmount(formatCurrencyWithCommas(e.target.value))}
+              onChange={(e) => setDiscountAmount(formatRialInputPreservingInvalid(e.target.value))}
               className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] disabled:opacity-40 disabled:cursor-not-allowed"
             />
             {!hasPermission(currentUser, 'manage_discounts') && <p className="mt-1 text-xs leading-6 text-[#B9B8C8]">اعطای تخفیف فقط برای کاربران دارای مجوز امکان‌پذیر است.</p>}
@@ -783,7 +1022,7 @@ export const TreatmentsPage: React.FC = () => {
         )}
 
         {canViewTreatmentFinancialDetails && (
-          <div className="rounded-2xl bg-[#20212B] border border-[#414653] p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 text-xs">
+          <div className="rounded-2xl bg-[#20212B] border border-[#3D4050] p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 text-xs">
             <div className="min-w-0 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 py-3"><span className="block text-[11px] leading-5 text-[#B9B8C8]">قیمت خدمت واقعی:</span><div className="mt-1 text-sm font-bold text-[#F4F3F8] tabular-nums">{formatRial(gross)} ریال</div></div>
             <div className="min-w-0 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 py-3"><span className="block text-[11px] leading-5 text-[#B9B8C8]">مبنای سند بیمه:</span><div className="mt-1 text-sm font-bold text-[#B9B8C8] tabular-nums">{formatRial(insuranceBaseAmount)} ریال</div></div>
             <div className="min-w-0 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 py-3"><span className="block text-[11px] leading-5 text-[#B9B8C8]">فرانشیز ({franchisePercentValue || 0}٪):</span><div className="mt-1 text-sm font-bold text-[#F5B544] tabular-nums">{formatRial(franchiseAmount)} ریال</div></div>
@@ -838,8 +1077,8 @@ export const TreatmentsPage: React.FC = () => {
         <div className="flex justify-end pt-2">
           <button
             type="submit"
-            disabled={isSavingTreatment}
-            aria-busy={isSavingTreatment}
+            disabled={isSavingTreatment || activePatientTreatmentLoading || patientTreatmentOverviewLoading}
+            aria-busy={isSavingTreatment || activePatientTreatmentLoading || patientTreatmentOverviewLoading}
             className="h-11 px-6 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] active:bg-[#367DC3] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#59A7F5]/20 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Check size={16} />
@@ -915,7 +1154,7 @@ export const TreatmentsPage: React.FC = () => {
                 <button
                   type="button"
                   disabled={isSavingTreatment}
-                  onClick={() => handleSaveTreatment(true)}
+                  onClick={() => { void handleSaveTreatment(true); }}
                   className="h-10 rounded-xl border border-emerald-300/30 bg-emerald-500/15 px-5 text-xs font-bold text-emerald-100 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <span className="inline-flex items-center gap-2"><Check size={15} /> تأیید و ثبت؛ افزایش بدهی {formatRial(netPayable)} ریال</span>
@@ -1000,8 +1239,8 @@ export const TreatmentsPage: React.FC = () => {
               {canEditTreatmentFinancials && !editingTreatment.insurerId &&
                 !editingTreatment.isInsuranceOnly && !editingTreatment.isFreeByZeroFranchise && (
                 <label className="block text-[#B9B8C8]">مبلغ کل درمان (ریال)
-                  <input type="number" min={1} value={treatmentEditForm.grossAmount}
-                    onChange={event => setTreatmentEditForm(prev => ({ ...prev, grossAmount: event.target.value }))}
+                  <input type="text" inputMode="numeric" value={treatmentEditForm.grossAmount}
+                    onChange={event => setTreatmentEditForm(prev => ({ ...prev, grossAmount: formatRialInputPreservingInvalid(event.target.value) }))}
                     className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" />
                 </label>
               )}
@@ -1042,7 +1281,7 @@ export const TreatmentsPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#30323E]/50">
-              {patientTreatments.map((t) => (
+              {visibleTreatmentHistory.map((t) => (
                 <tr key={t.id} className="hover:bg-[#2B2D39]/40">
                   <td className="py-3 font-medium tabular-nums">{toPersianDigits(t.dateJalali)} - {toPersianDigits(t.time)}</td>
                   <td className="py-3 font-semibold text-[#F4F3F8]">
@@ -1095,9 +1334,44 @@ export const TreatmentsPage: React.FC = () => {
                   )}
                 </tr>
               ))}
+              {visibleTreatmentHistory.length === 0 && (
+                <tr>
+                  <td colSpan={7 + (canViewFinancialBalance ? 4 : 0) + ((canEditTreatmentRecords || canEditTreatmentFinancials || canDeleteTreatmentRecords) ? 1 : 0)}
+                    className="py-6 text-center text-[#85869A]">
+                    {!canReadTreatmentHistory
+                      ? 'این حساب مجوز مشاهده سوابق درمان را ندارد؛ فقط امکان ثبت درمان فعال است.'
+                      : activePatient
+                        ? activePatientTreatmentLoading
+                          ? 'در حال دریافت سوابق درمان...'
+                          : activePatientTreatmentError || 'درمانی برای این پرونده ثبت نشده است.'
+                        : latestClinicTreatmentsLoading
+                          ? 'در حال دریافت آخرین درمان‌ها...'
+                          : latestClinicTreatmentsError || 'درمانی برای نمایش وجود ندارد.'}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
+        {activePatient && canReadTreatmentHistory && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+            <span className="text-[#85869A]">
+              {toPersianDigits(activePatientTreatmentRows.length)} مورد از {toPersianDigits(activePatientTreatmentTotal)} درمان · صفحه {toPersianDigits(activePatientTreatmentPage)}
+            </span>
+            <div className="flex items-center gap-2">
+              <button type="button"
+                disabled={activePatientTreatmentPage <= 1 || activePatientTreatmentLoading}
+                onClick={() => setActivePatientTreatmentPage(page => Math.max(1, page - 1))}
+                className="rounded-lg bg-[#343644] px-3 py-2 text-[#F4F3F8] disabled:opacity-40">صفحه قبل</button>
+              <button type="button"
+                disabled={!activePatientTreatmentHasMore || activePatientTreatmentLoading}
+                onClick={() => setActivePatientTreatmentPage(page => page + 1)}
+                className="rounded-lg bg-[#343644] px-3 py-2 text-[#F4F3F8] disabled:opacity-40">
+                {activePatientTreatmentLoading ? 'در حال دریافت...' : 'صفحه بعد'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

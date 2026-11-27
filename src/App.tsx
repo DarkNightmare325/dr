@@ -13,6 +13,7 @@ import { LoginScreen } from './components/auth/LoginScreen';
 import { FirstRunSetup } from './components/auth/FirstRunSetup';
 import { LicenseActivation } from './components/auth/LicenseActivation';
 import { StorageRecovery } from './components/auth/StorageRecovery';
+import { ClinicRecoveryEnrollment } from './components/auth/ClinicRecoveryEnrollment';
 import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
 import { WorkDayModal } from './components/workday/WorkDayModal';
 import { canAccessClinicModule } from './utils/authorization';
@@ -32,6 +33,59 @@ const DocumentsPage = lazy(() => import('./pages/DocumentsPage').then((module) =
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })));
 import { ClinicSetupWizard } from './components/auth/ClinicSetupWizard';
 
+interface RendererErrorBoundaryState {
+  error: Error | null;
+  componentStack: string;
+}
+
+class RendererErrorBoundary extends React.Component<{ children: React.ReactNode }, RendererErrorBoundaryState> {
+  state: RendererErrorBoundaryState = { error: null, componentStack: '' };
+
+  static getDerivedStateFromError(error: unknown): RendererErrorBoundaryState {
+    return {
+      error: error instanceof Error ? error : new Error(String(error)),
+      componentStack: '',
+    };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    this.setState({ componentStack: info.componentStack || '' });
+    console.error('Clinic renderer crashed while rendering:', error, info.componentStack);
+  }
+
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="min-h-screen w-screen overflow-auto bg-[#171821] p-6 text-[#F4F3F8]" dir="rtl">
+        <main className="mx-auto mt-10 w-full max-w-3xl rounded-2xl border border-[#EF5B6B]/40 bg-[#242631] p-6 shadow-2xl">
+          <h1 className="text-lg font-bold text-[#F4B3BA]">خطا در نمایش نرم‌افزار</h1>
+          <p className="mt-3 text-sm leading-7 text-[#D7D6E0]">
+            نمایش یکی از بخش‌های برنامه با خطا متوقف شد. این پیام به‌خودی‌خود به معنی حذف یا تغییر اطلاعات مطب نیست.
+          </p>
+          <pre dir="auto" className="mt-4 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-[#3D4050] bg-[#171821] p-4 text-left text-xs leading-6 text-[#F4B3BA] select-text">
+            {this.state.error.message}
+          </pre>
+          {this.state.componentStack && (
+            <details className="mt-3">
+              <summary className="cursor-pointer text-xs text-[#B9B8C8]">جزئیات فنی خطا</summary>
+              <pre dir="ltr" className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-[#171821] p-3 text-left text-[11px] leading-5 text-[#B9B8C8] select-text">
+                {this.state.componentStack}
+              </pre>
+            </details>
+          )}
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-5 rounded-xl bg-[#367DC3] px-5 py-3 text-sm font-bold text-white hover:bg-[#4B96E2]"
+          >
+            بارگذاری دوباره برنامه
+          </button>
+        </main>
+      </div>
+    );
+  }
+}
+
 const AppContent: React.FC = () => {
   useLayoutEffect(() => {
     const applyTheme = () => {
@@ -46,7 +100,7 @@ const AppContent: React.FC = () => {
     return () => window.removeEventListener('saadat-theme-change', applyTheme);
   }, []);
 
-  const { currentUser, hasExistingUsers, authBootstrapStatus, activeModule, setActiveModule, setActivePatient, storageWarning, storageOperationError, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
+  const { currentUser, hasExistingUsers, authBootstrapStatus, recoveryEnrollmentRequired, logout, activeModule, setActiveModule, setActivePatient, storageWarning, storageOperationError, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
   const storageSectionLabels: Record<string, string> = {
     users: 'حساب‌های کاربری',
     identity: 'اطلاعات مطب',
@@ -81,9 +135,84 @@ const AppContent: React.FC = () => {
     </div>
   ) : null;
 
+  // Section 13.3: Every start begins with Login Screen!
+  if (!currentUser) {
+    return (
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        {storageAlert}
+        <div className="flex-1 overflow-auto">
+          {authBootstrapStatus === 'checking'
+            ? <div role="status" aria-live="polite" className="min-h-full flex items-center justify-center p-6 text-sm text-[#B9B8C8]">در حال بررسی امن وضعیت اطلاعات مطب…</div>
+            : authBootstrapStatus === 'recovery'
+              ? <StorageRecovery />
+              : authBootstrapStatus === 'first-run' && !hasExistingUsers
+                ? <FirstRunSetup />
+                : <LoginScreen />}
+        </div>
+      </div>
+    );
+  }
+
+  if (currentUser.role === 'software_support') {
+    return (
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        <div className="flex-1 overflow-auto"><FirstRunSetup /></div>
+      </div>
+    );
+  }
+
+  if (recoveryEnrollmentRequired === null) {
+    return <div className="min-h-screen flex items-center justify-center bg-[#171821] text-[#B9B8C8]">در حال بررسی وضعیت بازیابی امن مطب…</div>;
+  }
+  if (recoveryEnrollmentRequired) {
+    return (
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        <div className="flex-1 overflow-auto">
+          {currentUser.role === 'manager'
+            ? <ClinicRecoveryEnrollment />
+            : <div className="min-h-full flex items-center justify-center p-6"><div className="max-w-lg space-y-4 rounded-2xl border border-amber-400/30 bg-[#202431] p-7 text-center">
+                <h2 className="text-lg font-bold text-white">تکمیل بازیابی فقط با مدیر اصلی</h2>
+                <p className="text-sm leading-7 text-[#D0CFDA]">برای فعال‌سازی حفاظت بازیابی، مدیر اصلی مطب باید یک‌بار وارد حساب خود شود و کد اختصاصی را در محل امن نگهداری کند.</p>
+                <button type="button" onClick={logout} className="rounded-xl bg-[#8B5CF6] px-6 py-3 font-bold text-white">خروج و ورود با حساب مدیر</button>
+              </div></div>}
+        </div>
+      </div>
+    );
+  }
+
+  // Recovery enrollment has priority over storage warnings and password-change gates:
+  // the clinic must save its independent recovery credential before any normal workflow.
+  if (storageWarning) {
+    return (
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        <div className="flex-1 overflow-auto">
+          <StorageRecovery />
+        </div>
+      </div>
+    );
+  }
+
+  if (currentUser.mustChangePassword) {
+    return (
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        {storageAlert}
+        <div className="flex-1 overflow-auto">
+          <PasswordChangeScreen />
+        </div>
+      </div>
+    );
+  }
+
   // A rejected/temporary write must stop further edits until the renderer reloads
   // from the last committed database snapshot, but it must not trigger backup recovery.
-  if (storageOperationError && !storageWarning) {
+  // While recovery enrollment is pending, show its dedicated safe setup flow instead of a
+  // stale write-rejection screen caused by an early renderer hydration attempt.
+  if (storageOperationError && !storageWarning && recoveryEnrollmentRequired === false) {
     return (
       <div className="app-shell w-screen h-screen flex flex-col bg-slate-100 text-slate-900 select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
         <WindowFrame />
@@ -139,59 +268,6 @@ const AppContent: React.FC = () => {
             </div>
           </section>
         </div>
-      </div>
-    );
-  }
-
-  // A storage integrity warning must block every authenticated workflow.
-  // Never allow financial or clinical edits while persisted data may be inconsistent.
-  if (storageWarning) {
-    return (
-      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
-        <WindowFrame />
-        <div className="flex-1 overflow-auto">
-          <StorageRecovery />
-        </div>
-      </div>
-    );
-  }
-
-  // Section 13.3: Every start begins with Login Screen!
-  if (!currentUser) {
-    return (
-      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
-        <WindowFrame />
-        {storageAlert}
-        <div className="flex-1 overflow-auto">
-          {authBootstrapStatus === 'checking'
-            ? <div role="status" aria-live="polite" className="min-h-full flex items-center justify-center p-6 text-sm text-[#B9B8C8]">در حال بررسی امن وضعیت اطلاعات مطب…</div>
-            : authBootstrapStatus === 'recovery'
-              ? <StorageRecovery />
-              : authBootstrapStatus === 'first-run' && !hasExistingUsers
-                ? <FirstRunSetup />
-                : <LoginScreen />}
-        </div>
-      </div>
-    );
-  }
-
-  if (currentUser.mustChangePassword) {
-    return (
-      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
-        <WindowFrame />
-        {storageAlert}
-        <div className="flex-1 overflow-auto">
-          <PasswordChangeScreen />
-        </div>
-      </div>
-    );
-  }
-
-  if (currentUser.role === 'software_support') {
-    return (
-      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
-        <WindowFrame />
-        <div className="flex-1 overflow-auto"><FirstRunSetup /></div>
       </div>
     );
   }
@@ -302,10 +378,12 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   return (
-    <LicenseActivation>
-      <ClinicProvider>
-        <AppContent />
-      </ClinicProvider>
-    </LicenseActivation>
+    <RendererErrorBoundary>
+      <LicenseActivation>
+        <ClinicProvider>
+          <AppContent />
+        </ClinicProvider>
+      </LicenseActivation>
+    </RendererErrorBoundary>
   );
 }

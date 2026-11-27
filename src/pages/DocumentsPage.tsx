@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   Printer,
@@ -21,7 +21,40 @@ import { canPrintDocumentTemplate, canViewDocumentTemplate, hasPermission } from
 import { buildInsuranceReferralPrintRows } from '../utils/insurancePrintReport';
 
 export const DocumentsPage: React.FC = () => {
-  const { activePatient, setActivePatient, activeReferralLetterId, searchPatient, patients, treatments, clinicIdentity, claims, appointments, insurers, currentUser } = useClinic();
+  const {
+    activePatient, setActivePatient, activeReferralLetterId, queryPatients, getPatientByFileNumber,
+    getPatientTreatments, queryAppointments, clinicIdentity, claims, insurers, currentUser,
+  } = useClinic();
+
+  const [patientTreatmentRows, setPatientTreatmentRows] = useState<import('../types').TreatmentRecord[]>([]);
+  const [patientAppointments, setPatientAppointments] = useState<import('../types').Appointment[]>([]);
+  const [insurancePrintPatients, setInsurancePrintPatients] = useState<import('../types').Patient[]>([]);
+  useEffect(() => {
+    const fileNumber = activePatient?.fileNumber;
+    if (!fileNumber) {
+      setPatientTreatmentRows([]);
+      return;
+    }
+    let active = true;
+    (async () => {
+      const rows: import('../types').TreatmentRecord[] = [];
+      let offset = 0;
+      let hasMore = true;
+      while (hasMore && active) {
+        const page = await getPatientTreatments(fileNumber, { limit: 200, offset });
+        rows.push(...page.records);
+        offset += page.records.length;
+        hasMore = page.hasMore;
+        if (page.records.length === 0) break;
+      }
+      if (active) setPatientTreatmentRows(rows);
+    })().catch(error => {
+      console.error('Could not load document treatment history:', error);
+      if (active) setPatientTreatmentRows([]);
+    });
+    return () => { active = false; };
+  }, [activePatient?.fileNumber, getPatientTreatments]);
+
   const canPrintTreatment = canPrintDocumentTemplate(currentUser, 'treatment_sheet');
   const canPrintInsuranceReport = canPrintDocumentTemplate(currentUser, 'insurance_list');
   const canPrintOfficialInsurance = canPrintDocumentTemplate(currentUser, 'insurance_report_form');
@@ -30,10 +63,36 @@ export const DocumentsPage: React.FC = () => {
   const canViewInsuranceReport = canViewDocumentTemplate(currentUser, 'insurance_list');
   const canViewOfficialInsurance = canViewDocumentTemplate(currentUser, 'insurance_report_form');
   const canViewAppointment = canViewDocumentTemplate(currentUser, 'appointment_card');
+
+  // Appointment cards query only the selected patient's future appointments, never the full clinic schedule.
+  const appointmentQueryStartDate = toEnglishDigits(getCurrentJalaliDate());
+  const [selectedTemplate, setSelectedTemplate] = useState<'treatment_sheet' | 'insurance_service_sheet' | 'insurance_report_form' | 'insurance_list' | 'appointment_card' | null>(null);
+  useEffect(() => {
+    const fileNumber = activePatient?.fileNumber;
+    if (!fileNumber || selectedTemplate !== 'appointment_card' || !canViewAppointment) {
+      setPatientAppointments([]);
+      return;
+    }
+    let active = true;
+    queryAppointments({
+      dateStart: appointmentQueryStartDate,
+      dateEnd: '1499/12/29',
+      fileNumber,
+      excludeNonActionable: true,
+      limit: 50,
+      offset: 0,
+    }).then(page => {
+      if (active) setPatientAppointments(page.records);
+    }).catch(error => {
+      console.error('Could not load the selected patient future appointments:', error);
+      if (active) setPatientAppointments([]);
+    });
+    return () => { active = false; };
+  }, [activePatient?.fileNumber, selectedTemplate, canViewAppointment, appointmentQueryStartDate, queryAppointments]);
   const canViewAnyPatientDocument = canViewTreatmentSheet || canViewOfficialInsurance || canViewAppointment;
   const canViewAnyDocument = canViewAnyPatientDocument || canViewInsuranceReport;
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
-  const [selectedTemplate, setSelectedTemplate] = useState<'treatment_sheet' | 'insurance_service_sheet' | 'insurance_report_form' | 'insurance_list' | 'appointment_card' | null>(null);
+
   const [selectedInsurerId, setSelectedInsurerId] = useState('');
   const latestReferralLetter = activePatient?.referralLetters?.[(activePatient.referralLetters?.length ?? 0) - 1];
   const selectedReferralLetter = activePatient?.referralLetters?.find((letter) => letter.id === activeReferralLetterId) || latestReferralLetter;
@@ -61,25 +120,30 @@ export const DocumentsPage: React.FC = () => {
           ? canPrintAppointment && Boolean(activePatient)
           : canPrintTreatment && Boolean(activePatient));
 
-  const handleSearch = () => {
+  const handleSearch = async () => {
     setSearchError('');
     if (!searchQuery.trim()) {
       setActivePatient(null);
       setSearchError('لطفاً شماره پرونده یا کد ملی را وارد کنید.');
       return;
     }
-    const res = searchPatient(searchQuery);
-    if (res.found && res.patient) {
-      setActivePatient(res.patient);
-    } else {
+    try {
+      const result = await queryPatients({ query: searchQuery.trim(), limit: 2, offset: 0 });
+      if (result.total === 1 && result.records.length === 1) {
+        setActivePatient(result.records[0]);
+      } else {
+        setActivePatient(null);
+        setSearchError(result.total > 1
+          ? 'چند پرونده با این عبارت پیدا شد؛ شماره پرونده یا کد ملی کامل را وارد کنید.'
+          : 'پرونده بیمار یافت نشد.');
+      }
+    } catch (error) {
       setActivePatient(null);
-      setSearchError(res.error || 'پرونده بیمار یافت نشد.');
+      setSearchError(error instanceof Error ? error.message : 'جستجوی پرونده بیمار ناموفق بود.');
     }
   };
 
-  const patientTreatments = activePatient
-    ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber)
-    : [];
+  const patientTreatments = activePatient ? patientTreatmentRows : [];
   const patientPerformedTreatments = patientTreatments.filter((treatment) => treatment.serviceRole !== 'insurance_claim');
   const patientInsuranceTreatments = patientTreatments.filter((treatment) => treatment.serviceRole === 'insurance_claim' || (treatment.serviceRole !== 'performed' && (Boolean(treatment.insurerId) || treatment.insuranceShare > 0)));
   // Insurer form: only the latest referral. "All" mode: every performed service except insurance-only entries.
@@ -116,15 +180,28 @@ export const DocumentsPage: React.FC = () => {
     claim.submissionStatus === 'submitted' &&
     (selectedInsurerId === 'all' || (selectedInsurerId !== 'free' && claim.insurerId === effectiveReportInsurerId))
   );
-  const insuranceSubmissionRows = buildInsuranceReferralPrintRows(submittedInsurerClaims, patients, treatments);
+  useEffect(() => {
+    if (selectedTemplate !== 'insurance_list' || !canPrintInsuranceReport) {
+      setInsurancePrintPatients([]);
+      return;
+    }
+    let active = true;
+    const fileNumbers = [...new Set(claims.filter((claim) =>
+      claim.submissionStatus === 'submitted' &&
+      (selectedInsurerId === 'all' || (selectedInsurerId !== 'free' && claim.insurerId === effectiveReportInsurerId))
+    ).map(claim => claim.fileNumber))];
+    const rows = fileNumbers.map(fileNumber => getPatientByFileNumber(fileNumber))
+      .filter((patient): patient is import('../types').Patient => Boolean(patient));
+    if (active) setInsurancePrintPatients(rows);
+    return () => { active = false; };
+  }, [selectedTemplate, canPrintInsuranceReport, selectedInsurerId, effectiveReportInsurerId, claims, getPatientByFileNumber]);
+
+  const insuranceSubmissionRows = buildInsuranceReferralPrintRows(submittedInsurerClaims, insurancePrintPatients, patientTreatmentRows);
   const insuranceSubmissionPages = Array.from(
     { length: Math.ceil(insuranceSubmissionRows.length / 10) },
     (_, pageIndex) => insuranceSubmissionRows.slice(pageIndex * 10, pageIndex * 10 + 10)
   );
 
-  const patientAppointments = activePatient
-    ? appointments.filter((a) => a.fileNumber === activePatient.fileNumber)
-    : [];
   const todayKey = toEnglishDigits(getCurrentJalaliDate());
   const nextPatientAppointment = [...patientAppointments]
     .filter((appointment) =>

@@ -739,7 +739,7 @@ function mergeReferralMaterialUpdates(previousRaw, incomingRaw) {
   return changed ? merged : null;
 }
 
-function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstallmentBalanceDeltas = new Map(), authorizedPatientBalanceDeltas = new Map(), staffRaw, insurersRaw) {
+function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstallmentBalanceDeltas = new Map(), authorizedPatientBalanceDeltas = new Map(), staffRaw, insurersRaw, options = {}) {
   const canViewReferralLetters = session.role === 'manager' || session.permissions.includes('view_referral_letters');
   const canManageReferralLetters = session.role === 'manager' ||
     ['create_referral_letters', 'edit_referral_letters', 'delete_referral_letters'].some(permission => session.permissions.includes(permission));
@@ -783,7 +783,12 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     if (issuedNumbers.some(number => !Number.isSafeInteger(number) || number <= 0)) {
       throw new Error('شماره یکی از پرونده‌های موجود معتبر نیست؛ ایجاد پرونده جدید متوقف شد.');
     }
-    let expectedFileNumber = issuedNumbers.length ? Math.max(...issuedNumbers) + 1 : 1;
+    let expectedFileNumber = options.partialCollection === true
+      ? options.nextFileNumber
+      : issuedNumbers.length ? Math.max(...issuedNumbers) + 1 : 1;
+    if (!Number.isSafeInteger(expectedFileNumber) || expectedFileNumber <= 0) {
+      throw new Error('شماره بعدی پرونده بیمار معتبر نیست.');
+    }
     const usedNationalIds = new Set(existing
       .map(patient => normalizeNationalId(patient.nationalId))
       .filter(value => /^\d{10}$/.test(value)));
@@ -799,7 +804,10 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
 
       const nationalId = normalizeNationalId(candidate.nationalId);
       if (!isValidNationalId(nationalId)) throw new Error('کد ملی پرونده جدید معتبر نیست.');
-      if (usedNationalIds.has(nationalId)) throw new Error('این کد ملی قبلاً برای پرونده دیگری ثبت شده است.');
+      if (usedNationalIds.has(nationalId) ||
+          (typeof options.isNationalIdTaken === 'function' && options.isNationalIdTaken(nationalId, candidate.id))) {
+        throw new Error('این کد ملی قبلاً برای پرونده دیگری ثبت شده است.');
+      }
       usedNationalIds.add(nationalId);
 
       if (!candidate.firstName?.trim() || !candidate.lastName?.trim() ||
@@ -861,7 +869,8 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       if ((session.role === 'manager' || session.permissions.includes('view_national_id')) && nextNationalId !== previousNationalId) {
         if (!isValidNationalId(nextNationalId)) throw new Error('کد ملی جدید پرونده معتبر نیست.');
         if (existing.some(record => record.id !== previous.id &&
-            normalizeNationalId(record.nationalId) === nextNationalId)) {
+            normalizeNationalId(record.nationalId) === nextNationalId) ||
+            (typeof options.isNationalIdTaken === 'function' && options.isNationalIdTaken(nextNationalId, previous.id))) {
           throw new Error('این کد ملی قبلاً برای پرونده دیگری ثبت شده است.');
         }
       }
@@ -1120,16 +1129,18 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       }
     }
   }
-  const hasCompletePatientCollection = session.role === 'manager' ||
-    session.permissions.includes('view_patients') || session.permissions.includes('create_patients');
-  const hasDeleteGrant = session.role !== 'manager' && session.permissions.includes('delete_patients');
-  for (const patient of existing) {
-    if (incomingIds.has(patient.id)) continue;
-    if (hasCompletePatientCollection || hasDeleteGrant) {
-      throw new Error('حذف کامل پرونده بیمار از پایگاه داده مطلقاً مجاز نیست.');
+  if (options.partialCollection !== true) {
+    const hasCompletePatientCollection = session.role === 'manager' ||
+      session.permissions.includes('view_patients') || session.permissions.includes('create_patients');
+    const hasDeleteGrant = session.role !== 'manager' && session.permissions.includes('delete_patients');
+    for (const patient of existing) {
+      if (incomingIds.has(patient.id)) continue;
+      if (hasCompletePatientCollection || hasDeleteGrant) {
+        throw new Error('حذف کامل پرونده بیمار از پایگاه داده مطلقاً مجاز نیست.');
+      }
+      // Scoped users submit partial projections; omitted rows are preserved.
+      normalized.push(patient);
     }
-    // Scoped users submit partial projections; omitted rows are preserved.
-    normalized.push(patient);
   }
   return JSON.stringify(normalized);
 }
@@ -1198,6 +1209,15 @@ function sanitizeAppointmentList(raw, session) {
   })));
 }
 
+function canReadTreatmentHistory(session) {
+  const permissions = new Set(session?.permissions || []);
+  return session?.role === 'manager' ||
+    permissions.has('view_treatments') ||
+    permissions.has('edit_treatments') ||
+    permissions.has('delete_treatments') ||
+    (permissions.has('edit_treatment_financials') && permissions.has('view_financial_balance'));
+}
+
 function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran()) {
   const treatments = parseRecordArray(raw, 'فهرست درمان‌های ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
@@ -1208,7 +1228,7 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
   const canViewAll = manager || (canViewStandard && permissions.has('view_all_treatments'));
   const canViewHidden = manager || (canViewStandard && permissions.has('view_hidden_treatments'));
   const canViewInsuranceOnly = manager || (canViewStandard && permissions.has('view_insurance_only_treatments'));
-  const canReadTreatmentRows = canViewStandard || canOperateStandard;
+  const canReadTreatmentRows = canReadTreatmentHistory(session);
   if (!canReadTreatmentRows) return JSON.stringify([]);
   const operationOnly = !canViewStandard && canOperateStandard;
   const visibleByDate = canViewAll ? treatments : treatments.filter(treatment => normalizeJalaliDate(treatment.dateJalali) === today);
@@ -1720,35 +1740,24 @@ function prepareTreatmentUpdateWithAudit(existingTreatmentsRaw, incomingTreatmen
   const financialEvents = createTreatmentFinancialAuditEvents(
     existingTreatmentsRaw, treatments, session, usersRaw, now,
   );
-  const existingAudit = parseRecordArray(existingAuditRaw, 'گزارش ممیزی ذخیره‌شده');
-  return {
-    treatments,
-    audit: JSON.stringify([...financialEvents, ...existingAudit]),
-  };
+  const result = { treatments };
+  if (financialEvents.length) result.audit_changes = { upsert: financialEvents };
+  return result;
 }
 
-function mergeSafeAuditUpdates(existingRaw, incoming, session, usersRaw, now = new Date()) {
-  if (!Array.isArray(incoming)) throw new Error('گزارش ممیزی معتبر نیست.');
-  const existing = parseRecordArray(existingRaw, 'گزارش ممیزی ذخیره‌شده');
-  const existingIds = new Set(existing.map(entry => entry.id));
+function appendSafeAuditUpdates(incoming, session, usersRaw, now = new Date()) {
+  if (!Array.isArray(incoming) || incoming.length > 500) throw new Error('فهرست رویدادهای جدید ممیزی معتبر نیست.');
   const users = parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
-  const actor = users.find(user => user.id === session.userId && user.isActive);
+  const actor = users.find(user => user.id === session?.userId && user.isActive);
   if (!actor) throw new Error('حساب ثبت‌کننده گزارش ممیزی معتبر نیست.');
   const timestampJalali = getCurrentJalaliDateTehran(now) + ' - ' +
-    new Intl.DateTimeFormat('fa-IR-u-nu-latn', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(now);
-  const additions = [];
-  const seen = new Set(existingIds);
+    new Intl.DateTimeFormat('fa-IR-u-nu-latn', {
+      timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    }).format(now);
+  const additions = [], seen = new Set();
   for (const entry of incoming) {
-    // The renderer echoes the complete audit collection whenever any clinic state
-    // changes. Financial audit rows are created by Main and intentionally contain
-    // reserved fields. Existing IDs are immutable history, not new client events:
-    // ignore them before validating the shape of genuinely new renderer entries.
-    if (entry && typeof entry === 'object' && !Array.isArray(entry) &&
-        typeof entry.id === 'string' && existingIds.has(entry.id)) {
-      continue;
-    }
     if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
-        typeof entry.id !== 'string' || !entry.id || entry.id.length > 128 ||
+        typeof entry.id !== 'string' || !entry.id.trim() || entry.id.length > 128 || seen.has(entry.id) ||
         typeof entry.module !== 'string' || !entry.module || entry.module.length > 100 ||
         typeof entry.action !== 'string' || !entry.action || entry.action.length > 160 ||
         (entry.outcome !== 'success' && entry.outcome !== 'failure') ||
@@ -1756,27 +1765,26 @@ function mergeSafeAuditUpdates(existingRaw, incoming, session, usersRaw, now = n
         (entry.target !== undefined && (typeof entry.target !== 'string' || entry.target.length > 160)) ||
         (entry.reason !== undefined && (typeof entry.reason !== 'string' || entry.reason.length > 1000)) ||
         entry.treatmentId !== undefined || entry.changedFields !== undefined ||
-        entry.previousValues !== undefined || entry.newValues !== undefined ||
-        entry.occurredAtUtc !== undefined ||
-        typeof entry.action === 'string' && (entry.action.trim().includes('اطلاعات مالی درمان') || entry.action.trim().includes('ثبت درمان با اطلاعات مالی'))) {
+        entry.previousValues !== undefined || entry.newValues !== undefined || entry.occurredAtUtc !== undefined ||
+        (typeof entry.action === 'string' &&
+          (entry.action.trim().includes('اطلاعات مالی درمان') || entry.action.trim().includes('ثبت درمان با اطلاعات مالی')))) {
       throw new Error('ساختار رویداد ممیزی جدید معتبر نیست یا شامل فیلدهای رزروشده است.');
     }
-    if (seen.has(entry.id)) continue;
     seen.add(entry.id);
     additions.push({
-      id: entry.id,
-      actorId: session.userId,
-      actorName: actor.fullName,
-      module: entry.module,
-      action: entry.action,
-      target: entry.target,
-      details: entry.details,
-      outcome: entry.outcome,
-      reason: entry.reason,
-      timestampJalali,
-      occurredAtUtc: now.toISOString(),
+      id: entry.id, actorId: session.userId, actorName: actor.fullName, module: entry.module,
+      action: entry.action, target: entry.target, details: entry.details, outcome: entry.outcome,
+      reason: entry.reason, timestampJalali, occurredAtUtc: now.toISOString(),
     });
   }
+  return additions;
+}
+
+function mergeSafeAuditUpdates(existingRaw, incoming, session, usersRaw, now = new Date()) {
+  if (!Array.isArray(incoming)) throw new Error('گزارش ممیزی معتبر نیست.');
+  const existing = parseRecordArray(existingRaw, 'گزارش ممیزی ذخیره‌شده');
+  const existingIds = new Set(existing.map(entry => entry.id));
+  const additions = appendSafeAuditUpdates(incoming.filter(entry => !entry || !existingIds.has(entry.id)), session, usersRaw, now);
   return JSON.stringify([...additions, ...existing]);
 }
 
@@ -2269,19 +2277,24 @@ function sanitizeClaimList(raw, session, treatmentsRaw) {
   // Treatment entry needs only referral usage totals. Do not expose claim workflow,
   // patient identity, uploaded documents or settlement decisions to treatment creators.
   if (!canViewFullClaims && permissions.has('create_treatments')) {
-    const treatments = treatmentsRaw == null
-      ? []
-      : parseRecordArray(treatmentsRaw, 'درمان‌های پیوندشده برای محاسبه سقف معرفی‌نامه');
-    const treatmentsById = new Map(treatments.map(treatment => [treatment.id, treatment]));
-    return JSON.stringify(claims.map(claim => {
-      let expectedInsuranceAmount = claim.expectedInsuranceAmount;
-      if (expectedInsuranceAmount === undefined || expectedInsuranceAmount === null) {
+    let expectedAmountsByClaimId;
+    if (Array.isArray(treatmentsRaw)) {
+      const treatments = parseRecordArray(treatmentsRaw, 'درمان‌های پیوندشده برای محاسبه سقف معرفی‌نامه');
+      const treatmentsById = new Map(treatments.map(treatment => [treatment.id, treatment]));
+      expectedAmountsByClaimId = new Map(claims.map(claim => {
         const linkedTreatment = treatmentsById.get(claim.treatmentId);
         const performedTreatment = linkedTreatment?.serviceRole === 'insurance_claim' && linkedTreatment.parentTreatmentId
           ? treatmentsById.get(linkedTreatment.parentTreatmentId)
           : linkedTreatment;
-        expectedInsuranceAmount = performedTreatment?.insuranceShare ?? claim.claimedAmount;
-      }
+        return [claim.id, performedTreatment?.insuranceShare ?? claim.claimedAmount];
+      }));
+    } else {
+      const summaries = treatmentsRaw == null ? [] : parseRecordArray(treatmentsRaw, 'خلاصه مبلغ سهم بیمه مطالبات');
+      expectedAmountsByClaimId = new Map(summaries.map(row => [row.id, row.expectedInsuranceAmount]));
+    }
+    return JSON.stringify(claims.map(claim => {
+      const expectedInsuranceAmount = claim.expectedInsuranceAmount ??
+        expectedAmountsByClaimId.get(claim.id) ?? claim.claimedAmount;
       return {
         id: claim.id,
         fileNumber: claim.fileNumber,
@@ -2362,9 +2375,11 @@ function mergeAppointments(existingRaw, incomingRaw, session) {
   }
   return JSON.stringify([...after.values(), ...omittedTombstones]);
 }
-function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = getCurrentJalaliDateTehran()) {
+function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = getCurrentJalaliDateTehran(), relatedTreatmentsRaw = '[]') {
   const existing = parseRecordArray(existingRaw, 'درمان‌های ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'درمان‌های ارسالی');
+  const relatedTreatments = parseRecordArray(relatedTreatmentsRaw, 'درمان‌های مرتبط');
+  const relatedById = recordMap(relatedTreatments, 'درمان مرتبط');
   const before = recordMap(existing, 'درمان');
   const after = recordMap(incoming, 'درمان');
   const manager = session.role === 'manager';
@@ -2515,7 +2530,7 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
   const normalizedById = new Map(normalized.map(treatment => [treatment.id, treatment]));
   for (const treatment of normalized) {
     if (treatment.serviceRole !== 'insurance_claim') continue;
-    const parent = normalizedById.get(treatment.parentTreatmentId) || before.get(treatment.parentTreatmentId);
+    const parent = normalizedById.get(treatment.parentTreatmentId) || before.get(treatment.parentTreatmentId) || relatedById.get(treatment.parentTreatmentId);
     if (!parent || parent.serviceRole !== 'performed' ||
         parent.fileNumber !== treatment.fileNumber ||
         parent.patientName !== treatment.patientName ||
@@ -2739,9 +2754,10 @@ function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJala
   const canViewAll = manager || permissions.has('view_all_payments');
   const canViewToday = manager || canViewAll || permissions.has('view_payments') ||
     (canAccessPayments && ['edit_payments', 'delete_payments'].some(permission => permissions.has(permission)));
-  const canSeeExistingPayment = payment => canViewToday &&
-    (canViewAll || normalizeJalaliDate(payment.dateJalali) === today);
   const canApprovePayroll = manager || permissions.has('approve_payroll');
+  const canSeeExistingPayment = payment =>
+    (canViewToday && (canViewAll || normalizeJalaliDate(payment.dateJalali) === today)) ||
+    (canApprovePayroll && payment.discountCategory === 'employee');
   const deletedInstallmentReceiptDeltas = getDeletedInstallmentReceiptDeltas(existing, incoming, session, null, today, existingPlansRaw, incomingPlansRaw);
 
   for (const [id, previous] of before) {
@@ -3732,7 +3748,7 @@ function treatmentUsesTariff(treatment, tariff, insurers) {
     (!treatment.insurerId && typeof insurerName === 'string' && treatment.insuranceName === insurerName);
 }
 
-function mergeTariffs(existingRaw, incomingRaw, session, insurersRaw, treatmentsRaw) {
+function mergeTariffs(existingRaw, incomingRaw, session, insurersRaw, treatmentsRaw, hasTreatmentUsingTariff) {
   const manager = session.role === 'manager';
   const permissions = new Set(session.permissions || []);
   const servicePermissionByTariffOperation = {
@@ -3747,7 +3763,7 @@ function mergeTariffs(existingRaw, incomingRaw, session, insurersRaw, treatments
   const existing = parseRecordArray(existingRaw, 'نسخه‌های تعرفه ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'نسخه‌های تعرفه ارسالی');
   const insurers = parseRecordArray(insurersRaw, 'شرکت‌های بیمه مرتبط با تعرفه');
-  const treatments = parseRecordArray(treatmentsRaw, 'درمان‌های مرتبط با تعرفه');
+  const treatments = typeof hasTreatmentUsingTariff === 'function' ? [] : parseRecordArray(treatmentsRaw, 'درمان‌های مرتبط با تعرفه');
   const before = recordMap(existing, 'نسخه تعرفه');
   const after = recordMap(incoming, 'نسخه تعرفه');
   const allowedFields = new Set([
@@ -3789,7 +3805,9 @@ function mergeTariffs(existingRaw, incomingRaw, session, insurersRaw, treatments
         'contractPrice', 'insuranceShare', 'patientShare', 'version', 'validFromJalali',
       ];
       const changesHistoricalData = historicalFields.some(field => changed.has(field));
-      if (changesHistoricalData && treatments.some(treatment => treatmentUsesTariff(treatment, previous, insurers))) {
+      if (changesHistoricalData && (typeof hasTreatmentUsingTariff === 'function'
+        ? hasTreatmentUsingTariff(previous, insurers)
+        : treatments.some(treatment => treatmentUsesTariff(treatment, previous, insurers)))) {
         throw new Error('این نسخه در درمان ثبت‌شده استفاده شده است؛ برای حفظ سوابق، نسخه جدید بسازید.');
       }
     }
@@ -4031,12 +4049,12 @@ function mergeDoctorPayrollPayments(existingRaw, incomingRaw, session, usersRaw,
   return JSON.stringify(merged);
 }
 
-function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTransactionsRaw, incomingTransactionsRaw, session, usersRaw) {
+function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTransactionsRaw, incomingTransactionsRaw, session, usersRaw, options = {}) {
   const existingItems = parseRecordArray(existingItemsRaw, 'اقلام انبار ذخیره‌شده')
     .map(item => ({ ...item, isActive: item.isActive !== false }));
   const incomingItems = parseRecordArray(incomingItemsRaw, 'اقلام انبار ارسالی')
     .map(item => ({ ...item, isActive: item.isActive !== false }));
-  const existingTransactions = parseRecordArray(existingTransactionsRaw, 'گردش‌های انبار ذخیره‌شده');
+  const existingTransactions = options.partialTransactions ? [] : parseRecordArray(existingTransactionsRaw, 'گردش‌های انبار ذخیره‌شده');
   const incomingTransactions = parseRecordArray(incomingTransactionsRaw, 'گردش‌های انبار ارسالی');
   const beforeItems = recordMap(existingItems, 'قلم انبار');
   const afterItems = recordMap(incomingItems, 'قلم انبار');
@@ -4066,6 +4084,7 @@ function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTrans
     }
     if (!can('adjust_inventory')) throw new Error('برای ثبت گردش ورود یا خروج انبار مجوز مستقل لازم است.');
     if (!next || typeof next !== 'object' || Array.isArray(next) ||
+        Object.keys(next).some(field => !['id', 'itemId', 'itemName', 'type', 'quantity', 'dateJalali', 'description', 'createdBy'].includes(field)) ||
         typeof next.id !== 'string' || !next.id.trim() || next.id.length > 128 ||
         typeof next.itemId !== 'string' || !next.itemId.trim() ||
         !['in', 'out'].includes(next.type) ||
@@ -4186,4 +4205,4 @@ function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTrans
   };
 }
 
-module.exports = { createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizeAppointmentList, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };
+module.exports = { appendSafeAuditUpdates, createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, canReadTreatmentHistory, sanitizeAppointmentList, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };

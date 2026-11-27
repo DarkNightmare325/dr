@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createClinicStorageSetManyHandler } = require('./storage-write-handler.cjs');
+const { createClinicStorageSetManyHandler, assertActivityCollectionUsesPatch } = require('./storage-write-handler.cjs');
 const { getCurrentJalaliDateTehran } = require('./storage-authorization.cjs');
 
 function createFakeStore(initial = {}, options = {}) {
@@ -10,13 +10,95 @@ function createFakeStore(initial = {}, options = {}) {
     key, typeof value === 'string' ? value : JSON.stringify(value),
   ]));
   let writeCount = 0;
+  const itemReads = new Map();
   return {
-    getItem(key) { return values.has(key) ? values.get(key) : '[]'; },
+    getItem(key) {
+      itemReads.set(key, (itemReads.get(key) || 0) + 1);
+      return values.has(key) ? values.get(key) : '[]';
+    },
+    getActivityRecord(key, id) {
+      return this.read(key).find(record => record.id === id) || null;
+    },
+    getClinicRecord(key, id) {
+      return this.read(key).find(record => record.id === id) || null;
+    },
+    getPatientByFileNumber(fileNumber) {
+      return this.read('patients').find(patient => patient.fileNumber === fileNumber) || null;
+    },
+    getTreatmentsForClaims(claimIds) {
+      const ids = claimIds ? new Set(claimIds) : null;
+      const claims = this.read('claims').filter(claim => !ids || ids.has(claim.id));
+      const treatmentIds = new Set(claims.map(claim => claim.treatmentId));
+      const billing = this.read('treatments').filter(treatment => treatmentIds.has(treatment.id));
+      const parentIds = new Set(billing.map(treatment => treatment.parentTreatmentId).filter(Boolean));
+      return this.read('treatments').filter(treatment => treatmentIds.has(treatment.id) || parentIds.has(treatment.id));
+    },
+    getTreatmentsForClaims(claimIds) {
+      this.claimTreatmentFullReads = (this.claimTreatmentFullReads || 0) + 1;
+      const ids = claimIds ? new Set(claimIds) : null;
+      const claims = this.read('claims').filter(claim => !ids || ids.has(claim.id));
+      const treatmentIds = new Set(claims.map(claim => claim.treatmentId));
+      const linked = this.read('treatments').filter(row => treatmentIds.has(row.id));
+      const parents = new Set(linked.map(row => row.parentTreatmentId).filter(Boolean));
+      return this.read('treatments').filter(row => treatmentIds.has(row.id) || parents.has(row.id));
+    },
+    isTreatmentLinkedToClaim(id) {
+      const claims = this.read('claims');
+      const treatments = this.read('treatments');
+      return claims.some(claim => {
+        const billing = treatments.find(row => row.id === claim.treatmentId);
+        return claim.treatmentId === id || billing?.parentTreatmentId === id;
+      });
+    },
+    getReferralInsuranceCapContext() { return { claims: [], treatments: [] }; },
+    getInsuranceClaimAccountingSummary() {
+      const receipts = values.has('insurance_receipts') ? JSON.parse(values.get('insurance_receipts')) : [];
+      const totals = new Map();
+      for (const receipt of receipts) {
+        const next = (totals.get(receipt.claimId) || 0) + receipt.amount;
+        if (!Number.isSafeInteger(next) || next < 0) throw new Error('مجموع وصول بیمه از محدوده عددی امن خارج شده است.');
+        totals.set(receipt.claimId, next);
+      }
+      return { receiptTotalsByClaim: [...totals].map(([claimId, received]) => ({ claimId, received })) };
+    },
     setMany(nextValues) {
       const snapshot = new Map(values);
       try {
-        for (const [key, value] of Object.entries(nextValues)) values.set(key, value);
-        if (options.failOnAudit && Object.prototype.hasOwnProperty.call(nextValues, 'audit')) {
+        for (const [key, value] of Object.entries(nextValues)) {
+          if (key === 'inventory_tx_changes') {
+            const patch = typeof value === 'string' ? JSON.parse(value) : value;
+            const existing = this.read('inventory_tx');
+            const existingIds = new Set(existing.map(entry => entry.id));
+            values.set('inventory_tx', JSON.stringify([
+              ...patch.upsert.filter(entry => !existingIds.has(entry.id)),
+              ...existing,
+            ]));
+            continue;
+          }
+          if (key === 'audit_changes') {
+            const patch = typeof value === 'string' ? JSON.parse(value) : value;
+            const existing = this.read('audit');
+            const existingIds = new Set(existing.map(entry => entry.id));
+            values.set('audit', JSON.stringify([
+              ...patch.upsert.filter(entry => !existingIds.has(entry.id)),
+              ...existing,
+            ]));
+            continue;
+          }
+          if (key !== 'activity_changes') {
+            values.set(key, typeof value === 'string' ? value : JSON.stringify(value));
+            continue;
+          }
+          const patches = typeof value === 'string' ? JSON.parse(value) : value;
+          for (const [collection, patch] of Object.entries(patches)) {
+            const rows = this.read(collection);
+            const byId = new Map(rows.map(record => [record.id, record]));
+            for (const id of patch.deleteIds) byId.delete(id);
+            for (const record of patch.upsert) byId.set(record.id, record);
+            values.set(collection, JSON.stringify([...byId.values()]));
+          }
+        }
+        if (options.failOnAudit && (Object.prototype.hasOwnProperty.call(nextValues, 'audit') || Object.prototype.hasOwnProperty.call(nextValues, 'audit_changes'))) {
           throw new Error('injected audit write failure');
         }
         writeCount += 1;
@@ -31,6 +113,7 @@ function createFakeStore(initial = {}, options = {}) {
       const raw = values.has(key) ? values.get(key) : '[]';
       return typeof raw === 'string' ? JSON.parse(raw) : raw;
     },
+    getItemReadCount(key) { return itemReads.get(key) || 0; },
     get writeCount() { return writeCount; },
   };
 }
@@ -63,6 +146,69 @@ function createHandler({ store, session, afterSuccessfulWrite = () => {} }) {
     afterSuccessfulWrite,
   });
 }
+
+test('audit-only append writes do not load full audit history or unrelated clinic ledgers', () => {
+  const store = createFakeStore({
+    users: [{ id: 'audit-user', fullName: 'Authenticated Audit User', isActive: true }],
+    audit: [{ id: 'old-log', module: 'patients', action: 'رویداد قبلی', outcome: 'success' }],
+    claims: Array.from({ length: 100 }, (_, index) => ({ id: 'claim-' + index })),
+    payments: Array.from({ length: 100 }, (_, index) => ({ id: 'payment-' + index })),
+    treatments: Array.from({ length: 100 }, (_, index) => ({ id: 'treatment-' + index })),
+  });
+  const handler = createHandler({
+    store,
+    session: { userId: 'audit-user', role: 'manager', permissions: [] },
+  });
+  const result = handler({ sender: { id: 700 } }, {
+    audit_changes: { upsert: [{
+      id: 'new-log',
+      module: 'patients',
+      action: 'بازکردن پرونده',
+      outcome: 'success',
+      actorId: 'renderer-spoof',
+    }] },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(store.getItemReadCount('audit'), 0);
+  assert.equal(store.getItemReadCount('claims'), 0);
+  assert.equal(store.getItemReadCount('payments'), 0);
+  assert.equal(store.getItemReadCount('treatments'), 0);
+  assert.deepEqual(store.read('audit').map(entry => entry.id), ['new-log', 'old-log']);
+  assert.equal(store.read('audit')[0].actorId, 'audit-user');
+});
+
+test('inventory movement patch validates stock delta without reading the full transaction collection', () => {
+  const today = getCurrentJalaliDateTehran();
+  const item = {
+    id: 'inv-scalable', name: 'ماسک', category: 'consumables', categoryLabel: 'مواد مصرفی',
+    quantity: 10, alertThreshold: 3, unit: 'عدد', status: 'normal',
+    lastRestockedJalali: today, isActive: true,
+  };
+  const store = createFakeStore({
+    users: [{ id: 'inv-manager', fullName: 'مدیر انبار', isActive: true }],
+    inventory: [item],
+    inventory_tx: Array.from({ length: 500 }, (_, index) => ({
+      id: 'old-tx-' + index, itemId: item.id, itemName: item.name, type: 'in',
+      quantity: 1, dateJalali: today, description: 'قدیمی', createdBy: 'مدیر انبار',
+    })),
+  });
+  const handler = createHandler({
+    store,
+    session: { userId: 'inv-manager', role: 'manager', permissions: [] },
+  });
+  const result = handler({ sender: { id: 701 } }, {
+    inventory: [{ ...item, quantity: 12 }],
+    inventory_tx_changes: { upsert: [{
+      id: 'new-tx', itemId: item.id, itemName: item.name, type: 'in',
+      quantity: 2, dateJalali: today, description: 'رسید جدید', createdBy: 'مدیر انبار',
+    }] },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(store.getItemReadCount('inventory_tx'), 0);
+  assert.equal(store.read('inventory')[0].quantity, 12);
+  assert.equal(store.read('inventory_tx').length, 501);
+  assert.equal(store.read('inventory_tx')[0].id, 'new-tx');
+});
 
 const users = [{
   id: 'u-insurance',
@@ -699,4 +845,228 @@ test('payment action-only patient projection preserves unrelated rows while reco
   assert.equal(store.read('patients').length, 2);
   assert.equal(store.read('patients').find(patient => patient.id === 'p2').balance, 700);
   assert.equal(store.read('patients').find(patient => patient.id === 'p1').balance, 120);
+});
+
+
+test('activity row patches validate and update individual treatment/payment records without loading either full collection', () => {
+  const today = getCurrentJalaliDateTehran();
+  const existingTreatment = {
+    id: 't-patch-1', fileNumber: 12, dateJalali: today,
+    time: '10:00', serviceCode: 'S-1', serviceName: 'درمان قدیم',
+    toothNumber: '11', doctorId: 'doctor-1', doctorName: 'دکتر',
+    grossAmount: 1000, discount: 0, netPayable: 1000,
+    patientShare: 1000, insuranceShare: 0, serviceRole: 'performed',
+    createdBy: 'مدیر', createdAtJalali: today + ' - 10:00',
+  };
+  const existingPayment = {
+    id: 'pay-patch-1', receiptNumber: 13001, fileNumber: 12, patientName: 'A B',
+    grossAmount: 1000, discount: 0, netAmount: 1000, cashAmount: 1000, cardAmount: 0,
+    paymentMethod: 'نقدی', trackingNumber: '', dateJalali: today, time: '10:00',
+    notes: 'یادداشت قدیم', createdBy: 'مدیر',
+  };
+  const unrelatedTreatments = Array.from({ length: 40 }, (_, index) => ({
+    ...existingTreatment, id: 'unrelated-t-' + index, fileNumber: 100 + index,
+  }));
+  const unrelatedPayments = Array.from({ length: 35 }, (_, index) => ({
+    ...existingPayment, id: 'unrelated-pay-' + index, fileNumber: 200 + index, receiptNumber: 14000 + index,
+  }));
+  const store = createFakeStore({
+    users: [{ id: 'u-manager', fullName: 'مدیر', role: 'manager', isActive: true }],
+    treatments: [existingTreatment, ...unrelatedTreatments],
+    payments: [existingPayment, ...unrelatedPayments],
+    patients: [{ id: 'p-12', fileNumber: 12, firstName: 'A', lastName: 'B', balance: 0, isActive: true }],
+    claims: [], insurance_receipts: [], installment_plans: [], audit: [],
+  });
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-manager', role: 'manager', permissions: [] },
+  });
+  const result = handler({ sender: { id: 101 } }, {
+    activity_changes: {
+      treatments: {
+        upsert: [{ ...existingTreatment, serviceName: 'درمان اصلاح‌شده' }],
+        deleteIds: [],
+      },
+      payments: {
+        upsert: [{ ...existingPayment, notes: 'یادداشت اصلاح‌شده' }],
+        deleteIds: [],
+      },
+    },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(store.getItemReadCount('treatments'), 0);
+  assert.equal(store.getItemReadCount('payments'), 0);
+  assert.equal(store.read('treatments').length, 41);
+  assert.equal(store.read('payments').length, 36);
+  assert.equal(store.read('treatments').find(row => row.id === 't-patch-1').serviceName, 'درمان اصلاح‌شده');
+  assert.equal(store.read('payments').find(row => row.id === 'pay-patch-1').notes, 'یادداشت اصلاح‌شده');
+  assert.equal(store.read('treatments').find(row => row.id === 'unrelated-t-39').id, 'unrelated-t-39');
+  assert.equal(store.read('payments').find(row => row.id === 'unrelated-pay-34').id, 'unrelated-pay-34');
+});
+
+test('activity row patch rejects an out-of-scope treatment edit without altering the ledger', () => {
+  const today = getCurrentJalaliDateTehran();
+  const protectedTreatment = {
+    id: 't-protected', fileNumber: 12, dateJalali: '1405/01/01',
+    time: '10:00', serviceCode: 'S-1', serviceName: 'قدیمی',
+    toothNumber: '11', doctorId: 'doctor-1', doctorName: 'دکتر',
+    grossAmount: 1000, discount: 0, netPayable: 1000, patientShare: 1000,
+    insuranceShare: 0, serviceRole: 'performed', createdBy: 'مدیر',
+  };
+  const store = createFakeStore({
+    users: [{ id: 'u-today', fullName: 'پذیرش', role: 'receptionist', isActive: true }],
+    treatments: [protectedTreatment], payments: [], patients: [], claims: [],
+    insurance_receipts: [], installment_plans: [], audit: [],
+  });
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-today', role: 'receptionist', permissions: ['view_treatments', 'edit_treatments'] },
+  });
+  assert.throws(() => handler({ sender: { id: 102 } }, {
+    activity_changes: {
+      treatments: { upsert: [{ ...protectedTreatment, serviceName: 'نباید ثبت شود' }], deleteIds: [] },
+    },
+  }), /ویرایش این سابقه درمان خارج از محدوده مشاهده مجاز است/);
+  assert.equal(store.read('treatments')[0].serviceName, 'قدیمی');
+});
+
+
+test('activity patch cannot delete a performed treatment that remains linked to an insurance claim', () => {
+  const treatment = {
+    id: 'performed-linked', fileNumber: 12, dateJalali: getCurrentJalaliDateTehran(),
+    time: '10:00', serviceCode: 'S-1', serviceName: 'درمان بیمه‌ای',
+    toothNumber: '11', doctorId: 'doctor-1', doctorName: 'دکتر',
+    grossAmount: 1000, discount: 0, netPayable: 200, patientShare: 200,
+    insuranceShare: 800, insurerId: 'insurer-1', insuranceName: 'بیمه',
+    referralLetterId: 'ref-1', serviceRole: 'performed',
+    createdBy: 'مدیر', createdAtJalali: getCurrentJalaliDateTehran() + ' - 10:00',
+  };
+  const billing = {
+    ...treatment, id: 'billing-linked', serviceRole: 'insurance_claim',
+    parentTreatmentId: treatment.id, grossAmount: 0, netPayable: 0, patientShare: 0, insuranceShare: 0,
+  };
+  const claim = {
+    id: 'claim-linked', fileNumber: 12, treatmentId: billing.id,
+    insurerId: 'insurer-1', referralLetterId: 'ref-1', claimedAmount: 800,
+    expectedInsuranceAmount: 800, acceptedAmount: 0, rejectedAmount: 0,
+    submissionStatus: 'unsubmitted', status: 'submitted',
+  };
+  const store = createFakeStore({
+    users: [{ id: 'u-manager', fullName: 'مدیر', role: 'manager', isActive: true }],
+    patients: [{ id: 'p-12', fileNumber: 12, firstName: 'A', lastName: 'B', balance: 0, isActive: true }],
+    treatments: [treatment, billing],
+    payments: [], claims: [claim], insurers: [{ id: 'insurer-1', name: 'بیمه' }],
+    insurance_receipts: [], installment_plans: [], audit: [],
+  });
+  const handler = createHandler({
+    store, session: { userId: 'u-manager', role: 'manager', permissions: [] },
+  });
+  assert.throws(() => handler({ sender: { id: 103 } }, {
+    activity_changes: { treatments: { upsert: [], deleteIds: [treatment.id] } },
+  }), /به سند مطالبه بیمه متصل است/);
+  assert.equal(store.read('treatments').some(row => row.id === treatment.id), true);
+});
+
+
+test('payroll-only redacted payment projection can change only the employee salary deduction flag', () => {
+  const today = getCurrentJalaliDateTehran();
+  const originalPayment = {
+    id: 'pay-payroll-projection', receiptNumber: 17001, fileNumber: 12,
+    patientName: 'Sensitive Patient', grossAmount: 10000, discount: 1000, netAmount: 9000,
+    cashAmount: 9000, cardAmount: 0, paymentMethod: 'نقدی', trackingNumber: '',
+    dateJalali: today, time: '10:00', notes: 'جزئیات خصوصی', createdBy: 'مدیر',
+    discountReason: 'تخفیف', discountCategory: 'employee',
+    discountEmployeeId: 'staff-1', discountDeductFromSalary: false,
+  };
+  const store = createFakeStore({
+    users: [{ id: 'u-payroll', fullName: 'مسئول حقوق', role: 'accountant', isActive: true }],
+    patients: [{ id: 'p-12', fileNumber: 12, firstName: 'A', lastName: 'B', balance: 0, isActive: true }],
+    treatments: [], payments: [originalPayment], claims: [], insurance_receipts: [],
+    installment_plans: [], audit: [],
+  });
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-payroll', role: 'accountant', permissions: ['approve_payroll'] },
+  });
+  const result = handler({ sender: { id: 104 } }, {
+    activity_changes: {
+      payments: {
+        upsert: [{
+          id: originalPayment.id,
+          dateJalali: originalPayment.dateJalali,
+          discount: originalPayment.discount,
+          discountCategory: 'employee',
+          discountEmployeeId: 'staff-1',
+          discountDoctorId: undefined,
+          discountDeductFromSalary: true,
+        }],
+        deleteIds: [],
+      },
+    },
+  });
+  assert.equal(result.ok, true);
+  const saved = store.read('payments')[0];
+  assert.equal(saved.discountDeductFromSalary, true);
+  assert.equal(saved.grossAmount, originalPayment.grossAmount);
+  assert.equal(saved.netAmount, originalPayment.netAmount);
+  assert.equal(saved.patientName, originalPayment.patientName);
+  assert.equal(saved.notes, originalPayment.notes);
+});
+
+
+test('new claim paired with an activity patch validates only the linked treatment rows', () => {
+  const today = getCurrentJalaliDateTehran();
+  const performed = {
+    id: 'perf-new-claim', fileNumber: 12, dateJalali: today, time: '10:00',
+    serviceCode: 'S-1', serviceName: 'درمان بیمه‌ای', toothNumber: '11',
+    doctorId: 'doctor-1', doctorName: 'دکتر', grossAmount: 1000, discount: 0,
+    netPayable: 200, patientShare: 200, insuranceShare: 800, serviceRole: 'performed',
+    insurerId: 'insurer-1', insuranceName: 'بیمه', referralLetterId: 'ref-1',
+    insuranceClaimServiceCode: 'S-1', insuranceClaimServiceName: 'درمان بیمه‌ای', insuranceClaimBaseAmount: 800,
+    createdBy: 'مدیر', createdAtJalali: today + ' - 10:00',
+  };
+  const billing = {
+    ...performed, id: 'billing-new-claim', serviceRole: 'insurance_claim',
+    parentTreatmentId: performed.id, grossAmount: 0, discount: 0, netPayable: 0,
+    patientShare: 0, insuranceShare: 0,
+  };
+  const claim = {
+    id: 'claim-new-linked', fileNumber: 12, treatmentId: billing.id,
+    insurerId: 'insurer-1', insurerName: 'بیمه', referralLetterId: 'ref-1',
+    serviceName: billing.serviceName, claimedAmount: 800, expectedInsuranceAmount: 800,
+    acceptedAmount: 0, rejectedAmount: 0, submissionStatus: 'unsubmitted', status: 'submitted',
+  };
+  const store = createFakeStore({
+    users: [{ id: 'u-manager', fullName: 'مدیر', role: 'manager', isActive: true }],
+    patients: [{ id: 'p-12', fileNumber: 12, firstName: 'A', lastName: 'B', balance: 0, isActive: true,
+      referralLetters: [{ id: 'ref-1', insurerId: 'insurer-1', number: 'REF-1', dateJalali: today }] }],
+    insurers: [{ id: 'insurer-1', name: 'بیمه' }],
+    treatments: [], payments: [], claims: [], insurance_receipts: [], installment_plans: [], audit: [],
+  });
+  store.claimTreatmentFullReads = 0;
+  const handler = createHandler({
+    store, session: { userId: 'u-manager', role: 'manager', permissions: [] },
+  });
+  const result = handler({ sender: { id: 105 } }, {
+    activity_changes: {
+      treatments: { upsert: [billing, performed], deleteIds: [] },
+    },
+    claims: [claim],
+    patients: [{ id: 'p-12', fileNumber: 12, firstName: 'A', lastName: 'B', balance: 200, isActive: true }],
+  });
+  assert.equal(result.ok, true);
+  assert.equal(store.claimTreatmentFullReads, 0);
+  assert.equal(store.read('claims').length, 1);
+});
+
+
+test('legacy full activity writes are blocked after initialization but allowed for one-time empty-table migration', () => {
+  const initialized = key => key === 'treatments' || key === 'payments';
+  const empty = () => false;
+  assert.throws(() => assertActivityCollectionUsesPatch('treatments', { isCollectionInitialized: initialized }), /فقط تغییرات رکوردی/);
+  assert.throws(() => assertActivityCollectionUsesPatch('payments', { isCollectionInitialized: initialized }), /فقط تغییرات رکوردی/);
+  assert.doesNotThrow(() => assertActivityCollectionUsesPatch('treatments', { isCollectionInitialized: empty }));
+  assert.doesNotThrow(() => assertActivityCollectionUsesPatch('payments', { isCollectionInitialized: empty }));
+  assert.doesNotThrow(() => assertActivityCollectionUsesPatch('staff', { isCollectionInitialized: initialized }));
+  assert.throws(() => assertActivityCollectionUsesPatch('treatments', {}), /وضعیت دیتابیس/);
 });

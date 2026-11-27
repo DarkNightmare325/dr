@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   Search,
@@ -27,28 +27,18 @@ import { useClinic } from '../context/ClinicContext';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { ReferralCapBreakdown } from '../components/treatments/ReferralCapBreakdown';
 import { canViewPatientAccountBalances as hasPatientBalanceVisibility, hasPermission } from '../utils/authorization';
-import { Patient, TreatmentRecord, PaymentRecord } from '../types';
+import { Patient, TreatmentRecord, PaymentRecord, Appointment } from '../types';
 import { toPersianDigits, toEnglishDigits, formatRial, formatCurrencyWithCommas, getCurrentJalaliDate, maskIranianNationalId, parseRialInput } from '../utils/jalali';
 import { validatePatientNationalId } from '../utils/patientValidation';
 import { isValidJalaliDate } from '../utils/financialValidation';
 import { createRecordId } from '../utils/ids';
 
-const normalizePatientSearchText = (value: string) =>
-  toEnglishDigits(value)
-    .replace(/[يى]/g, 'ی')
-    .replace(/ك/g, 'ک')
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLocaleLowerCase('fa-IR');
-
 export const PatientsPage: React.FC = () => {
   const {
     activePatient,
     setActivePatient,
-    searchPatient,
-    searchPatients,
-    patients,
+    queryPatients,
+    getPatientOrganizationOptions,
     addPatient,
     updatePatient,
     updateTreatment,
@@ -58,15 +48,27 @@ export const PatientsPage: React.FC = () => {
     getOptionsFor,
     insurers,
     staffList,
-    appointments,
-    treatments,
-    payments,
+    queryAppointments,
+    getPatientTreatments,
+    getPatientPayments,
     currentUser,
   } = useClinic();
 
   const [searchInput, setSearchInput] = useState('');
   const [searchError, setSearchError] = useState('');
   const [searchResults, setSearchResults] = useState<Patient[] | null>(null);
+  const [searchResultsTotal, setSearchResultsTotal] = useState(0);
+  const [searchResultsQuery, setSearchResultsQuery] = useState('');
+  const [searchResultsPage, setSearchResultsPage] = useState(1);
+  const [searchResultsHasMore, setSearchResultsHasMore] = useState(false);
+  const [searchResultsLoading, setSearchResultsLoading] = useState(false);
+  const searchRequestRef = useRef(0);
+  const [patientDirectoryRows, setPatientDirectoryRows] = useState<Patient[]>([]);
+  const [patientDirectoryTotal, setPatientDirectoryTotal] = useState(0);
+  const [patientDirectoryLoading, setPatientDirectoryLoading] = useState(false);
+  const [organizationSuggestions, setOrganizationSuggestions] = useState<string[]>([]);
+  const patientDirectoryPageSize = 8;
+  const patientSearchPageSize = 25;
   // Receptionists land directly on the active patient-file list; no search is required.
   const [showAllPatients, setShowAllPatients] = useState(() => currentUser?.role === 'receptionist');
   const [allPatientsPage, setAllPatientsPage] = useState(1);
@@ -81,6 +83,131 @@ export const PatientsPage: React.FC = () => {
     setShowAllPatients(true);
   }, [currentUser?.id, currentUser?.role, setActivePatient]);
   const [activeTab, setActiveTab] = useState<'summary' | 'appointments' | 'treatments' | 'payments' | 'edit'>('summary');
+  const [patientAppointmentRows, setPatientAppointmentRows] = useState<Appointment[]>([]);
+  const [patientAppointmentTotal, setPatientAppointmentTotal] = useState(0);
+  const [patientAppointmentHasMore, setPatientAppointmentHasMore] = useState(false);
+  const [patientAppointmentLoading, setPatientAppointmentLoading] = useState(false);
+  const [patientAppointmentPage, setPatientAppointmentPage] = useState(1);
+  const patientAppointmentPageSize = 100;
+  const [patientTreatmentRows, setPatientTreatmentRows] = useState<TreatmentRecord[]>([]);
+  const [patientPaymentRows, setPatientPaymentRows] = useState<PaymentRecord[]>([]);
+  const [patientTreatmentPage, setPatientTreatmentPage] = useState(1);
+  const [patientPaymentPage, setPatientPaymentPage] = useState(1);
+  const [patientActivityRefresh, setPatientActivityRefresh] = useState(0);
+  const [patientTreatmentTotal, setPatientTreatmentTotal] = useState(0);
+  const [patientPaymentTotal, setPatientPaymentTotal] = useState(0);
+  const [patientTreatmentHasMore, setPatientTreatmentHasMore] = useState(false);
+  const [patientPaymentHasMore, setPatientPaymentHasMore] = useState(false);
+  const [patientTreatmentLoading, setPatientTreatmentLoading] = useState(false);
+  const [patientPaymentLoading, setPatientPaymentLoading] = useState(false);
+  const patientActivityPageSize = 100;
+  const patientActivityLoading = patientTreatmentLoading || patientPaymentLoading;
+
+  useEffect(() => {
+    setPatientTreatmentPage(1);
+    setPatientPaymentPage(1);
+    setPatientAppointmentPage(1);
+  }, [activePatient?.fileNumber]);
+
+  useEffect(() => {
+    const fileNumber = activePatient?.fileNumber;
+    if (!fileNumber || activeTab !== 'appointments') {
+      setPatientAppointmentRows([]);
+      setPatientAppointmentTotal(0);
+      setPatientAppointmentHasMore(false);
+      setPatientAppointmentLoading(false);
+      return;
+    }
+    let active = true;
+    setPatientAppointmentLoading(true);
+    queryAppointments({
+      dateStart: '1300/01/01',
+      dateEnd: '1499/12/29',
+      fileNumber,
+      limit: patientAppointmentPageSize,
+      offset: (patientAppointmentPage - 1) * patientAppointmentPageSize,
+    }).then(page => {
+      if (!active) return;
+      setPatientAppointmentRows(page.records);
+      setPatientAppointmentTotal(page.total);
+      setPatientAppointmentHasMore(page.hasMore);
+    }).catch(error => {
+      console.error('Could not load patient appointment page:', error);
+      if (active) {
+        setPatientAppointmentRows([]);
+        setPatientAppointmentTotal(0);
+        setPatientAppointmentHasMore(false);
+      }
+    }).finally(() => {
+      if (active) setPatientAppointmentLoading(false);
+    });
+    return () => { active = false; };
+  }, [activePatient?.fileNumber, activeTab, patientAppointmentPage, queryAppointments]);
+
+  useEffect(() => {
+    const fileNumber = activePatient?.fileNumber;
+    if (!fileNumber || activeTab !== 'treatments') {
+      setPatientTreatmentRows([]);
+      setPatientTreatmentTotal(0);
+      setPatientTreatmentHasMore(false);
+      setPatientTreatmentLoading(false);
+      return;
+    }
+    let active = true;
+    setPatientTreatmentLoading(true);
+    getPatientTreatments(fileNumber, {
+      limit: patientActivityPageSize,
+      offset: (patientTreatmentPage - 1) * patientActivityPageSize,
+    }).then(page => {
+      if (!active) return;
+      setPatientTreatmentRows(page.records);
+      setPatientTreatmentTotal(page.total);
+      setPatientTreatmentHasMore(page.hasMore);
+    }).catch(error => {
+      console.error('Could not load patient treatment page:', error);
+      if (active) {
+        setPatientTreatmentRows([]);
+        setPatientTreatmentTotal(0);
+        setPatientTreatmentHasMore(false);
+      }
+    }).finally(() => {
+      if (active) setPatientTreatmentLoading(false);
+    });
+    return () => { active = false; };
+  }, [activePatient?.fileNumber, activeTab, patientTreatmentPage, patientActivityRefresh, getPatientTreatments]);
+
+  useEffect(() => {
+    const fileNumber = activePatient?.fileNumber;
+    if (!fileNumber || activeTab !== 'payments') {
+      setPatientPaymentRows([]);
+      setPatientPaymentTotal(0);
+      setPatientPaymentHasMore(false);
+      setPatientPaymentLoading(false);
+      return;
+    }
+    let active = true;
+    setPatientPaymentLoading(true);
+    getPatientPayments(fileNumber, {
+      limit: patientActivityPageSize,
+      offset: (patientPaymentPage - 1) * patientActivityPageSize,
+    }).then(page => {
+      if (!active) return;
+      setPatientPaymentRows(page.records);
+      setPatientPaymentTotal(page.total);
+      setPatientPaymentHasMore(page.hasMore);
+    }).catch(error => {
+      console.error('Could not load patient payment page:', error);
+      if (active) {
+        setPatientPaymentRows([]);
+        setPatientPaymentTotal(0);
+        setPatientPaymentHasMore(false);
+      }
+    }).finally(() => {
+      if (active) setPatientPaymentLoading(false);
+    });
+    return () => { active = false; };
+  }, [activePatient?.fileNumber, activeTab, patientPaymentPage, patientActivityRefresh, getPatientPayments]);
+
   const [newReferralInsurerId, setNewReferralInsurerId] = useState('');
   const [newReferralNumber, setNewReferralNumber] = useState('');
   const [newReferralDate, setNewReferralDate] = useState(getCurrentJalaliDate());
@@ -116,6 +243,71 @@ export const PatientsPage: React.FC = () => {
     hasPermission(currentUser, 'open_patient_record') || canEditPatients || canDeletePatients
   );
   const canViewPatientList = canViewPatientData && hasPermission(currentUser, 'view_patient_list');
+  useEffect(() => {
+    if (!canViewPatientList) {
+      setPatientDirectoryTotal(0);
+      return;
+    }
+    if (showAllPatients && !activePatient && !isCreatingNew) return;
+    let active = true;
+    queryPatients({ limit: 1, offset: 0, includeInactive: true })
+      .then(result => { if (active) setPatientDirectoryTotal(result.total); })
+      .catch(error => {
+        console.error('Could not load total patient count:', error);
+        if (active) setPatientDirectoryTotal(0);
+      });
+    return () => { active = false; };
+  }, [canViewPatientList, showAllPatients, activePatient?.id, isCreatingNew, queryPatients]);
+
+  useEffect(() => {
+    if (!canViewPatientList) {
+      setOrganizationSuggestions([]);
+      return;
+    }
+    let active = true;
+    getPatientOrganizationOptions(200).then(values => {
+      if (active) setOrganizationSuggestions(values);
+    }).catch(error => {
+      console.error('Could not load patient organization suggestions:', error);
+      if (active) setOrganizationSuggestions([]);
+    });
+    return () => { active = false; };
+  }, [canViewPatientList, getPatientOrganizationOptions]);
+
+  useEffect(() => {
+    if (!canViewPatientList || !showAllPatients || activePatient || isCreatingNew) {
+      setPatientDirectoryRows([]);
+      setPatientDirectoryTotal(0);
+      setPatientDirectoryLoading(false);
+      return;
+    }
+    let active = true;
+    setPatientDirectoryLoading(true);
+    queryPatients({
+      query: tableFilter,
+      limit: patientDirectoryPageSize,
+      offset: (allPatientsPage - 1) * patientDirectoryPageSize,
+      includeInactive: true,
+    }).then(result => {
+      if (!active) return;
+      setPatientDirectoryRows(result.records);
+      setPatientDirectoryTotal(result.total);
+    }).catch(error => {
+      console.error('Could not load patient directory page:', error);
+      if (active) {
+        setPatientDirectoryRows([]);
+        setPatientDirectoryTotal(0);
+      }
+    }).finally(() => {
+      if (active) setPatientDirectoryLoading(false);
+    });
+    return () => { active = false; };
+  }, [
+    canViewPatientList, showAllPatients, activePatient?.id, isCreatingNew,
+    tableFilter, allPatientsPage, queryPatients,
+  ]);
+
+
   const canOpenPatientRecord = canEnterPatientModule &&
     (canViewPatientData || hasPermission(currentUser, 'open_patient_record') || canEditPatients || canDeletePatients);
   const canPrintPatientFile = canOpenPatientRecord && hasPermission(currentUser, 'print_patients');
@@ -189,10 +381,7 @@ export const PatientsPage: React.FC = () => {
   const maritalOptions = getOptionsFor('maritalStatus');
   const jobOptions = getOptionsFor('job');
   const acquaintanceOptions = getOptionsFor('acquaintance');
-  // Suggestions are derived only from patient records already authorized for this account.
-  const organizationSuggestions = Array.from(new Set(
-    patients.map((patient) => patient.organizationName?.trim() || '').filter(Boolean),
-  )).sort((left, right) => left.localeCompare(right, 'fa'));
+
 
   const clearReferralLetterDrafts = (letterId: string) => {
     setReferralFranchiseDrafts((previous) => {
@@ -299,39 +488,77 @@ export const PatientsPage: React.FC = () => {
     setReferralError('');
   };
 
-  // Search handler (Section 12.2 & 14.2)
-  const handleSearch = () => {
+  // Search handler: SQLite returns only one bounded result page.
+  const handleSearch = async () => {
     if (!canUsePatientSearch) return;
+    const query = searchInput.trim();
     setSearchError('');
     setIsCreatingNew(false);
     setShowAllPatients(false);
     setSearchResults(null);
-
-    if (!searchInput.trim()) {
+    setSearchResultsTotal(0);
+    setSearchResultsQuery(query);
+    setSearchResultsPage(1);
+    if (!query) {
       setSearchError('لطفاً کد ملی، شماره پرونده، نام یا نام خانوادگی را وارد کنید.');
       return;
     }
 
-    const result = searchPatients(searchInput);
-    if (result.found && result.patients.length === 1) {
-      // Search may find a patient without granting permission to open the record.
-      if (!canOpenPatientRecord) {
-        setSearchResults(result.patients);
-        setActivePatient(null);
-        setSearchError('پرونده پیدا شد؛ اما مجوز بازکردن پرونده برای این حساب فعال نیست.');
+    const requestId = ++searchRequestRef.current;
+    setSearchResultsLoading(true);
+    try {
+      const result = await queryPatients({ query, limit: patientSearchPageSize, offset: 0 });
+      if (requestId !== searchRequestRef.current) return;
+      setSearchResultsTotal(result.total);
+      setSearchResultsHasMore(result.hasMore);
+      if (result.total === 1 && result.records.length === 1 && canOpenPatientRecord) {
+        setActivePatient(result.records[0]);
+        setActiveTab('summary');
+        populateForm(result.records[0]);
+        setSearchResults(null);
         return;
       }
-      // Exactly 1 patient: load into active view.
-      setActivePatient(result.patients[0]);
-      setActiveTab('summary');
-      populateForm(result.patients[0]);
-    } else if (result.found && result.patients.length > 1) {
-      // Multiple patients: show results table, DO NOT auto-select (Section 14.2)
-      setSearchResults(result.patients);
-      setActivePatient(null);
-    } else {
-      setActivePatient(null);
-      setSearchError(result.error || 'پرونده‌ای با این مشخصات یافت نشد.');
+      if (result.records.length > 0) {
+        setSearchResults(result.records);
+        setActivePatient(null);
+        if (result.total === 1 && !canOpenPatientRecord) {
+          setSearchError('پرونده پیدا شد؛ اما مجوز بازکردن پرونده برای این حساب فعال نیست.');
+        }
+      } else {
+        setActivePatient(null);
+        setSearchError('پرونده‌ای با این مشخصات یافت نشد.');
+      }
+    } catch (error) {
+      if (requestId === searchRequestRef.current) {
+        setSearchResults(null);
+        setSearchError(error instanceof Error ? error.message : 'جستجوی پرونده ناموفق بود.');
+      }
+    } finally {
+      if (requestId === searchRequestRef.current) setSearchResultsLoading(false);
+    }
+  };
+
+  const loadSearchResultsPage = async (pageNumber: number) => {
+    if (!searchResultsQuery || pageNumber < 1) return;
+    const requestId = ++searchRequestRef.current;
+    setSearchResultsLoading(true);
+    try {
+      const result = await queryPatients({
+        query: searchResultsQuery,
+        limit: patientSearchPageSize,
+        offset: (pageNumber - 1) * patientSearchPageSize,
+      });
+      if (requestId !== searchRequestRef.current) return;
+      setSearchResults(result.records);
+      setSearchResultsTotal(result.total);
+      setSearchResultsHasMore(result.hasMore);
+      setSearchResultsPage(pageNumber);
+    } catch (error) {
+      if (requestId === searchRequestRef.current) {
+        setSearchError(error instanceof Error ? error.message : 'دریافت صفحه نتایج جستجو ناموفق بود.');
+      }
+    } finally {
+      if (requestId === searchRequestRef.current) setSearchResultsLoading(false);
     }
   };
 
@@ -466,7 +693,7 @@ export const PatientsPage: React.FC = () => {
       existingPatientId: activePatient?.id,
       existingNationalId: activePatient?.nationalId,
       canViewNationalId: canViewFullNationalId,
-      patients,
+      patients: [],
     });
     if (nationalIdError) errors.nationalId = nationalIdError;
 
@@ -529,6 +756,7 @@ export const PatientsPage: React.FC = () => {
       updates.discountReason = treatmentEditForm.discountReason.trim();
     }
     if (!updateTreatment(editingTreatment.id, updates)) { alert('ویرایش درمان انجام نشد؛ مجوزها، تاریخ، مبلغ و اطلاعات پزشک را بررسی کنید.'); return; }
+    setPatientActivityRefresh(value => value + 1);
     setEditingTreatment(null);
     alert('اطلاعات درمان با موفقیت اصلاح شد.');
   };
@@ -536,6 +764,7 @@ export const PatientsPage: React.FC = () => {
   const handleDeleteTreatment = (treatment: TreatmentRecord) => {
     if (!canDeleteTreatments || !confirm('این درمان حذف شود؟ مانده پرونده نیز اصلاح خواهد شد. درمان‌های بیمه‌ای و متصل به اسناد مطالبه از این مسیر حذف نمی‌شوند.')) return;
     if (!deleteTreatment(treatment.id)) { alert('حذف درمان انجام نشد؛ ممکن است درمان بیمه‌ای باشد یا به سند مطالبه متصل باشد.'); return; }
+    setPatientActivityRefresh(value => value + 1);
     alert('درمان حذف شد و مانده پرونده اصلاح گردید.');
   };
   const beginEditPatientPayment = (payment: PaymentRecord) => {
@@ -557,6 +786,7 @@ export const PatientsPage: React.FC = () => {
       notes: patientPaymentEditForm.notes.trim(),
     });
     if (!saved) { alert('ویرایش رسید انجام نشد؛ مجوز، تاریخ و مبالغ را بررسی کنید.'); return; }
+    setPatientActivityRefresh(value => value + 1);
     setEditingPatientPayment(null);
     alert('رسید پرداخت اصلاح شد و مانده پرونده به‌روزرسانی گردید.');
   };
@@ -580,13 +810,14 @@ export const PatientsPage: React.FC = () => {
       alert('حذف رسید انجام نشد؛ مجوز و مانده مربوط به بیمار یا قسط را بررسی کنید.');
       return;
     }
+    setPatientActivityRefresh(value => value + 1);
     alert(isInstallment ? 'رسید قسط حذف شد و مانده همان قسط اصلاح گردید.' : 'رسید حذف شد و مانده حساب بیمار اصلاح گردید.');
   };
 
   // Filtered relations
-  const patientApts = activePatient ? appointments.filter((a) => a.fileNumber === activePatient.fileNumber) : [];
-  const patientTreatments = activePatient ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber && t.serviceRole !== 'insurance_claim') : [];
-  const patientPayments = activePatient ? payments.filter((p) => p.fileNumber === activePatient.fileNumber) : [];
+  const patientApts = activePatient ? patientAppointmentRows : [];
+  const patientTreatments = activePatient ? patientTreatmentRows.filter((t) => t.serviceRole !== 'insurance_claim') : [];
+  const patientPayments = activePatient ? patientPaymentRows : [];
 
   const allergyValue = activePatient?.drugAllergies?.trim() || '';
   const diseaseValue = activePatient?.chronicDiseases?.trim() || '';
@@ -651,7 +882,7 @@ export const PatientsPage: React.FC = () => {
                 }`}
               >
                 <FileText size={15} />
-                <span>نمایش همه پرونده‌ها ({toPersianDigits(patients.length)})</span>
+                <span>نمایش همه پرونده‌ها ({toPersianDigits(patientDirectoryTotal)})</span>
               </button>
             )}
 
@@ -690,7 +921,7 @@ export const PatientsPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-[#59A7F5]"></span>
               <h3 className="text-sm font-bold text-[#F4F3F8]">
-                نتایج جستجو ({toPersianDigits(searchResults.length)} پرونده مطابق یافت شد)
+                نتایج جستجو ({toPersianDigits(searchResultsTotal)} پرونده مطابق یافت شد)
               </h3>
             </div>
             <span className="text-xs text-[#85869A]">برای انتخاب صریح، روی دکمه «مشاهده پرونده» کلیک کنید</span>
@@ -750,6 +981,20 @@ export const PatientsPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+          <div className="flex items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+            <span className="text-[#85869A]">
+              {toPersianDigits(searchResults.length)} مورد از {toPersianDigits(searchResultsTotal)} · صفحه {toPersianDigits(searchResultsPage)}
+              {searchResultsLoading ? ' · در حال دریافت...' : ''}
+            </span>
+            <div className="flex items-center gap-2">
+              <button type="button" disabled={searchResultsPage <= 1 || searchResultsLoading}
+                onClick={() => loadSearchResultsPage(searchResultsPage - 1)}
+                className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+              <button type="button" disabled={!searchResultsHasMore || searchResultsLoading}
+                onClick={() => loadSearchResultsPage(searchResultsPage + 1)}
+                className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -760,7 +1005,7 @@ export const PatientsPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-[#2EC4A6]"></span>
               <h3 className="text-sm font-bold text-[#F4F3F8]">
-                فهرست همه پرونده‌های کلینیک ({toPersianDigits(patients.length)} پرونده)
+                فهرست همه پرونده‌های کلینیک ({toPersianDigits(patientDirectoryTotal)} پرونده)
               </h3>
             </div>
 
@@ -780,26 +1025,14 @@ export const PatientsPage: React.FC = () => {
 
           {/* Table */}
           {(() => {
-            const filtered = patients.filter((p) => {
-              if (!tableFilter.trim()) return true;
-              const q = normalizePatientSearchText(tableFilter);
-              const searchableName = normalizePatientSearchText(`${p.firstName} ${p.lastName}`);
-              const searchableNationalId = normalizePatientSearchText(p.nationalId);
-              const searchableMobile = normalizePatientSearchText(p.mobile);
-              const searchablePhone = normalizePatientSearchText(p.phone || '');
-              const searchableFileNumber = normalizePatientSearchText(String(p.fileNumber));
-              return (
-                searchableName.includes(q) ||
-                searchableNationalId.includes(q) ||
-                searchableFileNumber.includes(q) ||
-                searchableMobile.includes(q) ||
-                searchablePhone.includes(q)
-              );
-            });
-
-            const pageSize = 8;
-            const totalPages = Math.ceil(filtered.length / pageSize) || 1;
-            const pageItems = filtered.slice((allPatientsPage - 1) * pageSize, allPatientsPage * pageSize);
+            const pageSize = patientDirectoryPageSize;
+            const totalPages = Math.ceil(patientDirectoryTotal / pageSize) || 1;
+            const pageWindowStart = Math.max(1, Math.min(allPatientsPage - 2, totalPages - 4));
+            const visiblePageNumbers = Array.from(
+              { length: Math.min(totalPages, 5) },
+              (_, index) => pageWindowStart + index,
+            );
+            const pageItems = patientDirectoryRows;
 
             return (
               <div className="space-y-4">
@@ -819,6 +1052,11 @@ export const PatientsPage: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#30323E]/50">
+                      {patientDirectoryRows.length === 0 && (
+                        <tr><td colSpan={8 + (canViewPatientBalances ? 1 : 0)} className="py-6 text-center text-[#85869A]">
+                          {patientDirectoryLoading ? 'در حال دریافت پرونده‌ها...' : 'پرونده‌ای مطابق این فیلتر پیدا نشد.'}
+                        </td></tr>
+                      )}
                       {pageItems.map((p) => (
                         <tr key={p.id} className="hover:bg-[#2B2D39]/60 transition-colors">
                           <td className="py-3 font-bold text-[#59A7F5] tabular-nums">{toPersianDigits(p.fileNumber)}</td>
@@ -871,7 +1109,8 @@ export const PatientsPage: React.FC = () => {
                 {/* Pagination Controls */}
                 <div className="flex items-center justify-between pt-2 border-t border-[#30323E] text-xs">
                   <span className="text-[#85869A]">
-                    صفحه {toPersianDigits(allPatientsPage)} از {toPersianDigits(totalPages)} ({toPersianDigits(filtered.length)} پرونده)
+                    صفحه {toPersianDigits(allPatientsPage)} از {toPersianDigits(totalPages)} ({toPersianDigits(patientDirectoryTotal)} پرونده)
+                    {patientDirectoryLoading ? ' · در حال دریافت...' : ''}
                   </span>
 
                   <div className="flex items-center gap-1.5">
@@ -882,7 +1121,7 @@ export const PatientsPage: React.FC = () => {
                     >
                       قبلی
                     </button>
-                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((num) => (
+                    {visiblePageNumbers.map((num) => (
                       <button
                         key={num}
                         onClick={() => setAllPatientsPage(num)}
@@ -1243,7 +1482,7 @@ export const PatientsPage: React.FC = () => {
                 <div><h3 className="text-sm font-bold text-[#F4F3F8]">برنامه مراجعه بیمار</h3><p className="text-[11px] text-[#85869A] mt-1">نوبت‌های آینده در ابتدای فهرست نمایش داده می‌شوند.</p></div>
                 <div className="flex items-center gap-2">
                   {canPrintPatientAppointments && <button type="button" onClick={() => printElement('.patient-appointments-print-surface')} className="no-print rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-bold text-[#D2D3DE] hover:bg-[#343644]"><Printer size={13} className="inline ml-1" />چاپ نوبت‌ها</button>}
-                  <span className="px-3 py-1.5 rounded-lg bg-[#2B2D39] border border-[#3D4050] text-[#59A7F5] text-xs">{toPersianDigits(patientApts.filter((appointment) => appointment.status !== 'cancelled' && appointment.dateJalali.replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString()) >= getCurrentJalaliDate().replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString())).length)} نوبت آینده/فعال</span>
+                  <span className="px-3 py-1.5 rounded-lg bg-[#2B2D39] border border-[#3D4050] text-[#59A7F5] text-xs">{patientAppointmentLoading ? 'در حال دریافت...' : toPersianDigits(patientAppointmentTotal)} نوبت ثبت‌شده</span>
                 </div>
               </div>
               <div className="print-surface patient-appointments-print-surface overflow-x-auto"><table className="w-full text-right text-xs">
@@ -1263,9 +1502,16 @@ export const PatientsPage: React.FC = () => {
                       <td className="py-2.5 text-[#F4F3F8]">{a.reason || '—'}</td><td className="py-2.5 text-[#B9B8C8]">{a.followUp || '—'}</td><td className={`py-2.5 font-medium ${statusColors[a.status] || 'text-[#B9B8C8]'}`}>{statusLabels[a.status] || a.status}</td>
                     </tr>;
                   })}
-                  {patientApts.length === 0 && <tr><td colSpan={6} className="py-6 text-center text-[#85869A]">نوبتی برای این پرونده ثبت نشده است.</td></tr>}
+                  {patientApts.length === 0 && <tr><td colSpan={6} className="py-6 text-center text-[#85869A]">{patientAppointmentLoading ? 'در حال دریافت نوبت‌ها...' : 'نوبتی برای این پرونده ثبت نشده است.'}</td></tr>}
                 </tbody>
               </table></div>
+              <div className="no-print flex items-center justify-between gap-2 text-[11px] text-[#85869A]">
+                <span>صفحه {toPersianDigits(patientAppointmentPage)} از {toPersianDigits(Math.max(1, Math.ceil(patientAppointmentTotal / patientAppointmentPageSize)))}</span>
+                <div className="flex gap-2">
+                  <button type="button" disabled={patientAppointmentPage <= 1 || patientAppointmentLoading} onClick={() => setPatientAppointmentPage(page => Math.max(1, page - 1))} className="rounded-lg border border-[#3D4050] px-3 py-1.5 disabled:opacity-40">قبلی</button>
+                  <button type="button" disabled={!patientAppointmentHasMore || patientAppointmentLoading} onClick={() => setPatientAppointmentPage(page => page + 1)} className="rounded-lg border border-[#3D4050] px-3 py-1.5 disabled:opacity-40">بعدی</button>
+                </div>
+              </div>
             </div>
           )}
 
@@ -1274,10 +1520,10 @@ export const PatientsPage: React.FC = () => {
             <div className="space-y-3">
               <div className="no-print flex justify-end">
                 {canPrintPatientTreatments && <button type="button" onClick={() => printElement('.patient-treatment-history-print-surface')} className="rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-bold text-[#D2D3DE] hover:bg-[#343644] flex items-center gap-1.5">
-                  <Printer size={13} /> چاپ سوابق درمان
+                  <Printer size={13} /> چاپ همین صفحه از سوابق درمان
                 </button>}
               </div>
-              <div className="print-surface patient-treatment-history-print-surface overflow-x-auto">
+              <div className="print-surface patient-treatment-history-print-surface overflow-x-auto" aria-busy={patientActivityLoading}>
               <table className="w-full text-right text-xs">
                 <thead>
                   <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
@@ -1341,11 +1587,28 @@ export const PatientsPage: React.FC = () => {
                   })}
                   {patientTreatments.length === 0 && (
                     <tr>
-                      <td colSpan={4 + (canViewInsurance ? 2 : 0) + (canViewFinance ? 4 : 0) + ((canEditTreatments || canDeleteTreatments) ? 1 : 0)} className="py-6 text-center text-[#85869A]">درمانی برای این پرونده ثبت نشده است.</td>
+                      <td colSpan={4 + (canViewInsurance ? 2 : 0) + (canViewFinance ? 4 : 0) + ((canEditTreatments || canDeleteTreatments) ? 1 : 0)} className="py-6 text-center text-[#85869A]">
+                        {patientTreatmentLoading ? 'در حال دریافت سوابق درمان...' : 'درمانی برای این پرونده ثبت نشده است.'}
+                      </td>
                     </tr>
                   )}
                 </tbody>
               </table>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+                <span className="text-[#85869A]">
+                  {toPersianDigits(patientTreatmentRows.length)} مورد از {toPersianDigits(patientTreatmentTotal)} درمان · صفحه {toPersianDigits(patientTreatmentPage)}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button type="button" disabled={patientTreatmentPage <= 1 || patientTreatmentLoading}
+                    onClick={() => setPatientTreatmentPage(page => Math.max(1, page - 1))}
+                    className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">صفحه قبل</button>
+                  <button type="button" disabled={!patientTreatmentHasMore || patientTreatmentLoading}
+                    onClick={() => setPatientTreatmentPage(page => page + 1)}
+                    className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">
+                    {patientTreatmentLoading ? 'در حال دریافت...' : 'صفحه بعد'}
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -1353,8 +1616,8 @@ export const PatientsPage: React.FC = () => {
           {/* TAB 4: PAYMENTS */}
           {activeTab === 'payments' && canAccessPaymentRecords && (
             <div className="space-y-3">
-              {canPrintPatientPayments && <div className="no-print flex justify-end"><button type="button" onClick={() => printElement('.patient-payment-history-print-surface')} className="rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-bold text-[#D2D3DE] hover:bg-[#343644]"><Printer size={13} className="inline ml-1" />چاپ سوابق پرداخت</button></div>}
-              <div className="print-surface patient-payment-history-print-surface overflow-x-auto">
+              {canPrintPatientPayments && <div className="no-print flex justify-end"><button type="button" onClick={() => printElement('.patient-payment-history-print-surface')} className="rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-bold text-[#D2D3DE] hover:bg-[#343644]"><Printer size={13} className="inline ml-1" />چاپ همین صفحه از سوابق پرداخت</button></div>}
+              <div className="print-surface patient-payment-history-print-surface overflow-x-auto" aria-busy={patientActivityLoading}>
               <table className="w-full text-right text-xs">
                 <thead>
                   <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
@@ -1390,11 +1653,28 @@ export const PatientsPage: React.FC = () => {
                   ))}
                   {patientPayments.length === 0 && (
                     <tr>
-                      <td colSpan={6 + ((canEditPayments || canDeletePayments) ? 1 : 0)} className="py-6 text-center text-[#85869A]">پرداختی برای این پرونده ثبت نشده است.</td>
+                      <td colSpan={6 + ((canEditPayments || canDeletePayments) ? 1 : 0)} className="py-6 text-center text-[#85869A]">
+                        {patientPaymentLoading ? 'در حال دریافت سوابق پرداخت...' : 'پرداختی برای این پرونده ثبت نشده است.'}
+                      </td>
                     </tr>
                   )}
                 </tbody>
               </table>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+                <span className="text-[#85869A]">
+                  {toPersianDigits(patientPaymentRows.length)} مورد از {toPersianDigits(patientPaymentTotal)} پرداخت · صفحه {toPersianDigits(patientPaymentPage)}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button type="button" disabled={patientPaymentPage <= 1 || patientPaymentLoading}
+                    onClick={() => setPatientPaymentPage(page => Math.max(1, page - 1))}
+                    className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">صفحه قبل</button>
+                  <button type="button" disabled={!patientPaymentHasMore || patientPaymentLoading}
+                    onClick={() => setPatientPaymentPage(page => page + 1)}
+                    className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">
+                    {patientPaymentLoading ? 'در حال دریافت...' : 'صفحه بعد'}
+                  </button>
+                </div>
               </div>
             </div>
           )}

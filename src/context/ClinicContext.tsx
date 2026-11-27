@@ -41,11 +41,11 @@ import { getWorkDayForCurrentDate, isWorkDayOpenForDate } from '../utils/workDay
 import { createRecordId } from '../utils/ids';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { canTransitionAppointmentStatus, findAppointmentConflict, prepareAppointmentCancellation, validateAppointmentSlot } from '../utils/appointmentConflict';
-import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidFdiToothNumber, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
-import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
+import { normalizeJalaliDateKey, validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidFdiToothNumber, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
+import { filterInventoryTransactions, hasDuplicateInventoryName } from '../utils/inventoryManagement';
 import { validatePatientRequiredFields } from '../utils/patientValidation';
-import { canAccessPatientRecords, hasPermission, canAssignPermission, normalizePermissionTreeSelection, hasCompletePermissionTreeSelection, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, projectPaymentRecordsForPermission, projectAppointmentsForPermission, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts } from '../utils/authorization';
-import { applyReferralInsuranceCap, calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumSafeIntegerAmounts } from '../utils/financialCalculations';
+import { canAccessPatientRecords, hasPermission, canAssignPermission, normalizePermissionTreeSelection, hasCompletePermissionTreeSelection, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, projectPaymentRecordsForPermission, projectAppointmentsForPermission, canViewInsuranceWorklist, canViewInsuranceReceipts, filterClinicActivityForUser } from '../utils/authorization';
+import { applyReferralInsuranceCap, calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getClaimInsuranceOutstanding, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
 
 const ROLE_RESTRICTED_PERMISSION_IDS = (permissionPolicy as { roleRestricted?: Record<string, string[]> }).roleRestricted || {};
@@ -101,6 +101,16 @@ interface ClinicContextType {
   securityStatus: DeviceSecurityStatus | null;
   authBootstrapStatus: AuthBootstrapStatus;
   authBootstrapMessage: string | null;
+  recoveryEnrollmentRequired: boolean | null;
+  getPendingRecoveryCode: () => Promise<{ code: string; exported: boolean }>;
+  exportRecoveryFile: () => Promise<{ success: boolean; canceled?: boolean; path?: string; message?: string }>;
+  confirmRecoveryCode: (code: string) => Promise<{ success: boolean; message: string }>;
+  startClinicRecoveryCodeRotation: (currentCode: string) => Promise<{ success: boolean; message: string }>;
+  exportClinicTransferPackage: () => Promise<{ success: boolean; canceled?: boolean; message?: string }>;
+  importClinicTransferPackage: (recoveryCode: string) => Promise<{ success: boolean; canceled?: boolean; message?: string }>;
+  recoverManagerPassword: (input: { username: string; recoveryCode: string; newPassword: string; confirmPassword: string }) => Promise<{ success: boolean; message: string }>;
+  exportManagerRecoverySupportRequest: () => Promise<{ success: boolean; canceled?: boolean; path?: string; message?: string }>;
+  recoverManagerPasswordWithSupport: (input: { username: string; newPassword: string; confirmPassword: string }) => Promise<{ success: boolean; message: string }>;
   // Authentication & Session (Section 13.3)
   currentUser: User | null;
   storageWarning: string | null;
@@ -129,18 +139,25 @@ interface ClinicContextType {
 
   // Patient Management (Section 4.3, 12.1, 12.2, 14.2)
   patients: Patient[];
-  insuranceReferralPatients: Patient[];
   activePatient: Patient | null;
   setActivePatient: (patient: Patient | null) => void;
   activeReferralLetterId: string | null;
   setActiveReferralLetterId: (referralLetterId: string | null) => void;
   searchPatient: (query: string) => { found: boolean; patient?: Patient; error?: string };
   searchPatients: (query: string) => { found: boolean; patients: Patient[]; error?: string };
+  queryPatients: (options?: { query?: string; limit?: number; offset?: number; includeInactive?: boolean }) => Promise<{ records: Patient[]; total: number; hasMore: boolean }>;
+  getPatientOrganizationOptions: (limit?: number) => Promise<string[]>;
+  getPatientByFileNumber: (fileNumber: number) => Patient | null;
+  getPatientById: (id: string) => Patient | null;
   addPatient: (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>) => Patient | null;
   updatePatient: (patientId: string, updates: Partial<Patient>) => boolean;
 
   // Appointments (Section 4.4, 14.3, 14.5)
   appointments: Appointment[];
+  queryAppointments: (request: {
+    dateStart: string; dateEnd: string; fileNumber?: number; doctorId?: string; excludeNonActionable?: boolean; limit?: number; offset?: number;
+  }) => Promise<{ records: Appointment[]; total: number; hasMore: boolean }>;
+  getAppointmentCountsByDate: (request: { dateStart: string; dateEnd: string }) => Promise<Array<{ dateJalali: string; count: number }>>;
   addAppointment: (apt: Omit<Appointment, 'id' | 'createdAtJalali' | 'createdBy'>) => { success: boolean; conflictMessage?: string; appointment?: Appointment };
   updateAppointment: (id: string, updates: Partial<Appointment>) => { success: boolean; conflictMessage?: string };
   cancelAppointment: (id: string, reason: string) => boolean;
@@ -148,12 +165,80 @@ interface ClinicContextType {
 
   // Treatments & Dental Chart (Section 4.5, 4.6, 14.1)
   treatments: TreatmentRecord[];
+  getLatestTreatments: () => Promise<TreatmentRecord[]>;
+  queryTreatments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; doctorId?: string; limit?: number; offset?: number }) => Promise<{ records: TreatmentRecord[]; total: number; hasMore: boolean }>;
+
+  getPatientTreatments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ records: TreatmentRecord[]; total: number; hasMore: boolean }>;
+  getPatientTreatmentOverview: (fileNumber: number, insurerId?: string | null, referralLetter?: PatientReferralLetter | null) => Promise<{
+    toothNumbers: number[];
+    referralInsuranceUsage: number | null;
+  }>;
+
   addTreatment: (treatment: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>) => TreatmentRecord | null;
+  waitForTreatmentPersistence: (treatmentId: string) => Promise<boolean>;
   updateTreatment: (treatmentId: string, updates: Partial<Pick<TreatmentRecord, 'doctorId' | 'assistantId' | 'serviceCode' | 'serviceName' | 'toothNumber' | 'dateJalali' | 'time' | 'grossAmount' | 'discount' | 'discountReason' | 'notes' | 'isHiddenFromReception' | 'isInsuranceOnly'>>) => boolean;
   deleteTreatment: (treatmentId: string) => boolean;
 
   // Payments & Installments (Section 4.7, 14.6, 14.7)
   payments: PaymentRecord[];
+  getLatestPayments: () => Promise<PaymentRecord[]>;
+  getPaymentSummary: () => Promise<{ recordCount: number; netRevenue: number }>;
+  getEmployeeDiscountTotals: (request: { monthStart: string; monthEnd: string }) => Promise<Array<{ employeeId: string; month: string; recordCount: number; discountTotal: number; salaryDeductionTotal: number }>>;
+  getDoctorPayrollMonthlyTotals: (doctorId: string, request: { dateStart: string; dateEnd: string }) => Promise<Array<{ month: string; freeBase: number; freeDiscount: number; franchiseBase: number; franchiseDiscount: number; insuranceServiceBase: number; insuranceServiceDiscount: number; insuranceReceiptBase: number; insuranceWriteOff: number }>>;
+  getDoctorReportSummary: (request: { doctorId: string; dateStart: string; dateEnd: string }) => Promise<{
+    recordCount: number; grossTotal: number; discountTotal: number; insuranceShareTotal: number;
+    patientShareTotal: number; commissionBase: number; doctorPaymentDiscount: number;
+  }>;
+  queryReportDebtors: (request?: { limit?: number; offset?: number }) => Promise<{
+    records: Patient[]; total: number; balanceTotal: number; hasMore: boolean;
+  }>;
+  queryPatientReferralsByInsurer: (request: { insurerId: string; limit?: number; offset?: number }) => Promise<{
+    records: Array<{ patient: Pick<Patient, 'id' | 'fileNumber' | 'firstName' | 'lastName'>; letter: PatientReferralLetter }>;
+    total: number;
+    hasMore: boolean;
+  }>;
+  queryReportAppointments: (options: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: Appointment[]; total: number; hasMore: boolean }>;
+  queryReportExpenses: (options: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: ExpenseRecord[]; total: number; hasMore: boolean }>;
+  queryExpenses: (options?: { dateStart?: string; dateEnd?: string; category?: string; limit?: number; offset?: number; sort?: 'asc' | 'desc' }) => Promise<{ records: ExpenseRecord[]; total: number; hasMore: boolean }>;
+  getExpenseAccountingSummary: () => Promise<{ recordCount: number; totalAmount: number }>;
+  queryInsuranceReceipts: (options?: { dateStart?: string; dateEnd?: string; claimId?: string; insurerId?: string; limit?: number; offset?: number; sort?: 'asc' | 'desc' }) => Promise<{ records: InsuranceReceiptRecord[]; total: number; hasMore: boolean }>;
+  getInsuranceClaimAccountingSummary: () => Promise<{
+    totalReceived: number;
+    totalOutstanding: number;
+    activeOutstanding: number;
+    closedOutstanding: number;
+    receiptTotalsByClaim: Array<{ claimId: string; received: number }>;
+  }>;
+  getInsuranceReceiptTotalByClaim: (claimId: string) => number | null;
+  queryReportInsuranceReceipts: (options: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: InsuranceReceiptRecord[]; total: number; hasMore: boolean }>;
+  getReportRangeSummary: (request: { rangeStart: string; rangeEnd: string }) => Promise<{
+    appointmentCount: number;
+    treatmentCount: number;
+    paymentCount: number;
+    realPaymentCount: number;
+    discountPaymentCount: number;
+    insuranceReceiptCount: number;
+    treatmentGross: number;
+    treatmentPatientShare: number;
+    treatmentInsuranceShare: number;
+    treatmentDiscount: number;
+    paymentDiscount: number;
+    paymentCash: number;
+    paymentCard: number;
+    insuranceReceived: number;
+    expensesTotal: number;
+  }>;
+  getDashboardFinancialSummary: (request: { todayJalali: string; monthStart: string; monthEnd: string }) => Promise<{
+    todayIncome: number;
+    todayDebt: number;
+    monthIncomeTotal: number;
+    monthExpenseTotal: number;
+    monthNetTotal: number;
+    monthPeriodFinancials: Array<{ startDay: number; endDay: number; income: number; expense: number }>;
+  }>;
+  queryPayments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPaymentKind?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number }) => Promise<{ records: PaymentRecord[]; total: number; hasMore: boolean }>;
+  getPatientPayments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ records: PaymentRecord[]; total: number; hasMore: boolean }>;
+  getClaimTreatments: (claimIds: string[]) => Promise<TreatmentRecord[]>;
   addPayment: (payment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>) => PaymentRecord | null;
   updatePayment: (paymentId: string, updates: Pick<PaymentRecord, 'grossAmount' | 'netAmount' | 'cashAmount' | 'cardAmount' | 'paymentMethod' | 'trackingNumber' | 'dateJalali' | 'time' | 'notes'>) => boolean;
   deletePayment: (paymentId: string) => boolean;
@@ -206,6 +291,7 @@ interface ClinicContextType {
   // Inventory (Section 4.11)
   inventory: InventoryItem[];
   inventoryTransactions: InventoryTransaction[];
+  queryInventoryTransactions: (request?: { query?: string; type?: 'all' | 'in' | 'out'; sort?: 'newest' | 'oldest'; limit?: number; cursor?: number | null }) => Promise<{ records: InventoryTransaction[]; total: number; nextCursor: number | null; hasMore: boolean }>;
   addInventoryItem: (item: Omit<InventoryItem, 'id' | 'status'>) => boolean;
   updateInventoryItem: (id: string, updates: Pick<InventoryItem, 'name' | 'category' | 'categoryLabel' | 'alertThreshold' | 'unit'>) => boolean;
   deactivateInventoryItem: (id: string) => boolean;
@@ -224,6 +310,7 @@ interface ClinicContextType {
 
   // Audit Logs (Section 4.15)
   auditLogs: AuditLog[];
+  queryAuditLogs: (request?: { limit?: number; cursor?: number | null }) => Promise<{ records: AuditLog[]; total: number; nextCursor: number | null; hasMore: boolean }>;
   logAuditEvent: (module: string, action: string, details?: string, target?: string, outcome?: 'success' | 'failure', reason?: string) => void;
 
   // WorkDay Management (Section 4.16)
@@ -272,6 +359,92 @@ declare global {
     };
     clinicStorage?: {
       getItem: (key: string) => string | null;
+      getAppointmentByIdSync: (id: string) => Appointment | null;
+      getAppointmentsForDoctorDateSync: (request: { dateJalali: string; doctorId: string }) => Appointment[];
+      queryAppointments: (request: {
+        dateStart: string; dateEnd: string; fileNumber?: number; doctorId?: string; excludeNonActionable?: boolean; limit?: number; offset?: number;
+      }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      getAppointmentCountsByDate: (request: { dateStart: string; dateEnd: string }) => Promise<Array<{ dateJalali: string; count: number }>>;
+      queryPatients: (options?: { query?: string; limit?: number; offset?: number; includeInactive?: boolean }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      queryAuditLogs: (request?: { limit?: number; cursor?: number | null }) => Promise<{ value: string; total: number; nextCursor: number | null; hasMore: boolean }>;
+      queryInventoryTransactions: (request?: { query?: string; type?: 'all' | 'in' | 'out'; sort?: 'newest' | 'oldest'; limit?: number; cursor?: number | null }) => Promise<{ value: string; total: number; nextCursor: number | null; hasMore: boolean }>;
+      getPatientOrganizationOptions: (request?: { limit?: number }) => Promise<{ value: string; hasMore: boolean }>;
+      getPatientByFileNumberSync: (fileNumber: number) => Patient | null;
+      getPatientByIdSync: (id: string) => Patient | null;
+      getPatientCreationMetadataSync: (nationalId: string, excludeRecordId?: string | null) => { duplicateNationalId: boolean; nextFileNumber: number };
+      getLatestTreatments: () => Promise<string>;
+      getLatestPayments: () => Promise<string>;
+      getPaymentSummary: () => Promise<{ recordCount: number; netRevenue: number }>;
+      getEmployeeDiscountTotals: (request: { monthStart: string; monthEnd: string }) => Promise<Array<{ employeeId: string; month: string; recordCount: number; discountTotal: number; salaryDeductionTotal: number }>>;
+      getDoctorPayrollMonthlyTotals: (request: { doctorId: string; dateStart: string; dateEnd: string }) => Promise<Array<{
+        month: string; freeBase: number; freeDiscount: number; franchiseBase: number; franchiseDiscount: number;
+        insuranceServiceBase: number; insuranceServiceDiscount: number; insuranceReceiptBase: number; insuranceWriteOff: number;
+      }>>;
+      getDoctorReportSummary: (request: { doctorId: string; dateStart: string; dateEnd: string }) => Promise<{
+    recordCount: number; grossTotal: number; discountTotal: number; insuranceShareTotal: number;
+    patientShareTotal: number; commissionBase: number; doctorPaymentDiscount: number;
+  }>;
+      queryReportDebtors: (request?: { limit?: number; offset?: number }) => Promise<{
+        value: string; total: number; balanceTotal: number; hasMore: boolean;
+      }>;
+      queryPatientReferralsByInsurer: (request: { insurerId: string; limit?: number; offset?: number }) => Promise<{
+        value: string; total: number; hasMore: boolean;
+      }>;
+      queryReportAppointments: (request: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      getExistingExpenseIds: (ids: string[]) => Promise<string[]>;
+      queryExpenses: (request?: { dateStart?: string; dateEnd?: string; category?: string; limit?: number; offset?: number; sort?: 'asc' | 'desc' }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      getExpenseAccountingSummary: () => Promise<{ recordCount: number; totalAmount: number }>;
+      queryReportExpenses: (request: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      queryInsuranceReceipts: (request?: { dateStart?: string; dateEnd?: string; claimId?: string; insurerId?: string; limit?: number; offset?: number; sort?: 'asc' | 'desc' }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      getInsuranceClaimAccountingSummary: () => Promise<{
+    totalReceived: number;
+    totalOutstanding: number;
+    activeOutstanding: number;
+    closedOutstanding: number;
+    receiptTotalsByClaim: Array<{ claimId: string; received: number }>;
+  }>;
+      getInsuranceReceiptTotalByClaimSync: (claimId: string) => number;
+      queryReportInsuranceReceipts: (request: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+  getReportRangeSummary: (request: { rangeStart: string; rangeEnd: string }) => Promise<{
+    appointmentCount: number;
+    treatmentCount: number;
+    paymentCount: number;
+    realPaymentCount: number;
+    discountPaymentCount: number;
+    insuranceReceiptCount: number;
+    treatmentGross: number;
+    treatmentPatientShare: number;
+    treatmentInsuranceShare: number;
+    treatmentDiscount: number;
+    paymentDiscount: number;
+    paymentCash: number;
+    paymentCard: number;
+    insuranceReceived: number;
+    expensesTotal: number;
+  }>;
+  getDashboardFinancialSummary: (request: { todayJalali: string; monthStart: string; monthEnd: string }) => Promise<{
+    todayIncome: number;
+    todayDebt: number;
+    monthIncomeTotal: number;
+    monthExpenseTotal: number;
+    monthNetTotal: number;
+    monthPeriodFinancials: Array<{ startDay: number; endDay: number; income: number; expense: number }>;
+  }>;
+      queryTreatments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; doctorId?: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      queryPayments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPaymentKind?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      getPatientTreatments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      getPatientTreatmentOverview: (request: { fileNumber: number; insurerId?: string | null; referralLetter?: PatientReferralLetter | null }) => Promise<{
+    toothNumbers: number[];
+    referralInsuranceUsage: number | null;
+  }>;
+      getPatientPayments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      getClaimTreatments: (claimIds: string[]) => Promise<string>;
+      getActivityRecordSync: (key: 'treatments' | 'payments', id: string) => TreatmentRecord | PaymentRecord | null;
+      getMaximumReceiptNumberSync: () => number;
+      getDailyActivitySummarySync: (dateJalali: string) => { appointmentsCount: number; paymentCount: number; cashCollected: number; posCollected: number; paymentRevenue: number; treatmentsCount: number; insuranceCollected: number; expensesTotal: number; inventoryChanges: number };
+      getDoctorPatientCommissionTotalsSync: (doctorId: string, month: string) => { commissionBase: number; doctorDiscountTotal: number };
+      hasTreatmentUsingTariffSync: (tariff: unknown) => boolean;
+      getClaimTreatmentSync: (claimId: string) => TreatmentRecord | null;
       getInstallmentPlansForPatient: (fileNumber: number) => Promise<string>;
       clearInstallmentSelection: () => Promise<void>;
       setItem: (key: string, value: string) => void;
@@ -329,6 +502,103 @@ export function normalizeAndValidateStaffRecord(
     startDateJalali,
     doctorCommissionRate: commissionRate,
   };
+}
+
+export function buildOrganizationInstallmentDues(
+  installmentPlans: readonly InstallmentPlan[],
+  getPatientByFileNumber: (fileNumber: number) => Patient | null,
+  canRead: boolean,
+) {
+  // Do not touch the database-backed patient resolver until the authenticated
+  // renderer has passed the mandatory clinic-recovery enrollment gate.
+  if (!canRead) return [];
+
+  const rows = installmentPlans.flatMap((plan) => {
+    if (plan.status === 'voided') return [];
+    const patient = getPatientByFileNumber(plan.fileNumber);
+    if (!patient?.organizationName?.trim()) return [];
+    return plan.installments
+      .filter((item) => item.status !== 'paid' && item.amount > item.paidAmount)
+      .map((item) => ({
+        organizationName: patient.organizationName!.trim(),
+        dueDateJalali: toEnglishDigits(item.dueDateJalali),
+        patientKey: String(patient.fileNumber),
+        planId: plan.id,
+        installmentId: item.id,
+        fileNumber: patient.fileNumber,
+        patientName: patient.firstName + ' ' + patient.lastName,
+        patientNationalId: patient.nationalId,
+        patientPhone: patient.mobile || patient.phone || '',
+        installmentIndex: item.installmentIndex,
+        amount: item.amount,
+        paidAmount: item.paidAmount,
+        remaining: Math.max(0, item.amount - item.paidAmount),
+      }));
+  });
+  const grouped = new Map<string, {
+    organizationName: string;
+    dueDateJalali: string;
+    patients: Set<string>;
+    installmentCount: number;
+    totalDue: number;
+    items: typeof rows;
+  }>();
+  rows.forEach((row) => {
+    const key = `${row.organizationName}::${row.dueDateJalali}`;
+    const current = grouped.get(key) || {
+      organizationName: row.organizationName,
+      dueDateJalali: row.dueDateJalali,
+      patients: new Set<string>(),
+      installmentCount: 0,
+      totalDue: 0,
+      items: [] as typeof rows,
+    };
+    current.patients.add(row.patientKey);
+    current.installmentCount += 1;
+    current.totalDue += row.remaining;
+    current.items.push(row);
+    grouped.set(key, current);
+  });
+  return [...grouped.values()].map(({ patients: patientSet, ...entry }) => ({
+    ...entry,
+    patientCount: patientSet.size,
+    items: entry.items.sort((a, b) =>
+      a.patientName.localeCompare(b.patientName, 'fa') || a.installmentIndex - b.installmentIndex
+    ),
+  })).sort((a, b) =>
+    a.dueDateJalali.localeCompare(b.dueDateJalali) ||
+    a.organizationName.localeCompare(b.organizationName, 'fa')
+  );
+}
+
+export function settleTreatmentPersistenceWaiters(
+  waiters: Map<string, Array<(persisted: boolean) => void>>,
+  treatmentIds: readonly string[],
+  persisted: boolean,
+  stillPendingIds: ReadonlySet<string> = new Set(),
+): void {
+  for (const treatmentId of new Set(treatmentIds)) {
+    if (persisted && stillPendingIds.has(treatmentId)) continue;
+    const callbacks = waiters.get(treatmentId);
+    if (!callbacks) continue;
+    waiters.delete(treatmentId);
+    callbacks.forEach((resolve) => resolve(persisted));
+  }
+}
+
+export function isVisiblePatientBalanceAvailable(value: unknown): value is number {
+  return Number.isSafeInteger(value);
+}
+
+export function canSafelyApplyVisiblePatientBalanceDelta(balance: unknown, delta: number): boolean {
+  if (!isVisiblePatientBalanceAvailable(balance)) return true;
+  return Number.isSafeInteger(balance + delta);
+}
+
+export function resolveReferralInsuranceUsage(suppliedUsage: unknown, cachedUsage: number | null): number | null {
+  return Number.isSafeInteger(suppliedUsage) && (suppliedUsage as number) >= 0
+    ? suppliedUsage as number
+    : cachedUsage;
 }
 
 function isStoredRecord(value: unknown): value is Record<string, unknown> {
@@ -398,8 +668,8 @@ function loadFromStorage<T>(key: string, fallback: T): T {
   return fallback;
 }
 
-function saveManyToStorage(data: Record<string, unknown>): void {
-  if (hasStorageReadFailure || hasStorageWriteFailure) return;
+function saveManyToStorage(data: Record<string, unknown>, onComplete?: (success: boolean) => void): void {
+  if (hasStorageReadFailure || hasStorageWriteFailure) { onComplete?.(false); return; }
   const reportFailure = (error: unknown) => {
     console.error('Atomic clinic data save failed:', error);
     const issue = error as { code?: unknown; message?: unknown } | null;
@@ -428,21 +698,25 @@ function saveManyToStorage(data: Record<string, unknown>): void {
     const error = new Error('پل ذخیره‌سازی امن دسکتاپ در دسترس نیست.') as Error & { code: string };
     error.code = 'STORAGE_UNAVAILABLE';
     reportFailure(error);
+    onComplete?.(false);
     return;
   }
   if (window.clinicStorage) {
     // Structured data crosses IPC directly; SQLite transactions and encrypted disk I/O happen in Electron's main process.
     void window.clinicStorage.setMany(data).then((result) => {
-      if (!result?.installmentPlanNumbers?.length) return;
-      window.dispatchEvent(new CustomEvent('clinic-installment-plan-numbers', {
-        detail: result.installmentPlanNumbers,
-      }));
-    }).catch(reportFailure);
+      if (result?.installmentPlanNumbers?.length) {
+        window.dispatchEvent(new CustomEvent('clinic-installment-plan-numbers', {
+          detail: result.installmentPlanNumbers,
+        }));
+      }
+      onComplete?.(true);
+    }).catch((error) => { reportFailure(error); onComplete?.(false); });
     return;
   }
   try {
     for (const [key, value] of Object.entries(data)) localStorage.setItem(`saadat_${key}`, JSON.stringify(value));
-  } catch (error) { reportFailure(error); }
+    onComplete?.(true);
+  } catch (error) { reportFailure(error); onComplete?.(false); }
 }
 
 export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -457,12 +731,17 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     () => isPackagedDesktopRuntime() ? 'checking' : 'first-run'
   );
   const [authBootstrapMessage, setAuthBootstrapMessage] = useState<string | null>(null);
+  const [recoveryEnrollmentRequired, setRecoveryEnrollmentRequired] = useState<boolean | null>(
+    () => isPackagedDesktopRuntime() ? null : false
+  );
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [storageRecoveryMessage, setStorageRecoveryMessage] = useState<string | null>(null);
   const [storageOperationError, setStorageOperationError] = useState<StorageOperationIssue | null>(null);
   const dismissStorageWarning = () => setStorageWarning(null);
-  // Keep clinical and financial records out of the renderer until login and mandatory recovery steps are complete.
-  const canExposeClinicData = Boolean(currentUser && currentUser.role !== 'software_support' && !currentUser.mustChangePassword && !storageWarning && !hasStorageReadFailure && !hasStorageWriteFailure);
+  // Do not hydrate workflows, run background reconciliation, or persist state until the main process
+  // has explicitly confirmed that mandatory recovery enrollment is complete. A renderer session can
+  // already exist while the async bootstrap status is still pending.
+  const canExposeClinicData = Boolean(recoveryEnrollmentRequired === false && currentUser && currentUser.role !== 'software_support' && !currentUser.mustChangePassword && !storageWarning && !hasStorageReadFailure && !hasStorageWriteFailure);
   useEffect(() => {
     if (initialStorageReadError) {
       setStorageWarning(initialStorageReadError);
@@ -514,6 +793,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     auth.status().then((status) => {
       if (!active) return;
       if (status.securityStatus) setSecurityStatus(status.securityStatus);
+      const recoveryRequired = (status as any).recoveryEnrollmentRequired;
+      setRecoveryEnrollmentRequired(typeof recoveryRequired === 'boolean' ? recoveryRequired : true);
       if (status.securityStatus?.locked || status.hasUsers) {
         setAuthBootstrapMessage(null);
         setAuthBootstrapStatus('login');
@@ -573,18 +854,180 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [activeModule, setActiveModule] = useState<string>('dashboard');
 
   // Active Patient Context (Starts null - Rule 12.1)
-  const [patients, setPatients] = useState<Patient[]>(() => loadFromStorage<Patient[]>('patients', []));
+  const [patients, setPatientState] = useState<Patient[]>(() =>
+    isPackagedDesktopRuntime() ? [] : loadFromStorage<Patient[]>('patients', [])
+  );
+  const setPatients = useCallback<React.Dispatch<React.SetStateAction<Patient[]>>>((update) => {
+    setPatientState(previous => {
+      const next = typeof update === 'function' ? update(previous) : update;
+      return isPackagedDesktopRuntime() ? next.slice(0, 200) : next;
+    });
+  }, []);
+  const patientCacheRef = useRef<Patient[]>(patients);
+  patientCacheRef.current = patients;
   const [activePatient, setActivePatient] = useState<Patient | null>(null);
   const [activeReferralLetterId, setActiveReferralLetterId] = useState<string | null>(null);
 
+  const cachePatientRecord = useCallback((patient: Patient) => {
+    setPatients(previous => {
+      const index = previous.findIndex(item => item.id === patient.id);
+      if (index >= 0) {
+        if (JSON.stringify(previous[index]) === JSON.stringify(patient)) return previous;
+        const next = [...previous];
+        next[index] = patient;
+        return next;
+      }
+      return [patient, ...previous].slice(0, 200);
+    });
+  }, [setPatients]);
+
+  const getPatientByFileNumber = useCallback((fileNumber: number): Patient | null => {
+    // The main process intentionally rejects storage IPC during recovery enrollment.
+    // Keep render-time and validation lookups away from that IPC until the gate is open.
+    if (!canExposeClinicData || !Number.isSafeInteger(fileNumber) || fileNumber <= 0) return null;
+    const cached = patientCacheRef.current.find(patient => patient.fileNumber === fileNumber);
+    if (cached) return cached;
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientByFileNumberSync) {
+      try {
+        const patient = window.clinicStorage.getPatientByFileNumberSync(fileNumber);
+        if (patient) cachePatientRecord(patient);
+        return patient;
+      } catch (error) {
+        console.error('Could not load a patient by file number:', error);
+        return null;
+      }
+    }
+    return patientCacheRef.current.find(patient => patient.fileNumber === fileNumber) || null;
+  }, [cachePatientRecord, canExposeClinicData]);
+
+  const getPatientById = useCallback((id: string): Patient | null => {
+    if (!canExposeClinicData || typeof id !== 'string' || !id.trim()) return null;
+    const cached = patientCacheRef.current.find(patient => patient.id === id);
+    if (cached) return cached;
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientByIdSync) {
+      try {
+        const patient = window.clinicStorage.getPatientByIdSync(id);
+        if (patient) cachePatientRecord(patient);
+        return patient;
+      } catch (error) {
+        console.error('Could not load a patient by ID:', error);
+        return null;
+      }
+    }
+    return patientCacheRef.current.find(patient => patient.id === id) || null;
+  }, [cachePatientRecord, canExposeClinicData]);
+
   // Appointments
-  const [appointments, setAppointments] = useState<Appointment[]>(() => loadFromStorage<Appointment[]>('appointments', []));
+  const [appointments, setAppointmentState] = useState<Appointment[]>(() => loadFromStorage<Appointment[]>('appointments', []));
+  const setAppointments = useCallback<React.Dispatch<React.SetStateAction<Appointment[]>>>((update) => {
+    setAppointmentState(previous => {
+      const next = typeof update === 'function' ? update(previous) : update;
+      return isPackagedDesktopRuntime() ? next.slice(0, 200) : next;
+    });
+  }, []);
+  const pendingAppointmentChangesRef = useRef<Appointment[]>([]);
+  const getAppointmentById = useCallback((id: string): Appointment | null => {
+    if (typeof id !== 'string' || !id.trim() || id.length > 128) return null;
+    const cached = appointments.find(appointment => appointment.id === id);
+    if (cached) return cached;
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getAppointmentByIdSync) {
+      return window.clinicStorage.getAppointmentByIdSync(id);
+    }
+    return null;
+  }, [appointments]);
+  const getAppointmentsForDoctorDate = useCallback((dateJalali: string, doctorId: string): Appointment[] => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getAppointmentsForDoctorDateSync) {
+      return window.clinicStorage.getAppointmentsForDoctorDateSync({ dateJalali, doctorId });
+    }
+    return appointments.filter(appointment =>
+      appointment.isDeleted !== true &&
+      appointment.doctorId === doctorId &&
+      normalizeJalaliDateKey(appointment.dateJalali) === normalizeJalaliDateKey(dateJalali)
+    );
+  }, [appointments]);
 
   // Treatments & Dental
   const [treatments, setTreatments] = useState<TreatmentRecord[]>(() => loadFromStorage<TreatmentRecord[]>('treatments', []));
 
   // Payments & Installments
   const [payments, setPayments] = useState<PaymentRecord[]>(() => loadFromStorage<PaymentRecord[]>('payments', []));
+
+  const activityCacheRef = useRef<{ treatments: TreatmentRecord[]; payments: PaymentRecord[] }>({
+    treatments,
+    payments,
+  });
+  const recentActivityCacheRef = useRef<{ treatments: TreatmentRecord[]; payments: PaymentRecord[] }>({
+    treatments,
+    payments,
+  });
+  recentActivityCacheRef.current = { treatments, payments };
+  const pendingActivityChangesRef = useRef<{
+    treatments: { upsert: TreatmentRecord[]; deleteIds: string[] };
+    payments: { upsert: PaymentRecord[]; deleteIds: string[] };
+  }>({
+    treatments: { upsert: [], deleteIds: [] },
+    payments: { upsert: [], deleteIds: [] },
+  });
+  const emptyActivityChanges = () => ({
+    treatments: { upsert: [] as TreatmentRecord[], deleteIds: [] as string[] },
+    payments: { upsert: [] as PaymentRecord[], deleteIds: [] as string[] },
+  });
+  const queueActivityUpsert = (key: 'treatments' | 'payments', record: TreatmentRecord | PaymentRecord) => {
+    const patch = pendingActivityChangesRef.current[key] as { upsert: Array<TreatmentRecord | PaymentRecord>; deleteIds: string[] };
+    patch.deleteIds = patch.deleteIds.filter(id => id !== record.id);
+    const existingIndex = patch.upsert.findIndex(item => item.id === record.id);
+    if (existingIndex >= 0) patch.upsert[existingIndex] = record;
+    else patch.upsert.push(record);
+    if (key === 'treatments') {
+      const rows = activityCacheRef.current.treatments.filter(item => item.id !== record.id);
+      activityCacheRef.current.treatments = [...rows, record as TreatmentRecord];
+    } else {
+      const rows = activityCacheRef.current.payments.filter(item => item.id !== record.id);
+      activityCacheRef.current.payments = [...rows, record as PaymentRecord];
+    }
+  };
+  const queueActivityDelete = (key: 'treatments' | 'payments', id: string) => {
+    const patch = pendingActivityChangesRef.current[key] as { upsert: Array<TreatmentRecord | PaymentRecord>; deleteIds: string[] };
+    patch.upsert = patch.upsert.filter(item => item.id !== id);
+    if (!patch.deleteIds.includes(id)) patch.deleteIds.push(id);
+    if (key === 'treatments') activityCacheRef.current.treatments = activityCacheRef.current.treatments.filter(item => item.id !== id);
+    else activityCacheRef.current.payments = activityCacheRef.current.payments.filter(item => item.id !== id);
+  };
+  const findActivityRecord = <T extends TreatmentRecord | PaymentRecord>(key: 'treatments' | 'payments', id: string): T | null => {
+    const cached = (key === 'treatments' ? activityCacheRef.current.treatments : activityCacheRef.current.payments)
+      .find(item => item.id === id);
+    if (cached) return cached as T;
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getActivityRecordSync) {
+      try {
+        const record = window.clinicStorage.getActivityRecordSync(key, id);
+        if (record) return record as T;
+      } catch (error) {
+        console.error('Could not load one activity record:', error);
+      }
+    }
+    return null;
+  };
+  const getCachedTreatments = () => [...new Map(
+    [...treatments, ...activityCacheRef.current.treatments].map(record => [record.id, record])
+  ).values()];
+  const cachePatientActivityRows = (key: 'treatments' | 'payments', fileNumber: number, records: Array<TreatmentRecord | PaymentRecord>) => {
+    if (key === 'treatments') {
+      const existingForPatient = activityCacheRef.current.treatments.filter(item => item.fileNumber === fileNumber);
+      const recentRows = recentActivityCacheRef.current.treatments;
+      const recentIds = new Set(recentRows.map(item => item.id));
+      const next = [...recentRows, ...existingForPatient, ...(records as TreatmentRecord[])];
+      activityCacheRef.current.treatments = [...new Map(next.map(item => [item.id, item])).values()]
+        .filter(item => recentIds.has(item.id) || item.fileNumber === fileNumber);
+    } else {
+      const existingForPatient = activityCacheRef.current.payments.filter(item => item.fileNumber === fileNumber);
+      const recentRows = recentActivityCacheRef.current.payments;
+      const recentIds = new Set(recentRows.map(item => item.id));
+      const next = [...recentRows, ...existingForPatient, ...(records as PaymentRecord[])];
+      activityCacheRef.current.payments = [...new Map(next.map(item => [item.id, item])).values()]
+        .filter(item => recentIds.has(item.id) || item.fileNumber === fileNumber);
+    }
+  };
+
   const [installmentPlans, setInstallmentPlans] = useState<InstallmentPlan[]>(() => loadFromStorage<InstallmentPlan[]>('installment_plans', []));
   // Patient-scoped installment projections are read-only UI state, never a full
   // collection snapshot. Keep their exact array identity so persistence can skip
@@ -609,14 +1052,19 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setTransientInstallmentPlans(installmentPlansStateRef.current.map(plan => numbers.has(plan.id)
         ? { ...plan, planNumber: numbers.get(plan.id)! }
         : plan));
-      setPayments(previous => previous.map(payment => {
-        const assignedNumber = payment.installmentPaymentKind === 'downpayment' && payment.installmentPlanId
-          ? numbers.get(payment.installmentPlanId)
-          : undefined;
-        return assignedNumber === undefined
-          ? payment
-          : { ...payment, notes: 'پیش‌پرداخت طرح اقساط ' + assignedNumber };
-      }));
+      setPayments(previous => {
+        const applyNumber = (payment: PaymentRecord): PaymentRecord => {
+          const assignedNumber = payment.installmentPaymentKind === 'downpayment' && payment.installmentPlanId
+            ? numbers.get(payment.installmentPlanId)
+            : undefined;
+          return assignedNumber === undefined
+            ? payment
+            : { ...payment, notes: 'پیش‌پرداخت طرح اقساط ' + assignedNumber };
+        };
+        const updated = previous.map(applyNumber);
+        activityCacheRef.current.payments = activityCacheRef.current.payments.map(applyNumber);
+        return updated;
+      });
     };
     window.addEventListener('clinic-installment-plan-numbers', applyAuthoritativePlanNumbers);
     return () => window.removeEventListener('clinic-installment-plan-numbers', applyAuthoritativePlanNumbers);
@@ -630,10 +1078,18 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   });
   const [tariffs, setTariffs] = useState<TariffItem[]>(() => loadFromStorage<TariffItem[]>('tariffs', []));
   const [claims, setClaims] = useState<InsuranceClaim[]>(() => loadFromStorage<InsuranceClaim[]>('claims', []));
-  const [insuranceReceipts, setInsuranceReceipts] = useState<InsuranceReceiptRecord[]>(() => loadFromStorage<InsuranceReceiptRecord[]>('insurance_receipts', []));
+  const [insuranceReceipts, setInsuranceReceipts] = useState<InsuranceReceiptRecord[]>(() =>
+    loadFromStorage<InsuranceReceiptRecord[]>('insurance_receipts', [])
+  );
 
   // Accounting & Expenses
-  const [expenses, setExpenses] = useState<ExpenseRecord[]>(() => loadFromStorage<ExpenseRecord[]>('expenses', []));
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>(() => {
+    const stored = loadFromStorage<ExpenseRecord[]>('expenses', []);
+    return isPackagedDesktopRuntime() ? stored.slice(0, 200) : stored;
+  });
+  const expensesRef = useRef(expenses);
+  expensesRef.current = expenses;
+  const commissionExpenseMigrationSignatureRef = useRef('');
 
   // Staff & Shifts
   const [staffList, setStaffList] = useState<Staff[]>(() => loadFromStorage<Staff[]>('staff', []));
@@ -645,7 +1101,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Inventory
   const [inventory, setInventory] = useState<InventoryItem[]>(() => loadFromStorage<InventoryItem[]>('inventory', []));
-  const [inventoryTransactions, setInventoryTransactions] = useState<InventoryTransaction[]>(() => loadFromStorage<InventoryTransaction[]>('inventory_tx', []));
+  const [inventoryTransactions, setInventoryTransactionState] = useState<InventoryTransaction[]>(() =>
+    loadFromStorage<InventoryTransaction[]>('inventory_tx', [])
+  );
+  const setInventoryTransactions = useCallback<React.Dispatch<React.SetStateAction<InventoryTransaction[]>>>((update) => {
+    setInventoryTransactionState(previous => {
+      const next = typeof update === 'function' ? update(previous) : update;
+      return isPackagedDesktopRuntime() ? next.slice(0, 200) : next;
+    });
+  }, []);
 
   // Configurable Dropdowns
   const [configurableOptions, setConfigurableOptions] = useState<ConfigurableOption[]>(() => loadFromStorage('options', INITIAL_CONFIGURABLE_OPTIONS));
@@ -655,48 +1119,18 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Audit Logs (Section 4.15)
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => loadFromStorage<AuditLog[]>('audit', []));
+  const auditLogsRef = useRef(auditLogs);
+  auditLogsRef.current = auditLogs;
 
   // Work Day (Section 4.16)
   const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage<WorkDay>('workday', { dateJalali: getCurrentJalaliDate(), isOpen: true, openedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`, snapshot: { appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } }));
   const currentDate = getCurrentJalaliDate();
   const isCurrentWorkDayOpen = isWorkDayOpenForDate(workDay, currentDate);
-  const organizationInstallmentDues = (() => {
-    const rows = installmentPlans.flatMap((plan) => {
-      if (plan.status === 'voided') return [];
-      const patient = patients.find((item) => item.fileNumber === plan.fileNumber);
-      if (!patient?.organizationName?.trim()) return [];
-      return plan.installments.filter((item) => item.status !== 'paid' && item.amount > item.paidAmount).map((item) => ({
-        organizationName: patient.organizationName!.trim(),
-        dueDateJalali: toEnglishDigits(item.dueDateJalali),
-        patientKey: String(patient.fileNumber),
-        planId: plan.id,
-        installmentId: item.id,
-        fileNumber: patient.fileNumber,
-        patientName: patient.firstName + ' ' + patient.lastName,
-        patientNationalId: patient.nationalId,
-        patientPhone: patient.mobile || patient.phone || '',
-        installmentIndex: item.installmentIndex,
-        amount: item.amount,
-        paidAmount: item.paidAmount,
-        remaining: Math.max(0, item.amount - item.paidAmount),
-      }));
-    });
-    const grouped = new Map<string, { organizationName: string; dueDateJalali: string; patients: Set<string>; installmentCount: number; totalDue: number; items: typeof rows }>();
-    rows.forEach((row) => {
-      const key = `${row.organizationName}::${row.dueDateJalali}`;
-      const current = grouped.get(key) || { organizationName: row.organizationName, dueDateJalali: row.dueDateJalali, patients: new Set<string>(), installmentCount: 0, totalDue: 0, items: [] as typeof rows };
-      current.patients.add(row.patientKey);
-      current.installmentCount += 1;
-      current.totalDue += row.remaining;
-      current.items.push(row);
-      grouped.set(key, current);
-    });
-    return [...grouped.values()].map(({ patients: patientSet, ...entry }) => ({
-      ...entry,
-      patientCount: patientSet.size,
-      items: entry.items.sort((a, b) => a.patientName.localeCompare(b.patientName, 'fa') || a.installmentIndex - b.installmentIndex),
-    })).sort((a, b) => a.dueDateJalali.localeCompare(b.dueDateJalali) || a.organizationName.localeCompare(b.organizationName, 'fa'));
-  })();
+  const organizationInstallmentDues = buildOrganizationInstallmentDues(
+    installmentPlans,
+    getPatientByFileNumber,
+    canExposeClinicData && canViewAllInstallments(currentUser),
+  );
 
   // A closed workday must never block operations on a later Jalali date.
   // Reconcile after login, on focus/visibility changes, and periodically while the app stays open.
@@ -720,14 +1154,27 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Persist only collections whose state reference changed; a SQLite write must not rewrite every table.
   // Login, password recovery and storage-recovery screens must never write partially loaded records.
   const lastPersistedSnapshot = useRef<Record<string, unknown> | null>(null);
+  const pendingPatientChangesRef = useRef<Patient[]>([]);
+  const pendingInsuranceReceiptChangesRef = useRef<InsuranceReceiptRecord[]>([]);
+  const pendingExpenseChangesRef = useRef<ExpenseRecord[]>([]);
+  const pendingAuditChangesRef = useRef<AuditLog[]>([]);
+  const pendingInventoryTransactionChangesRef = useRef<InventoryTransaction[]>([]);
+  const pendingInventorySnapshotRef = useRef<InventoryItem[] | null>(null);
+  const treatmentPersistenceWaitersRef = useRef(new Map<string, Array<(persisted: boolean) => void>>());
+  const waitForTreatmentPersistence = (treatmentId: string): Promise<boolean> => {
+    if (typeof treatmentId !== 'string' || !treatmentId.trim()) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const callbacks = treatmentPersistenceWaitersRef.current.get(treatmentId) || [];
+      callbacks.push(resolve);
+      treatmentPersistenceWaitersRef.current.set(treatmentId, callbacks);
+    });
+  };
   useEffect(() => {
     const snapshot: Record<string, unknown> = {
       users,
       identity: clinicIdentity,
       patients,
       appointments,
-      treatments,
-      payments,
       installment_plans: installmentPlans,
       insurers,
       tariffs,
@@ -750,6 +1197,122 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // Hydration is read-only. Persist only deliberate state changes after the first complete render.
     if (!previous || !canExposeClinicData) return;
     const changed = Object.fromEntries(Object.entries(snapshot).filter(([key, value]) => previous[key] !== value));
+    if (Object.prototype.hasOwnProperty.call(changed, 'appointments')) {
+      const previousAppointments = Array.isArray(previous.appointments) ? previous.appointments as Appointment[] : [];
+      const previousById = new Map(previousAppointments.map(appointment => [appointment.id, appointment]));
+      const pendingById = new Map(pendingAppointmentChangesRef.current.map(appointment => [appointment.id, appointment]));
+      for (const appointment of appointments) {
+        const before = previousById.get(appointment.id);
+        if (!before || JSON.stringify(before) !== JSON.stringify(appointment)) {
+          pendingById.set(appointment.id, appointment);
+        }
+      }
+      pendingAppointmentChangesRef.current = [...pendingById.values()];
+      delete changed.appointments;
+    }
+    const patientRowsById = new Map<string, Patient>();
+    for (const patient of pendingPatientChangesRef.current) patientRowsById.set(patient.id, patient);
+    if (Object.prototype.hasOwnProperty.call(changed, 'patients')) {
+      const previousPatients = Array.isArray(previous.patients) ? previous.patients as Patient[] : [];
+      const previousById = new Map(previousPatients.map(patient => [patient.id, patient]));
+      const nextPatients = Array.isArray(patients) ? patients : [];
+      for (const patient of nextPatients) {
+        const before = previousById.get(patient.id);
+        if (!before || JSON.stringify(before) !== JSON.stringify(patient)) {
+          patientRowsById.set(patient.id, patient);
+        }
+      }
+      // Hard deletion of a patient is never inferred from an omitted renderer row.
+      delete changed.patients;
+    }
+    if (patientRowsById.size > 0) {
+      if (patientRowsById.size <= 200) {
+        changed.patient_changes = { upsert: [...patientRowsById.values()] };
+        delete changed.patients;
+      } else {
+        // Large backup restores/imports keep the established full-collection path.
+        changed.patients = patients;
+      }
+      pendingPatientChangesRef.current = [];
+    }
+    const receiptRowsById = new Map<string, InsuranceReceiptRecord>();
+    for (const receipt of pendingInsuranceReceiptChangesRef.current) receiptRowsById.set(receipt.id, receipt);
+    if (Object.prototype.hasOwnProperty.call(changed, 'insurance_receipts')) {
+      const previousReceipts = Array.isArray(previous.insurance_receipts)
+        ? previous.insurance_receipts as InsuranceReceiptRecord[] : [];
+      const previousById = new Map(previousReceipts.map(receipt => [receipt.id, receipt]));
+      for (const receipt of insuranceReceipts) {
+        const before = previousById.get(receipt.id);
+        if (!before) receiptRowsById.set(receipt.id, receipt);
+        else if (JSON.stringify(before) !== JSON.stringify(receipt)) {
+          console.error('Stored insurance receipts are append-only; an existing receipt edit was ignored.');
+        }
+      }
+      delete changed.insurance_receipts;
+    }
+    if (receiptRowsById.size > 0) {
+      if (receiptRowsById.size > 200) {
+        // Backup imports and large restores retain the complete collection path.
+        changed.insurance_receipts = insuranceReceipts;
+      } else {
+        changed.insurance_receipt_changes = { upsert: [...receiptRowsById.values()] };
+      }
+      pendingInsuranceReceiptChangesRef.current = [];
+    }
+    const expenseRowsById = new Map<string, ExpenseRecord>();
+    for (const expense of pendingExpenseChangesRef.current) expenseRowsById.set(expense.id, expense);
+    if (Object.prototype.hasOwnProperty.call(changed, 'expenses')) {
+      const previousExpenses = Array.isArray(previous.expenses)
+        ? previous.expenses as ExpenseRecord[] : [];
+      const previousById = new Map(previousExpenses.map(expense => [expense.id, expense]));
+      for (const expense of expenses) {
+        const before = previousById.get(expense.id);
+        if (!before) expenseRowsById.set(expense.id, expense);
+        else if (JSON.stringify(before) !== JSON.stringify(expense)) {
+          console.error('Stored expenses are append-only; an existing expense edit was ignored.');
+        }
+      }
+      delete changed.expenses;
+    }
+    if (expenseRowsById.size > 0) {
+      const batch = [...expenseRowsById.values()].slice(0, 200);
+      changed.expense_changes = { upsert: batch };
+      pendingExpenseChangesRef.current = [...expenseRowsById.values()].slice(200);
+    }
+    const inventoryTransactionRowsById = new Map<string, InventoryTransaction>();
+    for (const record of pendingInventoryTransactionChangesRef.current) inventoryTransactionRowsById.set(record.id, record);
+    if (Object.prototype.hasOwnProperty.call(changed, 'inventory_tx')) {
+      const previousRows = Array.isArray(previous.inventory_tx) ? previous.inventory_tx as InventoryTransaction[] : [];
+      const previousById = new Map(previousRows.map(record => [record.id, record]));
+      for (const record of inventoryTransactions) {
+        const before = previousById.get(record.id);
+        if (!before) inventoryTransactionRowsById.set(record.id, record);
+        else if (JSON.stringify(before) !== JSON.stringify(record)) console.error('Inventory transaction history is append-only; an existing movement edit was ignored.');
+      }
+      delete changed.inventory_tx;
+    }
+    if (inventoryTransactionRowsById.size > 0) {
+      const rows = [...inventoryTransactionRowsById.values()];
+      changed.inventory_tx_changes = { upsert: rows.slice(0, 200) };
+      pendingInventoryTransactionChangesRef.current = rows.slice(200);
+      pendingInventorySnapshotRef.current = inventory;
+    }
+    if (pendingInventorySnapshotRef.current) changed.inventory = pendingInventorySnapshotRef.current;
+
+    const auditRowsById = new Map<string, AuditLog>();
+    for (const entry of pendingAuditChangesRef.current) auditRowsById.set(entry.id, entry);
+    if (Object.prototype.hasOwnProperty.call(changed, 'audit')) {
+      const previousAudit = Array.isArray(previous.audit) ? previous.audit as AuditLog[] : [];
+      const previousIds = new Set(previousAudit.map(entry => entry.id));
+      for (const entry of auditLogs) if (!previousIds.has(entry.id)) auditRowsById.set(entry.id, entry);
+      delete changed.audit;
+    }
+    if (auditRowsById.size > 0) {
+      const rows = [...auditRowsById.values()];
+      changed.audit_changes = { upsert: rows.slice(0, 200) };
+      pendingAuditChangesRef.current = rows.slice(200);
+    }
+
     const transientPlans = transientInstallmentPlansRef.current;
     if (transientPlans) {
       // Do not persist an empty or patient-filtered projection as though it were
@@ -758,21 +1321,29 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (snapshot.installment_plans === transientPlans) delete changed.installment_plans;
       transientInstallmentPlansRef.current = null;
     }
-    if (Object.keys(changed).length === 0) return;
+    const pending = pendingActivityChangesRef.current;
+    const hasActivityChanges = pendingAppointmentChangesRef.current.length > 0 ||
+      (['treatments', 'payments'] as const).some(key =>
+        pending[key].upsert.length > 0 || pending[key].deleteIds.length > 0
+      );
+    const hasAuditChanges = Object.prototype.hasOwnProperty.call(changed, 'audit_changes') || pendingAuditChangesRef.current.length > 0;
+    const hasInventoryTransactionChanges = Object.prototype.hasOwnProperty.call(changed, 'inventory_tx_changes') || pendingInventoryTransactionChangesRef.current.length > 0;
+    if (Object.keys(changed).length === 0 && !hasActivityChanges && !hasAuditChanges && !hasInventoryTransactionChanges) return;
     // Persist referenced parent collections with child updates. On a fresh SQLite install,
     // seeded insurers/patients/staff/inventory may exist only in renderer defaults until first write.
     const persistenceParents: Record<string, string[]> = {
-      appointments: ['patients'],
-      treatments: ['patients'],
-      payments: ['patients'],
-      installment_plans: ['patients'],
+      appointments: [],
+      treatments: [],
+      payments: [],
+      installment_plans: [],
       tariffs: ['insurers'],
-      claims: ['patients', 'treatments', 'insurers'],
-      insurance_receipts: ['patients', 'treatments', 'insurers', 'claims'],
+      claims: ['insurers'],
+      insurance_receipts: ['insurers', 'claims'],
       shifts: ['staff'],
       doctor_commission_payments: ['staff'],
       doctor_payroll_payments: ['staff'],
       inventory_tx: ['inventory'],
+      inventory_tx_changes: ['inventory'],
     };
     const insurerCollectionWritePermissions: Permission[] = [
       'create_insurance', 'edit_insurance', 'delete_insurance', 'approve_insurance',
@@ -793,34 +1364,216 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const orderedChanges = Object.fromEntries(Object.entries(snapshot).filter(([key]) =>
       Object.prototype.hasOwnProperty.call(changed, key)
     ));
-    saveManyToStorage(orderedChanges);
+    if (changed.patient_changes) orderedChanges.patient_changes = changed.patient_changes;
+    if (changed.insurance_receipt_changes) orderedChanges.insurance_receipt_changes = changed.insurance_receipt_changes;
+    if (changed.expense_changes) orderedChanges.expense_changes = changed.expense_changes;
+    if (changed.audit_changes) orderedChanges.audit_changes = changed.audit_changes;
+    if (changed.inventory_tx_changes) orderedChanges.inventory_tx_changes = changed.inventory_tx_changes;
+    const outgoingInventoryTransactionChanges = changed.inventory_tx_changes as { upsert: InventoryTransaction[] } | undefined;
+    const inventorySnapshotForWrite = pendingInventorySnapshotRef.current;
+    const requeueInventoryTransactionChanges = () => {
+      if (!outgoingInventoryTransactionChanges?.upsert.length) return;
+      const merged = new Map<string, InventoryTransaction>();
+      for (const record of outgoingInventoryTransactionChanges.upsert) merged.set(record.id, record);
+      for (const record of pendingInventoryTransactionChangesRef.current) merged.set(record.id, record);
+      pendingInventoryTransactionChangesRef.current = [...merged.values()];
+      if (inventorySnapshotForWrite) pendingInventorySnapshotRef.current = inventorySnapshotForWrite;
+      setInventoryTransactions(previous => [...previous]);
+      setInventory(previous => [...previous]);
+    };
+    const completeInventoryTransactionWrite = () => {
+      if (pendingInventoryTransactionChangesRef.current.length > 0) setInventoryTransactions(previous => [...previous]);
+      else if (pendingInventorySnapshotRef.current === inventorySnapshotForWrite) pendingInventorySnapshotRef.current = null;
+    };
+    const outgoingAuditChanges = changed.audit_changes as { upsert: AuditLog[] } | undefined;
+    const requeueAuditChanges = () => {
+      if (!outgoingAuditChanges?.upsert.length) return;
+      const merged = new Map<string, AuditLog>();
+      for (const entry of outgoingAuditChanges.upsert) merged.set(entry.id, entry);
+      for (const entry of pendingAuditChangesRef.current) merged.set(entry.id, entry);
+      pendingAuditChangesRef.current = [...merged.values()];
+      setAuditLogs(previous => [...previous]);
+    };
+    const outgoingExpenseChanges = changed.expense_changes as { upsert: ExpenseRecord[] } | undefined;
+    const requeueExpenseChanges = () => {
+      if (!outgoingExpenseChanges?.upsert.length) return;
+      const merged = new Map<string, ExpenseRecord>();
+      for (const expense of outgoingExpenseChanges.upsert) merged.set(expense.id, expense);
+      for (const expense of pendingExpenseChangesRef.current) merged.set(expense.id, expense);
+      pendingExpenseChangesRef.current = [...merged.values()];
+      setExpenses(previous => [...previous]);
+    };
+    const outgoingReceiptChanges = changed.insurance_receipt_changes as { upsert: InsuranceReceiptRecord[] } | undefined;
+    const requeueInsuranceReceiptChanges = () => {
+      if (!outgoingReceiptChanges?.upsert.length) return;
+      const merged = new Map<string, InsuranceReceiptRecord>();
+      for (const receipt of outgoingReceiptChanges.upsert) merged.set(receipt.id, receipt);
+      for (const receipt of pendingInsuranceReceiptChangesRef.current) merged.set(receipt.id, receipt);
+      pendingInsuranceReceiptChangesRef.current = [...merged.values()];
+      setInsuranceReceipts(previous => [...previous]);
+    };
+    const outgoingPatientChanges = changed.patient_changes as { upsert: Patient[] } | undefined;
+    const requeuePatientChanges = () => {
+      if (!outgoingPatientChanges?.upsert.length) return;
+      const merged = new Map<string, Patient>();
+      for (const patient of outgoingPatientChanges.upsert) merged.set(patient.id, patient);
+      for (const patient of pendingPatientChangesRef.current) merged.set(patient.id, patient);
+      pendingPatientChangesRef.current = [...merged.values()];
+      setPatients(previous => [...previous]);
+    };
+    if (hasActivityChanges) {
+      const outgoing = JSON.parse(JSON.stringify({
+        ...pending,
+        appointments: { upsert: pendingAppointmentChangesRef.current, deleteIds: [] as string[] },
+      })) as typeof pending & { appointments: { upsert: Appointment[]; deleteIds: string[] } };
+      orderedChanges.activity_changes = outgoing;
+      pendingActivityChangesRef.current = emptyActivityChanges();
+      pendingAppointmentChangesRef.current = [];
+      const outgoingTreatmentIds = [
+        ...outgoing.treatments.upsert.map(record => record.id),
+        ...outgoing.treatments.deleteIds,
+      ];
+      saveManyToStorage(orderedChanges, success => {
+        const stillPendingTreatmentIds = new Set([
+          ...pendingActivityChangesRef.current.treatments.upsert.map(record => record.id),
+          ...pendingActivityChangesRef.current.treatments.deleteIds,
+        ]);
+        settleTreatmentPersistenceWaiters(
+          treatmentPersistenceWaitersRef.current,
+          outgoingTreatmentIds,
+          success,
+          stillPendingTreatmentIds,
+        );
+        if (success) {
+          if (pendingExpenseChangesRef.current.length > 0) setExpenses(previous => [...previous]);
+          if (pendingAuditChangesRef.current.length > 0) setAuditLogs(previous => [...previous]);
+          completeInventoryTransactionWrite();
+          return;
+        }
+        requeuePatientChanges();
+        requeueInsuranceReceiptChanges();
+        requeueExpenseChanges();
+        requeueAuditChanges();
+        requeueInventoryTransactionChanges();
+        if (outgoing.appointments.upsert.length) {
+          const mergedAppointments = new Map<string, Appointment>();
+          for (const appointment of outgoing.appointments.upsert) mergedAppointments.set(appointment.id, appointment);
+          for (const appointment of pendingAppointmentChangesRef.current) mergedAppointments.set(appointment.id, appointment);
+          pendingAppointmentChangesRef.current = [...mergedAppointments.values()];
+          setAppointments(previous => [...previous]);
+        }
+        const current = pendingActivityChangesRef.current;
+        for (const key of ['treatments', 'payments'] as const) {
+          if (key === 'treatments') {
+            const upserts = new Map<string, TreatmentRecord>();
+            const deletes = new Set<string>(outgoing.treatments.deleteIds);
+            for (const record of outgoing.treatments.upsert) upserts.set(record.id, record);
+            for (const id of outgoing.treatments.deleteIds) upserts.delete(id);
+            for (const record of current.treatments.upsert) {
+              deletes.delete(record.id);
+              upserts.set(record.id, record);
+            }
+            for (const id of current.treatments.deleteIds) {
+              upserts.delete(id);
+              deletes.add(id);
+            }
+            pendingActivityChangesRef.current.treatments = {
+              upsert: [...upserts.values()],
+              deleteIds: [...deletes],
+            };
+          } else {
+            const upserts = new Map<string, PaymentRecord>();
+            const deletes = new Set<string>(outgoing.payments.deleteIds);
+            for (const record of outgoing.payments.upsert) upserts.set(record.id, record);
+            for (const id of outgoing.payments.deleteIds) upserts.delete(id);
+            for (const record of current.payments.upsert) {
+              deletes.delete(record.id);
+              upserts.set(record.id, record);
+            }
+            for (const id of current.payments.deleteIds) {
+              upserts.delete(id);
+              deletes.add(id);
+            }
+            pendingActivityChangesRef.current.payments = {
+              upsert: [...upserts.values()],
+              deleteIds: [...deletes],
+            };
+          }
+        }
+      });
+      return;
+    }
+    if (Object.keys(orderedChanges).length) {
+      saveManyToStorage(orderedChanges, success => {
+        if (!success) {
+          requeuePatientChanges();
+          requeueInsuranceReceiptChanges();
+          requeueExpenseChanges();
+          requeueAuditChanges();
+          requeueInventoryTransactionChanges();
+        } else {
+          if (pendingExpenseChangesRef.current.length > 0) setExpenses(previous => [...previous]);
+          if (pendingAuditChangesRef.current.length > 0) setAuditLogs(previous => [...previous]);
+          completeInventoryTransactionWrite();
+        }
+      });
+    }
   }, [
     canExposeClinicData, currentUser, users, clinicIdentity, patients, appointments, treatments, payments, installmentPlans,
     insurers, tariffs, claims, insuranceReceipts, expenses, staffList, shifts, doctorCommissionPayments, doctorPayrollPayments, inventory, inventoryTransactions,
     configurableOptions, featureFlags, auditLogs, workDay,
   ]);
 
-  // Migrate commission settlements created by older builds into the expense ledger exactly once.
+  // Migrate legacy commission settlements without hydrating the complete expense ledger.
+  // This IPC requires an authenticated storage session. Never run it during login or
+  // mandatory recovery enrollment; retry automatically after the manager completes enrollment.
   useEffect(() => {
-    const knownExpenseIds = new Set(expenses.map((expense) => expense.id));
-    const migratedExpenses = doctorCommissionPayments
-      .filter((payment) => !knownExpenseIds.has(`exp_commission_${payment.id}`))
-      .map((payment): ExpenseRecord => ({
-        id: `exp_commission_${payment.id}`,
-        dateJalali: payment.paidAtJalali.split(' - ')[0] || getCurrentJalaliDate(),
-        category: 'تسویه کارانه پزشکان',
-        amount: payment.amount,
-        method: payment.method || 'روش پرداخت ثبت نشده (سوابق قدیمی)',
-        description: `پرداخت کارانه ${payment.doctorName} برای دوره ${payment.periodKey} (مهاجرت سوابق)`,
-        createdBy: payment.paidBy || 'سیستم',
-      }));
-    if (migratedExpenses.length) {
-      setExpenses((previous) => {
-        const currentIds = new Set(previous.map((expense) => expense.id));
-        return [...migratedExpenses.filter((expense) => !currentIds.has(expense.id)), ...previous];
-      });
-    }
-  }, [doctorCommissionPayments, expenses]);
+    if (!canExposeClinicData || currentUser?.role !== 'manager') return;
+    const migrationIds = doctorCommissionPayments.map(payment => `exp_commission_${payment.id}`);
+    const signature = migrationIds.join('|');
+    if (!signature || signature === commissionExpenseMigrationSignatureRef.current) return;
+    let active = true;
+    const migrate = async () => {
+      let knownExpenseIds = new Set(expensesRef.current.map(expense => expense.id));
+      if (isPackagedDesktopRuntime()) {
+        const storage = window.clinicStorage;
+        if (!storage?.getExistingExpenseIds) throw new Error('بررسی شناسه هزینه‌های مهاجرتی در SQLite در دسترس نیست.');
+        knownExpenseIds = new Set<string>();
+        for (let offset = 0; offset < migrationIds.length; offset += 500) {
+          const existingIds = await storage.getExistingExpenseIds(migrationIds.slice(offset, offset + 500));
+          existingIds.forEach(id => knownExpenseIds.add(id));
+          if (!active) return;
+        }
+      }
+      const migratedExpenses = doctorCommissionPayments
+        .filter(payment => !knownExpenseIds.has(`exp_commission_${payment.id}`))
+        .map((payment): ExpenseRecord => ({
+          id: `exp_commission_${payment.id}`,
+          dateJalali: payment.paidAtJalali.split(' - ')[0] || getCurrentJalaliDate(),
+          category: 'تسویه کارانه پزشکان',
+          amount: payment.amount,
+          method: payment.method || 'روش پرداخت ثبت نشده (سوابق قدیمی)',
+          description: `پرداخت کارانه ${payment.doctorName} برای دوره ${payment.periodKey} (مهاجرت سوابق)`,
+          createdBy: payment.paidBy || 'سیستم',
+        }));
+      if (!active) return;
+      commissionExpenseMigrationSignatureRef.current = signature;
+      if (migratedExpenses.length) {
+        const queued = new Map(pendingExpenseChangesRef.current.map(expense => [expense.id, expense]));
+        for (const expense of migratedExpenses) queued.set(expense.id, expense);
+        pendingExpenseChangesRef.current = [...queued.values()];
+        setExpenses(previous => {
+          const currentIds = new Set(previous.map(expense => expense.id));
+          const additions = migratedExpenses.filter(expense => !currentIds.has(expense.id));
+          return [...additions, ...previous].slice(0, isPackagedDesktopRuntime() ? 200 : Number.MAX_SAFE_INTEGER);
+        });
+      }
+    };
+    migrate().catch(error => {
+      console.error('Could not verify legacy commission expenses in SQLite:', error);
+    });
+    return () => { active = false; };
+  }, [canExposeClinicData, doctorCommissionPayments, currentUser?.id, currentUser?.role]);
 
   // Helper for audit logging
   const logAuditEvent = (
@@ -843,7 +1596,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       outcome,
       reason,
     };
-    setAuditLogs((prev) => [newLog, ...prev]);
+    setAuditLogs((prev) => [newLog, ...prev].slice(0, 200));
   };
 
   // Enforce permissions at the data layer; hiding a button is not authorization.
@@ -884,6 +1637,144 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const user = users.find((candidate) => candidate.username.toLowerCase() === normalizedUsername && candidate.isActive);
     if (user && await verifyPassword(password, user.passwordHash)) { setCurrentUser(user); return true; }
     return false;
+  };
+
+  const getPendingRecoveryCode = async (): Promise<{ code: string; exported: boolean }> => {
+    if (!isPackagedDesktopRuntime()) throw new Error('کد بازیابی فقط در نسخه دسکتاپ امن قابل دریافت است.');
+    const result = await (window as any).clinicAuth.getPendingRecoveryCode();
+    if (!result?.ok || typeof result.code !== 'string') throw new Error('دریافت کد بازیابی مطب ناموفق بود.');
+    return { code: result.code, exported: result.exported === true };
+  };
+
+  const exportRecoveryFile = async (): Promise<{ success: boolean; canceled?: boolean; path?: string; message?: string }> => {
+    if (!currentUser || currentUser.role !== 'manager') return { success: false, message: 'فقط مدیر اصلی مطب می‌تواند فایل بازیابی را ذخیره کند.' };
+    try {
+      const result = await (window as any).clinicAuth.exportRecoveryFile();
+      if (result?.canceled) return { success: false, canceled: true };
+      if (!result?.ok || typeof result.path !== 'string') return { success: false, message: 'ذخیره فایل بازیابی تأیید نشد.' };
+      return { success: true, path: result.path };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'ذخیره فایل بازیابی ناموفق بود.' };
+    }
+  };
+
+  const confirmRecoveryCode = async (code: string): Promise<{ success: boolean; message: string }> => {
+    if (!currentUser || currentUser.role !== 'manager') return { success: false, message: 'فقط مدیر اصلی مطب می‌تواند کد بازیابی را تأیید کند.' };
+    if (typeof code !== 'string' || !code.trim()) return { success: false, message: 'کد بازیابی را وارد کنید.' };
+    try {
+      await (window as any).clinicAuth.confirmRecoveryCode({ code });
+      setRecoveryEnrollmentRequired(false);
+      // A save rejected solely because enrollment was pending must not mask the enrollment
+      // screen or remain as a stale blocker after the main process confirms completion.
+      setStorageOperationError(null);
+      return { success: true, message: 'کد بازیابی تأیید شد؛ راه‌اندازی امن کامل است.' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'تأیید کد بازیابی ناموفق بود.' };
+    }
+  };
+
+  const startClinicRecoveryCodeRotation = async (currentCode: string): Promise<{ success: boolean; message: string }> => {
+    if (!currentUser || currentUser.role !== 'manager') {
+      return { success: false, message: 'فقط مدیر اصلی مطب می‌تواند کد بازیابی را تعویض کند.' };
+    }
+    if (!isPackagedDesktopRuntime()) {
+      return { success: false, message: 'تعویض کد بازیابی فقط در نسخه دسکتاپ امن در دسترس است.' };
+    }
+    if (typeof currentCode !== 'string' || !currentCode.trim()) {
+      return { success: false, message: 'کد بازیابی فعلی را وارد کنید.' };
+    }
+    try {
+      const result = await (window as any).clinicAuth.startRecoveryCodeRotation({ currentCode });
+      if (!result?.ok) return { success: false, message: 'شروع تعویض کد بازیابی تأیید نشد.' };
+      setRecoveryEnrollmentRequired(true);
+      return { success: true, message: 'کد جدید ساخته شد؛ کد قبلی تا ذخیره فایل آفلاین جدید و تأیید آن معتبر می‌ماند.' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'تعویض کد بازیابی شروع نشد؛ کد قبلی حفظ شد.' };
+    }
+  };
+
+  const exportClinicTransferPackage = async (): Promise<{ success: boolean; canceled?: boolean; message?: string }> => {
+    if (!currentUser || currentUser.role !== 'manager') {
+      return { success: false, message: 'فقط مدیر اصلی مطب می‌تواند بسته انتقال بسازد.' };
+    }
+    if (!isPackagedDesktopRuntime()) return { success: false, message: 'انتقال دیتابیس فقط در نسخه دسکتاپ امن در دسترس است.' };
+    try {
+      const result = await (window as any).clinicAuth.exportClinicTransferPackage();
+      if (result?.canceled) return { success: false, canceled: true };
+      if (!result?.ok) return { success: false, message: 'ساخت بسته انتقال تأیید نشد.' };
+      return { success: true, message: 'بسته انتقال رمزگذاری‌شده ساخته و هش تمام فایل‌های آن بررسی شد. کد بازیابی را جداگانه نگهداری کنید.' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'ساخت بسته انتقال ناموفق بود.' };
+    }
+  };
+
+  const importClinicTransferPackage = async (recoveryCode: string): Promise<{ success: boolean; canceled?: boolean; message?: string }> => {
+    if (!isPackagedDesktopRuntime()) return { success: false, message: 'انتقال دیتابیس فقط در نسخه دسکتاپ امن در دسترس است.' };
+    if (typeof recoveryCode !== 'string' || !recoveryCode.trim()) {
+      return { success: false, message: 'کد بازیابی اختصاصی مطب را وارد کنید.' };
+    }
+    try {
+      const result = await (window as any).clinicAuth.importClinicTransferPackage({ recoveryCode });
+      if (result?.canceled) return { success: false, canceled: true };
+      if (!result?.ok) return { success: false, message: 'انتقال دیتابیس تأیید نشد.' };
+      return { success: true, message: 'اطلاعات مطب با کلید اصلی بازیابی و روی این ویندوز نصب شد؛ برنامه دوباره راه‌اندازی می‌شود.' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'انتقال اطلاعات مطب ناموفق بود؛ فایل‌های قبلی حفظ شدند.' };
+    }
+  };
+
+  const recoverManagerPassword = async (input: {
+    username: string; recoveryCode: string; newPassword: string; confirmPassword: string;
+  }): Promise<{ success: boolean; message: string }> => {
+    if (!isPackagedDesktopRuntime()) return { success: false, message: 'بازیابی رمز فقط در نسخه دسکتاپ امن پشتیبانی می‌شود.' };
+    if (recoveryEnrollmentRequired !== false) return {
+      success: false,
+      message: 'کد بازیابی این مطب هنوز ثبت و تأیید نشده است. برای جلوگیری از خطر اطلاعات، بازنشانی رمز در این وضعیت مجاز نیست.',
+    };
+    if (typeof input.username !== 'string' || !input.username.trim() ||
+        typeof input.recoveryCode !== 'string' || !input.recoveryCode.trim() ||
+        typeof input.newPassword !== 'string' || input.newPassword.length < 5 || input.newPassword.length > 128 ||
+        input.newPassword !== input.confirmPassword) {
+      return { success: false, message: 'نام کاربری، کد بازیابی یا رمز جدید معتبر نیست.' };
+    }
+    try {
+      await (window as any).clinicAuth.recoverManagerPassword({
+        username: input.username,
+        recoveryCode: input.recoveryCode,
+        newPassword: input.newPassword,
+      });
+      return { success: true, message: 'رمز مدیر با موفقیت تغییر کرد. اطلاعات مطب حفظ شده و نسخه پشتیبان هم ایجاد شد؛ اکنون با رمز جدید وارد شوید.' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'بازیابی رمز مدیر ناموفق بود؛ اطلاعات مطب تغییر نکرد.' };
+    }
+  };
+
+  const exportManagerRecoverySupportRequest = async (): Promise<{ success: boolean; canceled?: boolean; path?: string; message?: string }> => {
+    if (!isPackagedDesktopRuntime()) return { success: false, message: 'درخواست بازیابی پشتیبانی فقط در نسخه دسکتاپ امن در دسترس است.' };
+    try {
+      const result = await (window as any).clinicAuth.exportManagerRecoverySupportRequest();
+      if (result?.canceled) return { success: false, canceled: true };
+      if (!result?.ok || typeof result.path !== 'string') return { success: false, message: 'ذخیره درخواست پشتیبانی تأیید نشد.' };
+      return { success: true, path: result.path };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'ساخت درخواست پشتیبانی ناموفق بود.' };
+    }
+  };
+
+  const recoverManagerPasswordWithSupport = async (input: {
+    username: string; newPassword: string; confirmPassword: string;
+  }): Promise<{ success: boolean; message: string }> => {
+    if (!isPackagedDesktopRuntime()) return { success: false, message: 'بازیابی پشتیبانی فقط در نسخه دسکتاپ امن در دسترس است.' };
+    if (!input.username.trim() || input.newPassword.length < 5 || input.newPassword.length > 128 ||
+        input.newPassword !== input.confirmPassword) return { success: false, message: 'نام کاربری یا رمز جدید معتبر نیست.' };
+    try {
+      await (window as any).clinicAuth.recoverManagerPasswordWithSupport({
+        username: input.username, newPassword: input.newPassword,
+      });
+      return { success: true, message: 'رمز مدیر با مجوز یک‌بارمصرف پشتیبانی تغییر کرد. اطلاعات مطب حفظ شده و نسخه پشتیبان ایجاد شد.' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'بازیابی پشتیبانی ناموفق بود؛ اطلاعات مطب تغییر نکرد.' };
+    }
   };
 
   const changeOwnPassword = async (currentPassword: string, newPassword: string, confirmPassword: string): Promise<{ success: boolean; message: string }> => {
@@ -1032,7 +1923,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateOwnToothNumberDisplay = (display: ToothNumberDisplay): boolean => {
-    if (!canExposeClinicData || !currentUser || (display !== 'fdi' && display !== 'palmer')) return false;
+    if (!canExposeClinicData || !currentUser || !hasPermission(currentUser, 'change_tooth_number_display') || (display !== 'fdi' && display !== 'palmer')) return false;
     const storedUser = users.find((user) => user.id === currentUser.id);
     if (!storedUser) return false;
     if (storedUser.toothNumberDisplay === display) {
@@ -1229,6 +2120,112 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return { found: false, error: res.error || 'پرونده‌ای یافت نشد.' };
   };
 
+
+
+  const queryAppointments = useCallback(async (
+    request: { dateStart: string; dateEnd: string; fileNumber?: number; doctorId?: string; excludeNonActionable?: boolean; limit?: number; offset?: number },
+  ): Promise<{ records: Appointment[]; total: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryAppointments) {
+      const page = await window.clinicStorage.queryAppointments(request);
+      const records = parseStoredValue<Appointment[]>(page.value, [], 'appointment_page');
+      return { records, total: page.total, hasMore: page.hasMore };
+    }
+    const start = normalizeJalaliDateKey(request.dateStart);
+    const end = normalizeJalaliDateKey(request.dateEnd);
+    let selected = appointments.filter(item =>
+      item.isDeleted !== true &&
+      normalizeJalaliDateKey(item.dateJalali) >= start &&
+      normalizeJalaliDateKey(item.dateJalali) <= end &&
+      (request.fileNumber === undefined || item.fileNumber === request.fileNumber) &&
+      (!request.doctorId || item.doctorId === request.doctorId) &&
+      (request.excludeNonActionable !== true || (item.status !== 'cancelled' && item.status !== 'done'))
+    );
+    selected = selected.sort((left, right) =>
+      normalizeJalaliDateKey(left.dateJalali).localeCompare(normalizeJalaliDateKey(right.dateJalali)) ||
+      toEnglishDigits(left.time).localeCompare(toEnglishDigits(right.time))
+    );
+    const offset = Math.max(0, request.offset ?? 0);
+    const limit = Math.min(200, Math.max(1, request.limit ?? 100));
+    const records = selected.slice(offset, offset + limit);
+    return { records, total: selected.length, hasMore: offset + records.length < selected.length };
+  }, [appointments]);
+
+  const getAppointmentCountsByDate = useCallback(async (
+    request: { dateStart: string; dateEnd: string },
+  ): Promise<Array<{ dateJalali: string; count: number }>> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getAppointmentCountsByDate) {
+      return window.clinicStorage.getAppointmentCountsByDate(request);
+    }
+    const grouped = new Map<string, number>();
+    for (const appointment of appointments) {
+      if (appointment.isDeleted || appointment.status === 'cancelled') continue;
+      const dateJalali = normalizeJalaliDateKey(appointment.dateJalali);
+      if (dateJalali < normalizeJalaliDateKey(request.dateStart) ||
+          dateJalali > normalizeJalaliDateKey(request.dateEnd)) continue;
+      grouped.set(dateJalali, (grouped.get(dateJalali) || 0) + 1);
+    }
+    return [...grouped.entries()].sort((left, right) => left[0].localeCompare(right[0]))
+      .map(([dateJalali, count]) => ({ dateJalali, count }));
+  }, [appointments]);
+
+  const queryPatients = useCallback(async (
+    options: { query?: string; limit?: number; offset?: number; includeInactive?: boolean } = {},
+  ): Promise<{ records: Patient[]; total: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryPatients) {
+      const result = await window.clinicStorage.queryPatients(options);
+      const parsed = parseStoredValue<Patient[]>(result.value, [], 'patient_directory_page')
+        .map(projectPatientDirectoryRow);
+      return { records: parsed, total: result.total, hasMore: result.hasMore };
+    }
+
+    const query = (options.query || '').trim();
+    const normalized = normalizePersianText(query);
+    const numeric = toEnglishDigits(query);
+    let selected = patients;
+    if (query) {
+      const fileNumber = /^\\d+$/.test(numeric) ? Number(numeric) : Number.NaN;
+      const exactFileMatch = Number.isSafeInteger(fileNumber) && fileNumber > 0
+        ? patients.filter(patient => patient.fileNumber === fileNumber)
+        : [];
+      if (exactFileMatch.length) selected = exactFileMatch;
+      else if (/^\\d+$/.test(numeric)) {
+        selected = patients.filter(patient =>
+          toEnglishDigits(String(patient.nationalId || '')).startsWith(numeric) ||
+          toEnglishDigits(String(patient.mobile || '')).startsWith(numeric) ||
+          toEnglishDigits(String(patient.phone || '')).startsWith(numeric)
+        );
+      } else {
+        selected = patients.filter(patient =>
+          normalizePersianText(patient.firstName).startsWith(normalized) ||
+          normalizePersianText(patient.lastName).startsWith(normalized) ||
+          normalizePersianText(patient.firstName + ' ' + patient.lastName).startsWith(normalized)
+        );
+      }
+    }
+    if (options.includeInactive === false) selected = selected.filter(patient => patient.isActive !== false);
+    const offset = Math.max(0, options.offset ?? 0);
+    const limit = Math.min(100, Math.max(1, options.limit ?? 8));
+    const records = selected.slice(offset, offset + limit).map(projectPatientDirectoryRow);
+    return { records, total: selected.length, hasMore: offset + records.length < selected.length };
+  }, [patients, currentUser]);
+
+  const getPatientOrganizationOptions = useCallback(async (limit = 200): Promise<string[]> => {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+      throw new Error('تعداد گزینه‌های سازمان معتبر نیست.');
+    }
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientOrganizationOptions) {
+      const result = await window.clinicStorage.getPatientOrganizationOptions({ limit });
+      const values = parseStoredValue<unknown>(result.value, [], 'patient_organization_options');
+      if (!Array.isArray(values) || values.some(value => typeof value !== 'string')) {
+        throw new Error('فهرست گزینه‌های سازمان معتبر نیست.');
+      }
+      return values;
+    }
+    return [...new Set(patients.map(patient => patient.organizationName?.trim() || '').filter(Boolean))]
+      .sort((left, right) => left.localeCompare(right, 'fa'))
+      .slice(0, limit);
+  }, [patients]);
+
   // Add Patient (Auto sequential fileNumber, unique nationalId)
   const addPatient = (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>): Patient | null => {
     if (!hasPermission(currentUser, 'access_patients_page') ||
@@ -1238,9 +2235,23 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('پرونده بیماران', 'رد ثبت کد ملی نامعتبر', 'کد ملی باید ۱۰ رقم معتبر باشد؛ مقدار واردشده ثبت نشد.', undefined, 'failure');
       return null;
     }
-    const duplicateNationalId = patients.some((patient) =>
-      toEnglishDigits(String(patient.nationalId || '')).trim() === normalizedNationalId
-    );
+    let duplicateNationalId = false;
+    let newFileNo: number;
+    try {
+      if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientCreationMetadataSync) {
+        const metadata = window.clinicStorage.getPatientCreationMetadataSync(normalizedNationalId);
+        duplicateNationalId = metadata.duplicateNationalId;
+        newFileNo = metadata.nextFileNumber;
+      } else {
+        duplicateNationalId = patients.some((patient) =>
+          toEnglishDigits(String(patient.nationalId || '')).trim() === normalizedNationalId
+        );
+        newFileNo = getNextPatientFileNumber(patients.map(patient => patient.fileNumber));
+      }
+    } catch (error) {
+      logAuditEvent('پرونده بیماران', 'رد صدور شماره پرونده', error instanceof Error ? error.message : 'بررسی کد ملی یا شماره پرونده ناموفق بود.', undefined, 'failure');
+      return null;
+    }
     const primaryDoctor = staffList.find((member) =>
       member.id === patientData.primaryDoctorId && member.role === 'doctor' && member.status === 'active'
     );
@@ -1253,15 +2264,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     if (duplicateNationalId) {
       logAuditEvent('پرونده بیماران', 'رد ثبت پرونده تکراری', 'کد ملی تکراری است؛ مقدار آن در گزارش ثبت نشد');
-      return null;
-    }
-
-    // Start new clinics at file number 1; existing installations keep their highest issued number.
-    let newFileNo: number;
-    try {
-      newFileNo = getNextPatientFileNumber(patients.map((patient) => patient.fileNumber));
-    } catch {
-      logAuditEvent('پرونده بیماران', 'رد صدور شماره پرونده', 'شماره پرونده‌های موجود معتبر نیستند یا ظرفیت شماره‌گذاری تمام شده است.', undefined, 'failure');
       return null;
     }
 
@@ -1303,7 +2305,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const dentalChartOnly = updateKeys.length === 1 && Object.prototype.hasOwnProperty.call(updates, 'dentalChart');
     const hasDentalChartUpdate = Object.prototype.hasOwnProperty.call(updates, 'dentalChart');
     const hasReferralLetterUpdate = Object.prototype.hasOwnProperty.call(updates, 'referralLetters');
-    const existingPatient = patients.find((patient) => patient.id === patientId);
+    const existingPatient = getPatientById(patientId);
     if ((hasReferralLetterUpdate && !referralLettersOnly) || (hasDentalChartUpdate && !dentalChartOnly)) return false;
     if (softDeleteOnly) {
       if (!requirePermission('delete_patients', 'پرونده بیماران', 'بایگانی پرونده')) return false;
@@ -1435,7 +2437,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const validUpdatedCap = !capChanged ||
           (Number.isSafeInteger(proposedLetter.insuranceCapAmount) && (proposedLetter.insuranceCapAmount ?? 0) > 0);
         const alreadyUsedInsuranceShare = capChanged
-          ? getReferralInsuranceUsage(claims, treatments, previousLetter, existingPatient.fileNumber)
+          ? getReferralInsuranceUsage(claims, getCachedTreatments(), previousLetter, existingPatient.fileNumber)
           : 0;
         const capCoversExistingClaims = !capChanged ||
           (alreadyUsedInsuranceShare !== null && (proposedLetter.insuranceCapAmount ?? 0) >= alreadyUsedInsuranceShare);
@@ -1474,10 +2476,21 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         logAuditEvent('پرونده بیماران', 'رد ویرایش کد ملی نامعتبر', 'کد ملی باید ۱۰ رقم معتبر باشد؛ مقدار واردشده ثبت نشد.', undefined, 'failure');
         return false;
       }
-      const duplicateNationalId = patients.some((patient) =>
-        patient.id !== patientId &&
-        toEnglishDigits(String(patient.nationalId || '')).trim() === normalizedNationalId
-      );
+      let duplicateNationalId = false;
+      try {
+        if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientCreationMetadataSync) {
+          const metadata = window.clinicStorage.getPatientCreationMetadataSync(normalizedNationalId, patientId);
+          duplicateNationalId = metadata.duplicateNationalId;
+        } else {
+          duplicateNationalId = patients.some((patient) =>
+            patient.id !== patientId &&
+            toEnglishDigits(String(patient.nationalId || '')).trim() === normalizedNationalId
+          );
+        }
+      } catch (error) {
+        logAuditEvent('پرونده بیماران', 'رد ویرایش کد ملی', error instanceof Error ? error.message : 'بررسی تکراری بودن کد ملی ناموفق بود.', undefined, 'failure');
+        return false;
+      }
 
       if (duplicateNationalId) {
         logAuditEvent('پرونده بیماران', 'رد ویرایش کد ملی تکراری', 'کد ملی تکراری است؛ مقدار آن در گزارش ثبت نشد');
@@ -1512,7 +2525,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return { success: false, conflictMessage: 'نوبت جدید ابتدا با وضعیت «ثبت شده» ایجاد می‌شود؛ سپس وضعیت را از جدول نوبت‌ها تغییر دهید.' };
     }
     const doctor = staffList.find((member) => member.id === candidate.doctorId && member.role === 'doctor' && member.status === 'active');
-    const patient = candidate.fileNumber === undefined ? undefined : patients.find((item) => item.fileNumber === candidate.fileNumber && item.isActive);
+    const patient = candidate.fileNumber === undefined ? undefined : getPatientByFileNumber(candidate.fileNumber);
     if (validationError || !doctor || !candidate.patientName.trim() ||
         (candidate.fileNumber !== undefined && (!Number.isSafeInteger(candidate.fileNumber) || !patient)) ||
         (candidate.amount !== undefined && (!Number.isSafeInteger(candidate.amount) || candidate.amount < 0))) {
@@ -1528,7 +2541,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       doctorName: doctor.fullName,
       ...(patient ? { patientName: `${patient.firstName} ${patient.lastName}`, patientPhone: [patient.phone, patient.mobile].filter(Boolean).join(' -  ') } : {}),
     };
-    const conflict = findAppointmentConflict(appointments, normalizedAppointment);
+    const conflict = findAppointmentConflict(
+      getAppointmentsForDoctorDate(normalizedAppointment.dateJalali, normalizedAppointment.doctorId),
+      normalizedAppointment,
+    );
     if (conflict) return { success: false, conflictMessage: `این زمان با نوبت ${conflict.time} بیمار ${conflict.patientName} تداخل دارد.` };
     if (isDuplicateSubmission(JSON.stringify(['appointment', candidate.fileNumber ?? null, candidate.patientName, candidate.doctorId, candidate.dateJalali, candidate.time, candidate.reason]))) {
       logAuditEvent('نوبت‌دهی', 'رد ثبت تکراری نوبت', 'درخواست یکسان در فاصله کوتاه دوباره ارسال شد.', undefined, 'failure');
@@ -1549,7 +2565,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const updateAppointment = (id: string, updates: Partial<Appointment>) => {
     if (!requirePermission('edit_appointments', 'نوبت‌دهی', 'ویرایش نوبت')) return { success: false, conflictMessage: 'مجوز ویرایش نوبت برای این حساب فعال نیست.' };
-    const existingAppointment = appointments.find((appointment) => appointment.id === id);
+    const existingAppointment = getAppointmentById(id);
     if (!existingAppointment) return { success: false, conflictMessage: 'نوبت مورد نظر پیدا نشد.' };
     if (existingAppointment.status === 'cancelled') return { success: false, conflictMessage: 'نوبت لغوشده قابل ویرایش نیست.' };
     if (existingAppointment.status === 'done') return { success: false, conflictMessage: 'نوبت تکمیل‌شده قابل ویرایش نیست؛ سابقه درمان باید بدون تغییر باقی بماند.' };
@@ -1581,7 +2597,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const validationError = validateAppointmentSlot(normalizedAppointment);
     const doctor = staffList.find((member) => member.id === normalizedAppointment.doctorId && member.role === 'doctor' && member.status === 'active');
-    const patient = normalizedAppointment.fileNumber === undefined ? undefined : patients.find((item) => item.fileNumber === normalizedAppointment.fileNumber && item.isActive);
+    const patient = normalizedAppointment.fileNumber === undefined ? undefined : getPatientByFileNumber(normalizedAppointment.fileNumber);
     if (validationError || !doctor || !normalizedAppointment.patientName.trim() ||
         (normalizedAppointment.fileNumber !== undefined && (!Number.isSafeInteger(normalizedAppointment.fileNumber) || !patient)) ||
         (normalizedAppointment.amount !== undefined && (!Number.isSafeInteger(normalizedAppointment.amount) || normalizedAppointment.amount < 0)) ||
@@ -1595,17 +2611,24 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const scheduleChanged = 'doctorId' in safeUpdates || 'dateJalali' in safeUpdates || 'time' in safeUpdates || 'durationMinutes' in safeUpdates;
     if (scheduleChanged) {
-      const conflict = findAppointmentConflict(appointments, normalizedAppointment, id);
+      const conflict = findAppointmentConflict(
+        getAppointmentsForDoctorDate(normalizedAppointment.dateJalali, normalizedAppointment.doctorId),
+        normalizedAppointment,
+        id,
+      );
       if (conflict) return { success: false, conflictMessage: `این زمان با نوبت ${conflict.time} بیمار ${conflict.patientName} تداخل دارد.` };
     }
-    setAppointments((prev) => prev.map((appointment) => appointment.id === id ? normalizedAppointment : appointment));
+    setAppointments((prev) => prev.some(appointment => appointment.id === id)
+      ? prev.map(appointment => appointment.id === id ? normalizedAppointment : appointment)
+      : [normalizedAppointment, ...prev]);
     logAuditEvent('نوبت‌دهی', 'ویرایش نوبت', 'تغییر مشخصات نوبت', `شناسه ${id}`);
     return { success: true };
   };
 
   const cancelAppointment = (id: string, reason: string): boolean => {
     if (!requirePermission('cancel_appointments', 'نوبت‌دهی', 'لغو نوبت')) return false;
-    const cancellation = prepareAppointmentCancellation(appointments, id, reason);
+    const currentAppointment = getAppointmentById(id);
+    const cancellation = prepareAppointmentCancellation(currentAppointment ? [currentAppointment] : [], id, reason);
     if (!cancellation.success) {
       const message = cancellation.code === 'invalid-reason'
         ? 'ثبت دلیل لغو نوبت الزامی است.'
@@ -1617,19 +2640,24 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('نوبت‌دهی', 'رد لغو نوبت روز بسته', 'روز کاری بسته است؛ لغو نوبت امروز مجاز نیست.', `شناسه ${id}`, 'failure');
       return false;
     }
-    setAppointments((prev) => prev.map((item) => item.id === id ? cancellation.appointment : item));
+    setAppointments((prev) => prev.some(item => item.id === id)
+      ? prev.map(item => item.id === id ? cancellation.appointment : item)
+      : [cancellation.appointment, ...prev]);
     logAuditEvent('نوبت‌دهی', 'لغو نوبت', 'نوبت لغو شد.', `شناسه ${id}`, 'success', cancellation.reason);
     return true;
   };
 
   const deleteAppointment = (id: string): boolean => {
     if (!requirePermission('delete_appointments', 'نوبت‌دهی', 'حذف نوبت از فهرست')) return false;
-    const appointment = appointments.find((item) => item.id === id);
+    const appointment = getAppointmentById(id);
     if (!appointment) {
       logAuditEvent('نوبت‌دهی', 'رد حذف نوبت', 'نوبت موردنظر پیدا نشد.', `شناسه ${id}`, 'failure');
       return false;
     }
-    setAppointments((previous) => previous.map((item) => item.id === id ? { ...item, isDeleted: true } : item));
+    const deletedAppointment = { ...appointment, isDeleted: true };
+    setAppointments((previous) => previous.some(item => item.id === id)
+      ? previous.map(item => item.id === id ? deletedAppointment : item)
+      : [deletedAppointment, ...previous]);
     logAuditEvent('نوبت‌دهی', 'حذف نوبت از فهرست', `نوبت ${appointment.patientName} در تاریخ ${appointment.dateJalali} از فهرست حذف شد؛ سابقه در پایگاه داده حفظ شد.`, `شناسه ${id}`);
     return true;
   };
@@ -1654,7 +2682,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('ثبت درمان', 'رد ثبت درمان', 'روز کاری بسته است؛ ثبت درمان جدید مجاز نیست.', undefined, 'failure');
       return null;
     }
-    const patient = patients.find((item) => item.fileNumber === tData.fileNumber && item.isActive);
+    const patient = getPatientByFileNumber(tData.fileNumber);
+    // A treatment-creation projection intentionally omits the patient's balance unless
+    // the user has a balance permission. SQLite recalculates this ledger delta atomically.
+    const hasVisiblePatientBalance = isVisiblePatientBalanceAvailable(patient?.balance);
+    const canViewPatientLedgerBalance = hasPermission(currentUser, 'view_financial_balance') ||
+      hasPermission(currentUser, 'view_patient_payment_balance');
     const performingDoctor = staffList.find((member) =>
       member.id === tData.doctorId && member.role === 'doctor' && member.status === 'active'
     );
@@ -1683,8 +2716,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const insuranceSettlement = tData.insurerId && Number.isFinite(tData.franchisePercent)
       ? calculateInsuranceSettlement(tData.grossAmount, tData.insuranceClaimBaseAmount || 0, tData.franchisePercent as number)
       : null;
+    const cachedReferralInsuranceUsage = tData.insurerId && latestReferralLetter?.insuranceCapAmount != null
+      ? getReferralInsuranceUsage(claims, getCachedTreatments(), latestReferralLetter, tData.fileNumber)
+      : null;
+    // Prefer the full SQLite-derived usage snapshot passed by the page. Main
+    // independently verifies it against the complete database in the write transaction.
     const referralInsuranceUsed = tData.insurerId && latestReferralLetter?.insuranceCapAmount != null
-      ? getReferralInsuranceUsage(claims, treatments, latestReferralLetter, tData.fileNumber)
+      ? resolveReferralInsuranceUsage(tData.referralInsuranceUsedBefore, cachedReferralInsuranceUsage)
       : null;
     const referralCapAdjustment = tData.insurerId && latestReferralLetter?.insuranceCapAmount != null &&
         referralInsuranceUsed !== null && insuranceSettlement
@@ -1748,7 +2786,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!patient || !performingDoctor ||
         (tData.assistantId && !assistant) ||
         (tData.insurerId && (!selectedInsurer || !referralLetterIsCurrent)) || invalidInsuranceMetadata || invalidFreeByZeroFranchise ||
-        (!validationError && !Number.isSafeInteger(patient.balance + tData.netPayable))) {
+        (!validationError && !canSafelyApplyVisiblePatientBalanceDelta(patient.balance, tData.netPayable))) {
       logAuditEvent('ثبت درمان', 'رد ثبت درمان', 'پرونده، پزشک، دستیار، بیمه یا مانده حساب معتبر نیست.', undefined, 'failure');
       return null;
     }
@@ -1812,22 +2850,22 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setTreatments((prev) => insuranceBillingTreatment
       ? [newTreatment, insuranceBillingTreatment, ...prev]
       : [newTreatment, ...prev]);
+    queueActivityUpsert('treatments', newTreatment);
+    if (insuranceBillingTreatment) queueActivityUpsert('treatments', insuranceBillingTreatment);
 
     // Main derives the authoritative patient-ledger delta from this treatment.
     // Never do arithmetic with a balance that IPC deliberately redacted.
     const treatmentDate = getCurrentJalaliDate();
-    const canViewPatientLedgerBalance = hasPermission(currentUser, 'view_financial_balance') ||
-      hasPermission(currentUser, 'view_patient_payment_balance');
     setPatients((prev) => prev.map((item) => item.id === patient.id ? {
       ...item,
-      ...(canViewPatientLedgerBalance
+      ...(canViewPatientLedgerBalance && hasVisiblePatientBalance
         ? { balance: (item.balance ?? 0) + tData.netPayable }
         : {}),
       lastVisitJalali: treatmentDate,
     } : item));
     setActivePatient((prev) => prev?.id === patient.id ? {
       ...prev,
-      ...(canViewPatientLedgerBalance
+      ...(canViewPatientLedgerBalance && hasVisiblePatientBalance
         ? { balance: (prev.balance ?? 0) + tData.netPayable }
         : {}),
       lastVisitJalali: treatmentDate,
@@ -1867,9 +2905,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     'doctorId' | 'assistantId' | 'serviceCode' | 'serviceName' | 'toothNumber' |
     'dateJalali' | 'time' | 'grossAmount' | 'discount' | 'discountReason' |
     'notes' | 'isHiddenFromReception' | 'isInsuranceOnly'>>): boolean => {
-    const existing = treatments.find((treatment) => treatment.id === treatmentId);
+    const existing = findActivityRecord<TreatmentRecord>('treatments', treatmentId);
     if (!existing || existing.serviceRole === 'insurance_claim') return false;
-    const patient = patients.find((item) => item.fileNumber === existing.fileNumber && item.isActive);
+    const patient = getPatientByFileNumber(existing.fileNumber);
     if (!patient) return false;
 
     const changed = Object.keys(updates).filter((key) =>
@@ -1947,6 +2985,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const balanceDelta = canViewTreatmentFinancials ? next.netPayable - existing.netPayable : 0;
     if (canViewTreatmentFinancials && !Number.isSafeInteger(patient.balance + balanceDelta)) return false;
     setTreatments((previous) => previous.map((treatment) => treatment.id === treatmentId ? next : treatment));
+    queueActivityUpsert('treatments', next);
     if (canViewTreatmentFinancials && balanceDelta !== 0) {
       setPatients((previous) => previous.map((item) => item.id === patient.id
         ? { ...item, balance: item.balance + balanceDelta } : item));
@@ -1959,7 +2998,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const deleteTreatment = (treatmentId: string): boolean => {
     if (!requirePermission('delete_treatments', 'ثبت درمان', 'حذف درمان ثبت‌شده')) return false;
-    const existing = treatments.find((treatment) => treatment.id === treatmentId);
+    const existing = findActivityRecord<TreatmentRecord>('treatments', treatmentId);
     const isInsuranceProtected = Boolean(existing && (
       existing.insurerId || (existing.insuranceName && existing.insuranceName !== 'آزاد') ||
       existing.isFreeByZeroFranchise || existing.isInsuranceOnly || existing.insuranceShare > 0 ||
@@ -1971,11 +3010,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('ثبت درمان', 'رد حذف درمان', 'حذف درمان بیمه‌ای فقط برای مدیر و پیش از اتصال به سند مطالبه مجاز است.', treatmentId, 'failure');
       return false;
     }
-    const patient = patients.find((item) => item.fileNumber === existing.fileNumber && item.isActive);
+    const patient = getPatientByFileNumber(existing.fileNumber);
     if (!patient) return false;
     const canViewTreatmentFinancials = hasPermission(currentUser, 'view_financial_balance');
     if (canViewTreatmentFinancials && !Number.isSafeInteger(patient.balance - existing.netPayable)) return false;
     setTreatments((previous) => previous.filter((treatment) => treatment.id !== treatmentId));
+    queueActivityDelete('treatments', treatmentId);
     if (canViewTreatmentFinancials) {
       setPatients((previous) => previous.map((item) => item.id === patient.id
         ? { ...item, balance: item.balance - existing.netPayable } : item));
@@ -2003,7 +3043,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('پرداخت', 'رد ثبت پرداخت', 'روز کاری بسته است؛ ثبت دریافت جدید مجاز نیست.', undefined, 'failure');
       return null;
     }
-    const patient = patients.find((item) => item.fileNumber === pData.fileNumber && item.isActive);
+    const patient = getPatientByFileNumber(pData.fileNumber);
     if (!patient) {
       logAuditEvent('پرداخت', 'رد ثبت پرداخت', 'پرونده فعال بیمار برای این دریافت پیدا نشد.', undefined, 'failure');
       return null;
@@ -2034,7 +3074,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('پرداخت', 'رد ثبت پرداخت نامعتبر', reason, undefined, 'failure');
       return null;
     }
-    const maxReceipt = payments.reduce((max, p) => (p.receiptNumber > max ? p.receiptNumber : max), 5000);
+    const maxReceipt = isPackagedDesktopRuntime() && window.clinicStorage?.getMaximumReceiptNumberSync
+      ? window.clinicStorage.getMaximumReceiptNumberSync()
+      : payments.reduce((max, p) => (p.receiptNumber > max ? p.receiptNumber : max), 5000);
     const newReceipt = Math.max(lastReceiptNumber, maxReceipt) + 1;
     if (!Number.isSafeInteger(newReceipt)) {
       logAuditEvent('پرداخت', 'رد صدور رسید', 'شماره رسید از محدوده مجاز خارج شده است.', undefined, 'failure');
@@ -2072,6 +3114,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
 
     setPayments((prev) => [newPayment, ...prev]);
+    queueActivityUpsert('payments', newPayment);
 
     // Deduct the full receipted amount, including discounts, from the patient balance.
     const deductTotal = pData.isFullDiscountZeroReceipt
@@ -2097,13 +3140,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const updatePayment = (paymentId: string, updates: Pick<PaymentRecord, 'grossAmount' | 'netAmount' | 'cashAmount' | 'cardAmount' | 'paymentMethod' | 'trackingNumber' | 'dateJalali' | 'time' | 'notes'>): boolean => {
     if (!hasPermission(currentUser, 'access_payments_page') ||
         !requirePermission('edit_payments', 'پرداخت', 'ویرایش رسید پرداخت')) return false;
-    const existing = payments.find((payment) => payment.id === paymentId);
+    const existing = findActivityRecord<PaymentRecord>('payments', paymentId);
     if (!existing || existing.installmentPaymentKind || existing.installmentPlanId || existing.installmentId ||
         /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(existing.notes || '')) {
       logAuditEvent('پرداخت', 'رد ویرایش رسید', 'رسید مرتبط با اقساط یا رسید خارج از محدوده مجاز قابل ویرایش نیست.', paymentId, 'failure');
       return false;
     }
-    const patient = patients.find((item) => item.fileNumber === existing.fileNumber && item.isActive);
+    const patient = getPatientByFileNumber(existing.fileNumber);
     if (!patient) return false;
     const updated: PaymentRecord = { ...existing, ...updates };
     const previousDeduction = existing.isFullDiscountZeroReceipt
@@ -2127,6 +3170,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     setPayments((previous) => previous.map((payment) => payment.id === paymentId ? updated : payment));
+    queueActivityUpsert('payments', updated);
     const balanceDelta = previousDeduction - nextDeduction;
     if (balanceDelta !== 0) {
       setPatients((previous) => previous.map((item) => item.id === patient.id
@@ -2141,7 +3185,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const deletePayment = (paymentId: string): boolean => {
     if (!hasPermission(currentUser, 'access_payments_page') ||
         !requirePermission('delete_payments', 'پرداخت', 'حذف رسید پرداخت')) return false;
-    const existing = payments.find((payment) => payment.id === paymentId);
+    const existing = findActivityRecord<PaymentRecord>('payments', paymentId);
     if (!existing) return false;
     const note = typeof existing.notes === 'string' ? existing.notes : '';
     const isDownpayment = existing.installmentPaymentKind === 'downpayment' || note.includes('پیش‌پرداخت طرح اقساط');
@@ -2155,7 +3199,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
 
-    const patient = patients.find((item) => item.fileNumber === existing.fileNumber);
+    const patient = getPatientByFileNumber(existing.fileNumber);
     if (isInstallmentReceipt) {
       const amount = existing.netAmount;
       const plan = installmentPlans.find((item) => item.id === existing.installmentPlanId && item.fileNumber === existing.fileNumber);
@@ -2182,6 +3226,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
       const nextPlanStatus = nextInstallments.every((item) => item.paidAmount === item.amount) ? 'completed' : 'active';
       setPayments((previous) => previous.filter((payment) => payment.id !== paymentId));
+      queueActivityDelete('payments', paymentId);
       setInstallmentPlans((previous) => previous.map((item) => item.id === plan.id
         ? { ...item, installments: nextInstallments, status: nextPlanStatus }
         : item));
@@ -2201,6 +3246,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
     setPayments((previous) => previous.filter((payment) => payment.id !== paymentId));
+      queueActivityDelete('payments', paymentId);
     setPatients((previous) => previous.map((item) => item.id === patient.id
       ? { ...item, balance: item.balance + restoredAmount } : item));
     setActivePatient((previous) => previous?.id === patient.id
@@ -2216,7 +3262,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('اقساط', 'رد ایجاد طرح اقساط', 'روز کاری بسته است؛ ثبت طرح جدید مجاز نیست.', undefined, 'failure');
       return null;
     }
-    const patient = patients.find((item) => item.fileNumber === planData.fileNumber && item.isActive);
+    const patient = getPatientByFileNumber(planData.fileNumber);
     const validationError = validateInstallmentPlanAmounts(planData);
     if (!patient || validationError) {
       logAuditEvent('اقساط', 'رد ایجاد طرح نامعتبر', validationError || 'پرونده فعال بیمار پیدا نشد.', undefined, 'failure');
@@ -2255,7 +3301,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('اقساط', 'رد ایجاد طرح اقساط', 'روز کاری بسته است؛ ثبت طرح و پیش‌پرداخت مجاز نیست.', undefined, 'failure');
       return null;
     }
-    const patient = patients.find((item) => item.fileNumber === planData.fileNumber && item.isActive);
+    const patient = getPatientByFileNumber(planData.fileNumber);
     const planError = validateInstallmentPlanAmounts(planData);
     // A valid advance payment may exceed today's patient debt; only the installment plan total caps its down payment.
     const downpaymentError = patient
@@ -2285,7 +3331,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     lastInstallmentPlanNumber = planNo;
     let receipt: PaymentRecord | null = null;
     if (downpaymentPayment) {
-      const receiptNo = Math.max(lastReceiptNumber, payments.reduce((max, item) => Math.max(max, item.receiptNumber), 5000)) + 1;
+      const maxReceipt = isPackagedDesktopRuntime() && window.clinicStorage?.getMaximumReceiptNumberSync
+      ? window.clinicStorage.getMaximumReceiptNumberSync()
+      : payments.reduce((max, item) => Math.max(max, item.receiptNumber), 5000);
+    const receiptNo = Math.max(lastReceiptNumber, maxReceipt) + 1;
       if (!Number.isSafeInteger(receiptNo)) return null;
       lastReceiptNumber = receiptNo;
       receipt = {
@@ -2300,6 +3349,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         createdBy: currentUser ? currentUser.fullName : 'صندوق‌دار',
       };
       setPayments((previous) => [receipt!, ...previous]);
+      queueActivityUpsert('payments', receipt!);
     }
     const plan: InstallmentPlan = {
       ...planData,
@@ -2328,9 +3378,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('حقوق و دستمزد', 'رد تغییر تصمیم تخفیف کارکنان', 'مجوز تصمیم‌گیری درباره کسر تخفیف از حقوق وجود ندارد.', `رسید ${paymentId}`, 'failure');
       return false;
     }
-    const payment = payments.find((item) => item.id === paymentId && item.discountCategory === 'employee');
+    const payment = findActivityRecord<PaymentRecord>('payments', paymentId);
+    if (payment?.discountCategory !== 'employee') return false;
     if (!payment || typeof deductFromSalary !== 'boolean') return false;
-    setPayments((previous) => previous.map((item) => item.id === paymentId ? { ...item, discountDeductFromSalary: deductFromSalary } : item));
+    const updatedPayment = { ...payment, discountDeductFromSalary: deductFromSalary };
+    setPayments((previous) => previous.map((item) => item.id === paymentId ? updatedPayment : item));
+    queueActivityUpsert('payments', updatedPayment);
     logAuditEvent('حقوق و دستمزد', 'تصمیم درباره کسر تخفیف کارمند', deductFromSalary ? 'تخفیف از حقوق کارمند کسر می‌شود.' : 'تخفیف صرفاً اطلاعاتی است و از حقوق کسر نمی‌شود.', `رسید ${payment.receiptNumber}`);
     return true;
   };
@@ -2438,7 +3491,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('اقساط', 'رد لغو طرح اقساط', 'طرح پیدا نشد یا قبلاً بسته شده است.', `طرح ${planId}`, 'failure');
       return false;
     }
-    const patient = patients.find((item) => item.fileNumber === plan.fileNumber);
+    const patient = getPatientByFileNumber(plan.fileNumber);
     const installmentsAreValid = plan.installments.every((item) =>
       Number.isSafeInteger(item.amount) && item.amount >= 0 &&
       Number.isSafeInteger(item.paidAmount) && item.paidAmount >= 0 && item.paidAmount <= item.amount
@@ -2606,16 +3659,21 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       id,
     };
     const targetTariffType = target.tariffType ?? (target.insuranceId ? 'insurance' : 'free');
-    const usedByTreatment = treatments.some((treatment) =>
-      treatment.serviceRole !== 'insurance_claim' && (
-        treatment.performedTariffId === id || (!treatment.performedTariffId && (
-          targetTariffType === 'free'
-            ? treatment.serviceCode === target.serviceCode && treatment.tariffVersion === target.version && !treatment.insurerId
-            : treatment.serviceCode === target.serviceCode && treatment.tariffVersion === target.version &&
-              (treatment.insurerId === target.insuranceId || (!treatment.insurerId && treatment.insuranceName === insurers.find((item) => item.id === target.insuranceId)?.name))
-        ))
-      )
-    );
+    const usedByTreatment = isPackagedDesktopRuntime() && window.clinicStorage?.hasTreatmentUsingTariffSync
+      ? window.clinicStorage.hasTreatmentUsingTariffSync({
+          ...target,
+          insuranceName: insurers.find((item) => item.id === target.insuranceId)?.name,
+        })
+      : treatments.some((treatment) =>
+          treatment.serviceRole !== 'insurance_claim' && (
+            treatment.performedTariffId === id || (!treatment.performedTariffId && (
+              targetTariffType === 'free'
+                ? treatment.serviceCode === target.serviceCode && treatment.tariffVersion === target.version && !treatment.insurerId
+                : treatment.serviceCode === target.serviceCode && treatment.tariffVersion === target.version &&
+                  (treatment.insurerId === target.insuranceId || (!treatment.insurerId && treatment.insuranceName === insurers.find((item) => item.id === target.insuranceId)?.name))
+            ))
+          )
+        );
     const protectedFields: (keyof TariffItem)[] = [
       'insuranceId', 'tariffType', 'serviceCode', 'serviceName', 'freePrice', 'contractPrice',
       'insuranceShare', 'patientShare', 'version', 'validFromJalali',
@@ -2658,7 +3716,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const updateClaimAmounts = (claimId: string, acceptedAmount: number, rejectedAmount: number): boolean => {
     if (!requireInsuranceActionPermission('approve_insurance', 'بیمه و تعرفه', 'تأیید یا رد مبالغ مطالبه بیمه')) return false;
     const claim = claims.find((item) => item.id === claimId);
-    const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
+    const alreadyReceived = getInsuranceReceiptTotalByClaim(claimId);
     const insurerPayableLimit = claim?.expectedInsuranceAmount ?? claim?.claimedAmount ?? 0;
     if (!claim || !Number.isSafeInteger(insurerPayableLimit) || insurerPayableLimit < 0 ||
         !Number.isSafeInteger(claim.acceptedAmount) || claim.acceptedAmount < 0 ||
@@ -2674,7 +3732,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const nextPatientCharge = claim.isInsuranceOnly ? 0 : (claim.decisionAppliedToPatient ? rejectedAmount : 0);
     const balanceDelta = nextPatientCharge - previousPatientCharge;
     if (balanceDelta !== 0) {
-      const patient = patients.find((item) => item.fileNumber === claim.fileNumber);
+      const patient = getPatientByFileNumber(claim.fileNumber);
       if (!patient || !Number.isSafeInteger(patient.balance + balanceDelta)) return false;
       setPatients((prev) => prev.map((item) => item.id === patient.id ? { ...item, balance: item.balance + balanceDelta } : item));
       setActivePatient((prev) => prev?.id === patient.id ? { ...prev, balance: prev.balance + balanceDelta } : prev);
@@ -2692,7 +3750,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!requireInsuranceActionPermission('approve_insurance', 'بیمه و تعرفه', 'تصمیم درباره کسورات بیمه')) return false;
     const claim = claims.find((item) => item.id === claimId);
     if (!claim) return false;
-    const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
+    const alreadyReceived = getInsuranceReceiptTotalByClaim(claimId);
     const acceptedAndRejected = claim.acceptedAmount + claim.rejectedAmount;
     const insurerPayableLimit = claim.expectedInsuranceAmount ?? claim.claimedAmount;
     const effectiveDecision = claim.isInsuranceOnly ? 'remain_receivable' : decision;
@@ -2707,7 +3765,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('بیمه و تعرفه', 'رد تصمیم ناسازگار با وصول', 'وصول ثبت‌شده از مطالبات بیمه پس از این تصمیم بیشتر می‌شود؛ ابتدا نتیجه رسیدگی را اصلاح کنید.', claimId, 'failure');
       return false;
     }
-    const patient = patients.find((item) => item.fileNumber === claim.fileNumber);
+    const patient = getPatientByFileNumber(claim.fileNumber);
     const previousPatientCharge = claim.decisionAppliedToPatient ? claim.rejectedAmount : 0;
     const nextPatientCharge = effectiveDecision === 'transfer_to_patient' ? claim.rejectedAmount : 0;
     const balanceDelta = nextPatientCharge - previousPatientCharge;
@@ -2760,7 +3818,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         !requireInsuranceActionPermission('receive_insurance_payments', 'بیمه و تعرفه', 'ثبت وصول واقعی از بیمه')) return false;
     if (!reviewChanged && receiptAmount === 0) return false;
 
-    const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
+    const alreadyReceived = getInsuranceReceiptTotalByClaim(claimId);
     const insurerDue = acceptedAmount + (effectiveDecision === 'remain_receivable' ? rejectedAmount : 0);
     if (!Number.isSafeInteger(receiptAmount) || receiptAmount < 0 ||
         alreadyReceived === null || !Number.isSafeInteger(alreadyReceived + receiptAmount) ||
@@ -2781,7 +3839,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('بیمه و تعرفه', 'رد ثبت تکراری نتیجه بیمه', 'درخواست یکسان نتیجه رسیدگی در فاصله کوتاه دوباره ارسال شد.', claimId, 'failure');
       return false;
     }
-    const patient = patients.find((item) => item.fileNumber === claim.fileNumber);
+    const patient = getPatientByFileNumber(claim.fileNumber);
     const previousPatientCharge = claim.decisionAppliedToPatient ? claim.rejectedAmount : 0;
     const nextPatientCharge = effectiveDecision === 'transfer_to_patient' ? rejectedAmount : 0;
     const balanceDelta = reviewChanged ? nextPatientCharge - previousPatientCharge : 0;
@@ -2791,7 +3849,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     let newReceipt: InsuranceReceiptRecord | null = null;
     if (receiptAmount > 0 && receipt) {
-      const treatment = treatments.find((item) => item.id === claim.treatmentId);
+      const treatment = isPackagedDesktopRuntime() && window.clinicStorage?.getClaimTreatmentSync
+        ? window.clinicStorage.getClaimTreatmentSync(claim.id)
+        : treatments.find((item) => item.id === claim.treatmentId);
       newReceipt = {
         id: createRecordId('insrec'),
         claimId, treatmentId: claim.treatmentId, doctorId: treatment?.doctorId || '',
@@ -2806,7 +3866,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setPatients((prev) => prev.map((item) => item.id === patient.id ? { ...item, balance: item.balance + balanceDelta } : item));
       setActivePatient((prev) => prev?.id === patient.id ? { ...prev, balance: prev.balance + balanceDelta } : prev);
     }
-    if (newReceipt) setInsuranceReceipts((previous) => [newReceipt!, ...previous]);
+    if (newReceipt) setInsuranceReceipts((previous) =>
+      isPackagedDesktopRuntime() ? [newReceipt!, ...previous].slice(0, 200) : [newReceipt!, ...previous]
+    );
     const receivedAfter = alreadyReceived + receiptAmount;
     if (reviewChanged) {
       const nextStatus: InsuranceClaim['status'] = insurerDue > 0 && receivedAfter >= insurerDue
@@ -2867,8 +3929,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     updates: { preOpPhotoReceived?: boolean; postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean },
   ): boolean => {
     if (!requireInsuranceActionPermission('submit_insurance_claims', 'بیمه و تعرفه', 'به‌روزرسانی مدارک معرفی‌نامه')) return false;
-    const patient = patients.find((item) => item.id === patientId && item.isActive);
-    const letter = patient?.referralLetters?.find((item) => item.id === referralLetterId);
+    const patient = getPatientById(patientId);
+    const letter = patient?.isActive ? patient.referralLetters?.find((item) => item.id === referralLetterId) : undefined;
     const allowedFields = ['preOpPhotoReceived', 'postOpPhotoReceived', 'cbctPhotoReceived'] as const;
     const entries = Object.entries(updates);
     if (!patient || !letter || entries.length === 0 ||
@@ -2881,7 +3943,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...record,
       referralLetters: (record.referralLetters ?? []).map((item) => item.id === referralLetterId ? { ...item, ...safeUpdates } : item),
     });
-    setPatients((previous) => previous.map((item) => item.id === patientId ? updateLetters(item) : item));
+    const updatedPatient = updateLetters(patient);
+    cachePatientRecord(updatedPatient);
     setActivePatient((previous) => previous?.id === patientId ? updateLetters(previous) : previous);
     logAuditEvent('بیمه و تعرفه', 'به‌روزرسانی مدارک معرفی‌نامه', 'وضعیت عکس قبل، عکس بعد یا CBCT مستقیماً روی معرفی‌نامه ذخیره شد.', 'معرفی‌نامه ' + letter.number);
     return true;
@@ -2950,7 +4013,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       id: createRecordId('exp'),
       createdBy: currentUser ? currentUser.fullName : 'حسابدار',
     };
-    setExpenses((prev) => [newExp, ...prev]);
+    setExpenses((prev) => isPackagedDesktopRuntime() ? [newExp, ...prev].slice(0, 200) : [newExp, ...prev]);
     logAuditEvent('حسابداری', 'ثبت هزینه جدید', 'هزینه جدید ثبت شد؛ شرح و مبلغ در گزارش ممیزی ذخیره نمی‌شود', `شناسه هزینه ${newExp.id}`);
     return newExp;
   };
@@ -3135,7 +4198,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       description: `واریز حقوق ${staff.fullName} برای دوره ${normalizedPeriod}${safeNote ? ' - ' + safeNote : ''}`,
       createdBy: payment.paidBy,
     };
-    setExpenses((previous) => [expense, ...previous]);
+    setExpenses((previous) => isPackagedDesktopRuntime() ? [expense, ...previous].slice(0, 200) : [expense, ...previous]);
     logAuditEvent('حقوق و دستمزد', 'ثبت واریز حقوق پرسنل', `واریز حقوق ${staff.fullName} برای دوره ${normalizedPeriod} ثبت شد.`, payment.id);
     return true;
   };
@@ -3302,7 +4365,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       method: safeMethod,
       description: 'پرداخت به ' + doctor.fullName + ' بابت فیش ' + normalizedPeriod + ' · ' + safePurpose,
       createdBy: payment.paidBy,
-    }, ...previous]);
+    }, ...previous].slice(0, isPackagedDesktopRuntime() ? 200 : Number.MAX_SAFE_INTEGER));
     logAuditEvent('حقوق و دستمزد', 'ثبت پرداخت کارانه پزشک', 'پرداخت ' + allocationTotal + ' ریال برای ' + doctor.fullName + ' در فیش ' + normalizedPeriod + ' ثبت شد.', payment.id);
     return true;
   };
@@ -3336,8 +4399,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ? /^\d{4}\/(0[1-9]|1[0-2])$/.test(normalizedKey)
       : /^\d{4}-Q[1-4]$/.test(normalizedKey);
     if (!validKey) return false;
+    const sqlCommissionTotals = periodType === 'patient_month' &&
+      isPackagedDesktopRuntime() && window.clinicStorage?.getDoctorPatientCommissionTotalsSync
+      ? window.clinicStorage.getDoctorPatientCommissionTotalsSync(doctorId, normalizedKey)
+      : null;
     const commissionBase = periodType === 'patient_month'
-      ? getPatientCommissionBase(treatments, doctorId, normalizedKey)
+      ? (sqlCommissionTotals?.commissionBase ?? getPatientCommissionBase(treatments, doctorId, normalizedKey))
       : getInsuranceCommissionBase(insuranceReceipts, doctorId, normalizedKey);
     const commissionRate = doctor.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE;
     if (!Number.isSafeInteger(commissionRate) || commissionRate < 0 || commissionRate > 100) {
@@ -3345,12 +4412,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
     const doctorDiscountTotal = periodType === 'patient_month'
-      ? sumSafeIntegerAmounts(payments
+      ? (sqlCommissionTotals?.doctorDiscountTotal ?? sumSafeIntegerAmounts(payments
           .filter((payment) => payment.discount > 0 &&
             (payment.discountCategory === 'doctor' || !payment.discountCategory) &&
             payment.discountDoctorId === doctorId &&
             toEnglishDigits(payment.dateJalali).startsWith(normalizedKey))
-          .map((payment) => payment.discount))
+          .map((payment) => payment.discount)))
       : 0;
     if (doctorDiscountTotal === null) {
       logAuditEvent('کارانه پزشکان', 'رد محاسبه به دلیل تخفیف نامعتبر', 'مجموع تخفیف‌های سهم پزشک معتبر نیست؛ ابتدا سوابق پرداخت را بررسی کنید.', doctor.fullName, 'failure');
@@ -3396,7 +4463,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       createdBy: paidBy,
     };
     setDoctorCommissionPayments((previous) => [payment, ...previous]);
-    setExpenses((previous) => [expense, ...previous]);
+    setExpenses((previous) => isPackagedDesktopRuntime() ? [expense, ...previous].slice(0, 200) : [expense, ...previous]);
     logAuditEvent('کارانه پزشکان', 'ثبت پرداخت کارانه', `پرداخت ${amount} برای ${normalizedKey} / ${periodType} از روش ${safeMethod}`, doctor.fullName);
     return true;
   };
@@ -3624,14 +4691,17 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const today = getCurrentJalaliDate();
     const now = getCurrentTehranTime();
     const todayKey = toEnglishDigits(today);
-    const todayPayments = payments.filter((payment) => toEnglishDigits(payment.dateJalali) === todayKey);
-    const todayInsuranceReceipts = insuranceReceipts.filter((receipt) => toEnglishDigits(receipt.dateJalali) === todayKey);
-    const todayExpenses = expenses.filter((expense) => toEnglishDigits(expense.dateJalali) === todayKey);
-    const cashCollected = sumSafeIntegerAmounts(todayPayments.map((payment) => payment.cashAmount));
-    const posCollected = sumSafeIntegerAmounts(todayPayments.map((payment) => payment.cardAmount));
-    const paymentRevenue = sumSafeIntegerAmounts(todayPayments.map((payment) => payment.netAmount));
-    const insuranceCollected = sumSafeIntegerAmounts(todayInsuranceReceipts.map((receipt) => receipt.amount));
-    const expensesTotal = sumSafeIntegerAmounts(todayExpenses.map((expense) => expense.amount));
+    const dailySqlSummary = isPackagedDesktopRuntime() && window.clinicStorage?.getDailyActivitySummarySync
+      ? window.clinicStorage.getDailyActivitySummarySync(todayKey)
+      : null;
+    const todayPayments = dailySqlSummary ? [] : payments.filter((payment) => toEnglishDigits(payment.dateJalali) === todayKey);
+    const todayInsuranceReceipts = dailySqlSummary ? [] : insuranceReceipts.filter((receipt) => toEnglishDigits(receipt.dateJalali) === todayKey);
+    const todayExpenses = dailySqlSummary ? [] : expenses.filter((expense) => toEnglishDigits(expense.dateJalali) === todayKey);
+    const cashCollected = dailySqlSummary?.cashCollected ?? sumSafeIntegerAmounts(todayPayments.map((payment) => payment.cashAmount));
+    const posCollected = dailySqlSummary?.posCollected ?? sumSafeIntegerAmounts(todayPayments.map((payment) => payment.cardAmount));
+    const paymentRevenue = dailySqlSummary?.paymentRevenue ?? sumSafeIntegerAmounts(todayPayments.map((payment) => payment.netAmount));
+    const insuranceCollected = dailySqlSummary?.insuranceCollected ?? sumSafeIntegerAmounts(todayInsuranceReceipts.map((receipt) => receipt.amount));
+    const expensesTotal = dailySqlSummary?.expensesTotal ?? sumSafeIntegerAmounts(todayExpenses.map((expense) => expense.amount));
     const grossRevenue = paymentRevenue === null || insuranceCollected === null
       ? null
       : sumSafeIntegerAmounts([paymentRevenue, insuranceCollected]);
@@ -3640,14 +4710,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
     const snapshot = {
-      appointmentsCount: appointments.filter((appointment) => toEnglishDigits(appointment.dateJalali) === todayKey).length,
-      treatmentsCount: treatments.filter((treatment) => treatment.serviceRole !== 'insurance_claim' && toEnglishDigits(treatment.dateJalali) === todayKey).length,
+      appointmentsCount: dailySqlSummary?.appointmentsCount ?? appointments.filter((appointment) => toEnglishDigits(appointment.dateJalali) === todayKey).length,
+      treatmentsCount: dailySqlSummary?.treatmentsCount ?? treatments.filter((treatment) => treatment.serviceRole !== 'insurance_claim' && toEnglishDigits(treatment.dateJalali) === todayKey).length,
       grossRevenue: grossRevenue!,
       insuranceCollected: insuranceCollected!,
       cashCollected: cashCollected!,
       posCollected: posCollected!,
       expensesTotal: expensesTotal!,
-      inventoryChanges: inventoryTransactions.filter((transaction) => toEnglishDigits(transaction.dateJalali) === todayKey).length,
+      inventoryChanges: dailySqlSummary?.inventoryChanges ?? inventoryTransactions.filter((transaction) => toEnglishDigits(transaction.dateJalali) === todayKey).length,
     };
 
     setWorkDay({
@@ -3805,6 +4875,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
 
+    // The full snapshot is already durable. Drop previous renderer diffs so bounded caches
+    // are not replayed as duplicate append-only transactions after restore.
+    lastPersistedSnapshot.current = null;
+    pendingInventoryTransactionChangesRef.current = [];
+    pendingInventorySnapshotRef.current = null;
     // Update in-memory state only after the complete restored snapshot is durable.
     hasStorageReadFailure = false;
     hasStorageWriteFailure = false;
@@ -3814,8 +4889,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setUsers(restoredUsers);
     setPatients(restoredPatients);
     setAppointments(restoredAppointments);
-    setTreatments(restoredTreatments);
-    setPayments(restoredPayments);
+    const restoredTreatmentCache = isPackagedDesktopRuntime() ? restoredTreatments.slice(0, 10) : restoredTreatments;
+    const restoredPaymentCache = isPackagedDesktopRuntime() ? restoredPayments.slice(0, 10) : restoredPayments;
+    activityCacheRef.current = { treatments: restoredTreatmentCache, payments: restoredPaymentCache };
+    pendingActivityChangesRef.current = emptyActivityChanges();
+    setTreatments(restoredTreatmentCache);
+    setPayments(restoredPaymentCache);
     setInstallmentPlans(restoredPlans);
     setInsurers(restoredInsurers);
     setTariffs(restoredTariffs);
@@ -3869,6 +4948,717 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const canViewPayrollPaymentDeductions = (['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll', 'settle_doctors'] as const)
     .some(permission => hasPermission(currentUser, permission));
   const clientPaymentRows = projectPaymentRecordsForPermission(currentUser, payments, getCurrentJalaliDate());
+
+  const getLatestTreatments = useCallback(async (): Promise<TreatmentRecord[]> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getLatestTreatments) {
+      const serialized = await window.clinicStorage.getLatestTreatments();
+      return parseStoredValue<TreatmentRecord[]>(serialized, [], 'latest_treatments');
+    }
+    const cachedTreatments = recentActivityCacheRef.current.treatments;
+    const canViewAll = hasPermission(currentUser, 'view_treatments') && hasPermission(currentUser, 'view_all_treatments');
+    return (canViewAll
+      ? cachedTreatments
+      : filterClinicActivityForUser(currentUser, cachedTreatments, 'view_all_treatments', getCurrentJalaliDate()))
+      .filter(record => (!record.isHiddenFromReception || canViewHiddenTreatments(currentUser)) &&
+        (!record.isInsuranceOnly || hasPermission(currentUser, 'view_insurance_only_treatments')) &&
+        record.serviceRole !== 'insurance_claim')
+      .map(record => canViewTreatments ? redactTreatmentForPermission(currentUser, record) : record)
+      .slice(0, 10);
+  }, [currentUser]);
+
+
+  const getPaymentSummary = useCallback(async (): Promise<{ recordCount: number; netRevenue: number }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getPaymentSummary) {
+      return window.clinicStorage.getPaymentSummary();
+    }
+    return {
+      recordCount: payments.length,
+      netRevenue: payments.reduce((sum, payment) => sum + payment.netAmount, 0),
+    };
+  }, [payments]);
+
+  const getEmployeeDiscountTotals = useCallback(async (
+    request: { monthStart: string; monthEnd: string },
+  ): Promise<Array<{ employeeId: string; month: string; recordCount: number; discountTotal: number; salaryDeductionTotal: number }>> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getEmployeeDiscountTotals) {
+      return window.clinicStorage.getEmployeeDiscountTotals(request);
+    }
+    const start = normalizeJalaliDateKey(request.monthStart);
+    const end = normalizeJalaliDateKey(request.monthEnd);
+    const grouped = new Map<string, { employeeId: string; month: string; recordCount: number; discountTotal: number; salaryDeductionTotal: number }>();
+    for (const payment of payments) {
+      const date = normalizeJalaliDateKey(payment.dateJalali);
+      if (payment.discountCategory !== 'employee' || !payment.discountEmployeeId || date < start || date > end) continue;
+      const month = toEnglishDigits(payment.dateJalali).replace(/-/g, '/').slice(0, 7);
+      const groupKey = payment.discountEmployeeId + ':' + month;
+      const current = grouped.get(groupKey) || {
+        employeeId: payment.discountEmployeeId, month, recordCount: 0, discountTotal: 0, salaryDeductionTotal: 0,
+      };
+      current.recordCount += 1;
+      current.discountTotal += payment.discount;
+      if (payment.discountDeductFromSalary) current.salaryDeductionTotal += payment.discount;
+      if (![current.recordCount, current.discountTotal, current.salaryDeductionTotal].every(Number.isSafeInteger)) {
+        throw new Error('مجموع کسورات حقوق کارکنان از محدوده عددی امن خارج شده است.');
+      }
+      grouped.set(groupKey, current);
+    }
+    return [...grouped.values()].sort((left, right) =>
+      left.employeeId.localeCompare(right.employeeId) || left.month.localeCompare(right.month)
+    );
+  }, [payments]);
+
+  const getDoctorReportSummary = useCallback(async (
+    request: { doctorId: string; dateStart: string; dateEnd: string },
+  ): Promise<{
+    recordCount: number; grossTotal: number; discountTotal: number; insuranceShareTotal: number;
+    patientShareTotal: number; commissionBase: number; doctorPaymentDiscount: number;
+  }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getDoctorReportSummary) {
+      return window.clinicStorage.getDoctorReportSummary(request);
+    }
+    const start = normalizeJalaliDateKey(request.dateStart);
+    const end = normalizeJalaliDateKey(request.dateEnd);
+    const visible = treatments.filter(treatment =>
+      treatment.doctorId === request.doctorId &&
+      treatment.serviceRole !== 'insurance_claim' &&
+      normalizeJalaliDateKey(treatment.dateJalali) >= start &&
+      normalizeJalaliDateKey(treatment.dateJalali) <= end &&
+      (!treatment.isHiddenFromReception || canManageHiddenTreatments(currentUser)) &&
+      (!treatment.isInsuranceOnly || hasPermission(currentUser, 'view_insurance_only_treatments'))
+    );
+    const safeSum = (values: number[]) => {
+      let total = 0;
+      for (const value of values) {
+        if (!Number.isSafeInteger(value) || value < 0) return 0;
+        total += value;
+        if (!Number.isSafeInteger(total)) return 0;
+      }
+      return total;
+    };
+    return {
+      recordCount: visible.length,
+      grossTotal: safeSum(visible.map(row => row.grossAmount)),
+      discountTotal: safeSum(visible.map(row => row.discount)),
+      insuranceShareTotal: safeSum(visible.map(row => row.insuranceShare)),
+      patientShareTotal: safeSum(visible.map(row => row.netPayable)),
+      commissionBase: safeSum(visible.map(row => row.isInsuranceOnly ? 0 : row.isFullDiscount ? row.grossAmount : Math.max(0, row.patientShare - row.discount))),
+      doctorPaymentDiscount: payments.filter(payment =>
+        payment.discountDoctorId === request.doctorId &&
+        (payment.discountCategory === 'doctor' || !payment.discountCategory) &&
+        normalizeJalaliDateKey(payment.dateJalali) >= start &&
+        normalizeJalaliDateKey(payment.dateJalali) <= end
+      ).reduce((sum, payment) => sum + payment.discount, 0),
+    };
+  }, [treatments, payments, currentUser]);
+
+  const getDoctorPayrollMonthlyTotals = useCallback(async (
+    doctorId: string,
+    request: { dateStart: string; dateEnd: string },
+  ): Promise<Array<{
+    month: string;
+    freeBase: number; freeDiscount: number;
+    franchiseBase: number; franchiseDiscount: number;
+    insuranceServiceBase: number; insuranceServiceDiscount: number;
+    insuranceReceiptBase: number; insuranceWriteOff: number;
+  }>> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getDoctorPayrollMonthlyTotals) {
+      return window.clinicStorage.getDoctorPayrollMonthlyTotals({ doctorId, ...request });
+    }
+    const start = normalizeJalaliDateKey(request.dateStart);
+    const end = normalizeJalaliDateKey(request.dateEnd);
+    const visible = treatments.filter(treatment =>
+      treatment.doctorId === doctorId &&
+      treatment.serviceRole !== 'insurance_claim' &&
+      normalizeJalaliDateKey(treatment.dateJalali) >= start &&
+      normalizeJalaliDateKey(treatment.dateJalali) <= end &&
+      (!treatment.isHiddenFromReception || canManageHiddenTreatments(currentUser)) &&
+      (!treatment.isInsuranceOnly || hasPermission(currentUser, 'view_insurance_only_treatments'))
+    );
+    const grouped = new Map<string, {
+      month: string; freeBase: number; freeDiscount: number; franchiseBase: number; franchiseDiscount: number;
+      insuranceServiceBase: number; insuranceServiceDiscount: number; insuranceReceiptBase: number; insuranceWriteOff: number;
+    }>();
+    const groupFor = (date: string) => {
+      const month = toEnglishDigits(date).replace(/-/g, '/').slice(0, 7);
+      if (!grouped.has(month)) grouped.set(month, {
+        month, freeBase: 0, freeDiscount: 0, franchiseBase: 0, franchiseDiscount: 0,
+        insuranceServiceBase: 0, insuranceServiceDiscount: 0, insuranceReceiptBase: 0, insuranceWriteOff: 0,
+      });
+      return grouped.get(month)!;
+    };
+    for (const treatment of visible) {
+      const bucket = groupFor(treatment.dateJalali);
+      if (!treatment.insurerId && !treatment.franchiseAmount && !treatment.insuranceShare) {
+        bucket.freeBase += treatment.grossAmount || treatment.patientShare || 0;
+        bucket.freeDiscount += treatment.discount || 0;
+      }
+      if ((treatment.franchiseAmount || 0) > 0) {
+        bucket.franchiseBase += treatment.franchiseAmount || 0;
+        bucket.franchiseDiscount += treatment.discount || 0;
+      }
+      if ((treatment.insuranceShare || 0) > 0) {
+        bucket.insuranceServiceBase += treatment.insuranceShare || 0;
+        bucket.insuranceServiceDiscount += treatment.discount || 0;
+      }
+    }
+    for (const receipt of insuranceReceipts.filter(item =>
+      item.doctorId === doctorId &&
+      normalizeJalaliDateKey(item.dateJalali) >= start &&
+      normalizeJalaliDateKey(item.dateJalali) <= end
+    )) {
+      groupFor(receipt.dateJalali).insuranceReceiptBase += receipt.amount;
+    }
+    for (const claim of claims.filter(item => item.managerDecision === 'discount' && item.rejectedAmount > 0)) {
+      const linked = visible.find(treatment => treatment.id === claim.treatmentId);
+      const date = claim.decisionDateJalali || linked?.dateJalali;
+      if (linked && date && normalizeJalaliDateKey(date) >= start && normalizeJalaliDateKey(date) <= end) {
+        groupFor(date).insuranceWriteOff += claim.rejectedAmount;
+      }
+    }
+    const result = [...grouped.values()].sort((a, b) => a.month.localeCompare(b.month));
+    if (result.some(row => Object.values(row).some(value =>
+      typeof value === 'number' && (!Number.isSafeInteger(value) || value < 0)
+    ))) throw new Error('مجموع ماهانه کارانه از محدوده عددی امن خارج شده است.');
+    return result;
+  }, [currentUser, treatments, insuranceReceipts, claims]);
+
+  const queryReportDebtors = useCallback(async (
+    request: { limit?: number; offset?: number } = {},
+  ): Promise<{ records: Patient[]; total: number; balanceTotal: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryReportDebtors) {
+      const page = await window.clinicStorage.queryReportDebtors(request);
+      const records = parseStoredValue<Patient[]>(page.value, [], 'report_debtors_page')
+        .map(projectPatientDirectoryRow);
+      return {
+        records,
+        total: page.total,
+        balanceTotal: page.balanceTotal,
+        hasMore: page.hasMore,
+      };
+    }
+    const eligible = patients.filter(patient => patient.balance > 0);
+    const balanceTotal = eligible.reduce((sum, patient) => sum + patient.balance, 0);
+    if (!Number.isSafeInteger(balanceTotal)) throw new Error('مجموع بدهی بیماران از محدوده عددی امن خارج شده است.');
+    const offset = Math.max(0, request.offset ?? 0);
+    const limit = Math.min(200, Math.max(1, request.limit ?? 100));
+    const records = eligible.slice(offset, offset + limit).map(projectPatientDirectoryRow);
+    return { records, total: eligible.length, balanceTotal, hasMore: offset + records.length < eligible.length };
+  }, [patients]);
+
+  const queryPatientReferralsByInsurer = useCallback(async (
+    request: { insurerId: string; limit?: number; offset?: number },
+  ): Promise<{
+    records: Array<{ patient: Pick<Patient, 'id' | 'fileNumber' | 'firstName' | 'lastName'>; letter: PatientReferralLetter }>;
+    total: number;
+    hasMore: boolean;
+  }> => {
+    if (!request.insurerId || typeof request.insurerId !== 'string') {
+      throw new Error('بیمه‌گر برای دریافت معرفی‌نامه‌ها معتبر نیست.');
+    }
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryPatientReferralsByInsurer) {
+      const page = await window.clinicStorage.queryPatientReferralsByInsurer(request);
+      const records = parseStoredValue<Array<{
+        patient: Pick<Patient, 'id' | 'fileNumber' | 'firstName' | 'lastName'>;
+        letter: PatientReferralLetter;
+      }>>(page.value, [], 'insurance_referral_page');
+      return { records, total: page.total, hasMore: page.hasMore };
+    }
+    const matched = patients.filter(patient => patient.isActive).flatMap(patient =>
+      (patient.referralLetters || [])
+        .filter(letter => letter.insurerId === request.insurerId)
+        .map(letter => ({
+          patient: {
+            id: patient.id,
+            fileNumber: patient.fileNumber,
+            firstName: patient.firstName,
+            lastName: patient.lastName,
+          },
+          letter,
+        }))
+    );
+    const offset = Math.max(0, request.offset ?? 0);
+    const limit = Math.min(100, Math.max(1, request.limit ?? 100));
+    const records = matched.slice(offset, offset + limit);
+    return { records, total: matched.length, hasMore: offset + records.length < matched.length };
+  }, [patients]);
+
+  const queryReportAppointments = useCallback(async (
+    request: { dateStart: string; dateEnd: string; limit?: number; offset?: number },
+  ): Promise<{ records: Appointment[]; total: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryReportAppointments) {
+      const page = await window.clinicStorage.queryReportAppointments(request);
+      return { records: parseStoredValue<Appointment[]>(page.value, [], 'report_appointments'), total: page.total, hasMore: page.hasMore };
+    }
+    const selected = appointments.filter(record => record.isDeleted !== true &&
+      normalizeJalaliDateKey(record.dateJalali) >= normalizeJalaliDateKey(request.dateStart) &&
+      normalizeJalaliDateKey(record.dateJalali) <= normalizeJalaliDateKey(request.dateEnd));
+    const offset = request.offset ?? 0, limit = Math.min(200, Math.max(1, request.limit ?? 100));
+    return { records: selected.slice(offset, offset + limit), total: selected.length, hasMore: offset + limit < selected.length };
+  }, [appointments]);
+
+  const queryReportExpenses = useCallback(async (
+    request: { dateStart: string; dateEnd: string; limit?: number; offset?: number },
+  ): Promise<{ records: ExpenseRecord[]; total: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryReportExpenses) {
+      const page = await window.clinicStorage.queryReportExpenses(request);
+      return { records: parseStoredValue<ExpenseRecord[]>(page.value, [], 'report_expenses'), total: page.total, hasMore: page.hasMore };
+    }
+    const canRead = hasPermission(currentUser, 'view_accounting') || hasPermission(currentUser, 'view_expenses') || hasPermission(currentUser, 'manage_expenses');
+    if (!canRead) return { records: [], total: 0, hasMore: false };
+    const selected = expenses.filter(record =>
+      normalizeJalaliDateKey(record.dateJalali) >= normalizeJalaliDateKey(request.dateStart) &&
+      normalizeJalaliDateKey(record.dateJalali) <= normalizeJalaliDateKey(request.dateEnd));
+    const offset = request.offset ?? 0, limit = Math.min(200, Math.max(1, request.limit ?? 100));
+    return { records: selected.slice(offset, offset + limit), total: selected.length, hasMore: offset + limit < selected.length };
+  }, [expenses, currentUser]);
+
+  const queryExpenses = useCallback(async (
+    request: { dateStart?: string; dateEnd?: string; category?: string; limit?: number; offset?: number; sort?: 'asc' | 'desc' } = {},
+  ): Promise<{ records: ExpenseRecord[]; total: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryExpenses) {
+      const page = await window.clinicStorage.queryExpenses(request);
+      return {
+        records: parseStoredValue<ExpenseRecord[]>(page.value, [], 'expenses_page'),
+        total: page.total,
+        hasMore: page.hasMore,
+      };
+    }
+    const canReadExpenses = hasPermission(currentUser, 'view_accounting') ||
+      hasPermission(currentUser, 'view_expenses') || hasPermission(currentUser, 'manage_expenses') ||
+      hasPermission(currentUser, 'edit_expenses') || hasPermission(currentUser, 'delete_expenses') ||
+      hasPermission(currentUser, 'approve_expenses');
+    if (!canReadExpenses) return { records: [], total: 0, hasMore: false };
+    let selected = expenses;
+    if (request.dateStart !== undefined || request.dateEnd !== undefined) {
+      if (!request.dateStart || !request.dateEnd) throw new Error('برای فیلتر تاریخ هزینه باید هر دو تاریخ مشخص باشند.');
+      selected = selected.filter(expense =>
+        normalizeJalaliDateKey(expense.dateJalali) >= normalizeJalaliDateKey(request.dateStart!) &&
+        normalizeJalaliDateKey(expense.dateJalali) <= normalizeJalaliDateKey(request.dateEnd!));
+    }
+    if (request.category) selected = selected.filter(expense => expense.category === request.category);
+    selected = [...selected].sort((left, right) => {
+      const order = normalizeJalaliDateKey(left.dateJalali).localeCompare(normalizeJalaliDateKey(right.dateJalali));
+      return request.sort === 'asc' ? order : -order;
+    });
+    const offset = Math.max(0, request.offset ?? 0);
+    const limit = Math.min(200, Math.max(1, request.limit ?? 100));
+    const records = selected.slice(offset, offset + limit);
+    return { records, total: selected.length, hasMore: offset + records.length < selected.length };
+  }, [expenses, currentUser]);
+
+  const getExpenseAccountingSummary = useCallback(async (): Promise<{ recordCount: number; totalAmount: number }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getExpenseAccountingSummary) {
+      return window.clinicStorage.getExpenseAccountingSummary();
+    }
+    const canReadExpenses = hasPermission(currentUser, 'view_accounting') ||
+      hasPermission(currentUser, 'view_expenses') || hasPermission(currentUser, 'manage_expenses') ||
+      hasPermission(currentUser, 'edit_expenses') || hasPermission(currentUser, 'delete_expenses') ||
+      hasPermission(currentUser, 'approve_expenses');
+    if (!canReadExpenses) return { recordCount: 0, totalAmount: 0 };
+    let totalAmount = 0;
+    for (const expense of expenses) {
+      if (!Number.isSafeInteger(expense.amount) || expense.amount < 0) {
+        throw new Error('مبلغ هزینه برای خلاصه حسابداری معتبر نیست.');
+      }
+      totalAmount += expense.amount;
+      if (!Number.isSafeInteger(totalAmount)) throw new Error('مجموع هزینه‌ها از محدوده عددی امن خارج شده است.');
+    }
+    return { recordCount: expenses.length, totalAmount };
+  }, [expenses, currentUser]);
+
+  const queryAuditLogs = useCallback(async (
+    request: { limit?: number; cursor?: number | null } = {},
+  ): Promise<{ records: AuditLog[]; total: number; nextCursor: number | null; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryAuditLogs) {
+      const page = await window.clinicStorage.queryAuditLogs(request);
+      return { records: parseStoredValue<AuditLog[]>(page.value, [], 'audit_logs_page'),
+        total: page.total, nextCursor: page.nextCursor, hasMore: page.hasMore };
+    }
+    if (!currentUser || !(hasPermission(currentUser, 'view_audit') || hasPermission(currentUser, 'export_audit'))) {
+      return { records: [], total: 0, nextCursor: null, hasMore: false };
+    }
+    const source = auditLogsRef.current;
+    const limit = Math.min(200, Math.max(1, request.limit ?? 100));
+    const offset = request.cursor ?? 0;
+    const records = source.slice(offset, offset + limit);
+    const hasMore = offset + records.length < source.length;
+    return { records, total: source.length, nextCursor: hasMore ? offset + records.length : null, hasMore };
+  }, [currentUser]);
+
+  const queryInsuranceReceipts = useCallback(async (
+    request: { dateStart?: string; dateEnd?: string; claimId?: string; insurerId?: string; limit?: number; offset?: number; sort?: 'asc' | 'desc' } = {},
+  ): Promise<{ records: InsuranceReceiptRecord[]; total: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryInsuranceReceipts) {
+      const page = await window.clinicStorage.queryInsuranceReceipts(request);
+      return {
+        records: parseStoredValue<InsuranceReceiptRecord[]>(page.value, [], 'insurance_receipts_page'),
+        total: page.total,
+        hasMore: page.hasMore,
+      };
+    }
+    if (!canViewInsuranceReceipts(currentUser)) return { records: [], total: 0, hasMore: false };
+    let selected = insuranceReceipts;
+    if (request.claimId) selected = selected.filter(receipt => receipt.claimId === request.claimId);
+    if (request.insurerId) selected = selected.filter(receipt => receipt.insurerId === request.insurerId);
+    if (request.dateStart && request.dateEnd) {
+      selected = selected.filter(receipt =>
+        normalizeJalaliDateKey(receipt.dateJalali) >= normalizeJalaliDateKey(request.dateStart!) &&
+        normalizeJalaliDateKey(receipt.dateJalali) <= normalizeJalaliDateKey(request.dateEnd!));
+    }
+    selected = [...selected].sort((left, right) => {
+      const order = normalizeJalaliDateKey(left.dateJalali).localeCompare(normalizeJalaliDateKey(right.dateJalali));
+      return request.sort === 'desc' ? -order : order;
+    });
+    const offset = Math.max(0, request.offset ?? 0);
+    const limit = Math.min(200, Math.max(1, request.limit ?? 100));
+    const records = selected.slice(offset, offset + limit);
+    return { records, total: selected.length, hasMore: offset + records.length < selected.length };
+  }, [insuranceReceipts, currentUser]);
+
+  const getInsuranceClaimAccountingSummary = useCallback(async (): Promise<{
+    totalReceived: number;
+    totalOutstanding: number;
+    activeOutstanding: number;
+    closedOutstanding: number;
+    receiptTotalsByClaim: Array<{ claimId: string; received: number }>;
+  }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getInsuranceClaimAccountingSummary) {
+      return window.clinicStorage.getInsuranceClaimAccountingSummary();
+    }
+    const receiptTotalsByClaim = new Map<string, number>();
+    for (const receipt of insuranceReceipts) {
+      const total = (receiptTotalsByClaim.get(receipt.claimId) || 0) + receipt.amount;
+      if (!Number.isSafeInteger(total) || total < 0) throw new Error('مجموع وصول بیمه از محدوده عددی امن خارج شده است.');
+      receiptTotalsByClaim.set(receipt.claimId, total);
+    }
+    const totalReceived = sumSafeIntegerAmounts(insuranceReceipts.map(receipt => receipt.amount));
+    if (totalReceived === null) throw new Error('مجموع وصول بیمه از محدوده عددی امن خارج شده است.');
+    let totalOutstanding = 0, activeOutstanding = 0, closedOutstanding = 0;
+    for (const claim of claims) {
+      const outstanding = getClaimInsuranceOutstanding(claim, insuranceReceipts);
+      totalOutstanding += outstanding;
+      if (claim.isClosed) closedOutstanding += outstanding;
+      else activeOutstanding += outstanding;
+    }
+    if (![totalOutstanding, activeOutstanding, closedOutstanding].every(Number.isSafeInteger)) {
+      throw new Error('مجموع مطالبات بیمه از محدوده عددی امن خارج شده است.');
+    }
+    return {
+      totalReceived, totalOutstanding, activeOutstanding, closedOutstanding,
+      receiptTotalsByClaim: [...receiptTotalsByClaim].map(([claimId, received]) => ({ claimId, received })),
+    };
+  }, [claims, insuranceReceipts]);
+
+  const getInsuranceReceiptTotalByClaim = useCallback((claimId: string): number | null => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getInsuranceReceiptTotalByClaimSync) {
+      try { return window.clinicStorage.getInsuranceReceiptTotalByClaimSync(claimId); }
+      catch (error) {
+        console.error('Could not read claim receipt total from SQLite:', error);
+        return null;
+      }
+    }
+    return sumSafeIntegerAmounts(insuranceReceipts.filter(receipt => receipt.claimId === claimId).map(receipt => receipt.amount));
+  }, [insuranceReceipts]);
+
+  const queryReportInsuranceReceipts = useCallback(async (
+    request: { dateStart: string; dateEnd: string; limit?: number; offset?: number },
+  ): Promise<{ records: InsuranceReceiptRecord[]; total: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryReportInsuranceReceipts) {
+      const page = await window.clinicStorage.queryReportInsuranceReceipts(request);
+      return { records: parseStoredValue<InsuranceReceiptRecord[]>(page.value, [], 'report_insurance_receipts'), total: page.total, hasMore: page.hasMore };
+    }
+    if (!canViewInsuranceReceipts(currentUser)) return { records: [], total: 0, hasMore: false };
+    const selected = insuranceReceipts.filter(record =>
+      normalizeJalaliDateKey(record.dateJalali) >= normalizeJalaliDateKey(request.dateStart) &&
+      normalizeJalaliDateKey(record.dateJalali) <= normalizeJalaliDateKey(request.dateEnd));
+    const offset = request.offset ?? 0, limit = Math.min(200, Math.max(1, request.limit ?? 100));
+    return { records: selected.slice(offset, offset + limit), total: selected.length, hasMore: offset + limit < selected.length };
+  }, [insuranceReceipts, currentUser]);
+
+  const getReportRangeSummary = useCallback(async (
+    request: { rangeStart: string; rangeEnd: string },
+  ): Promise<{
+    appointmentCount: number;
+    treatmentCount: number;
+    paymentCount: number;
+    realPaymentCount: number;
+    discountPaymentCount: number;
+    insuranceReceiptCount: number;
+    treatmentGross: number;
+    treatmentPatientShare: number;
+    treatmentInsuranceShare: number;
+    treatmentDiscount: number;
+    paymentDiscount: number;
+    paymentCash: number;
+    paymentCard: number;
+    insuranceReceived: number;
+    expensesTotal: number;
+  }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getReportRangeSummary) {
+      return window.clinicStorage.getReportRangeSummary(request);
+    }
+    const normalize = (value: string) => normalizeJalaliDateKey(value);
+    const within = (value: string) => {
+      const date = normalize(value);
+      return date >= normalize(request.rangeStart) && date <= normalize(request.rangeEnd);
+    };
+    const visibleTreatments = treatments.filter(record =>
+      within(record.dateJalali) &&
+      record.serviceRole !== 'insurance_claim' &&
+      (!record.isHiddenFromReception || canManageHiddenTreatments(currentUser)) &&
+      (!record.isInsuranceOnly || hasPermission(currentUser, 'view_insurance_only_treatments'))
+    );
+    const visiblePayments = payments.filter(record => within(record.dateJalali));
+    const visibleReceipts = canViewInsuranceReceipts(currentUser)
+      ? insuranceReceipts.filter(record => within(record.dateJalali))
+      : [];
+    const visibleExpenses = hasPermission(currentUser, 'view_accounting') ||
+      hasPermission(currentUser, 'view_expenses') || hasPermission(currentUser, 'manage_expenses')
+      ? expenses.filter(record => within(record.dateJalali))
+      : [];
+    const safeSum = (values: number[]) => {
+      let total = 0;
+      for (const value of values) {
+        if (!Number.isSafeInteger(value) || value < 0) return 0;
+        total += value;
+        if (!Number.isSafeInteger(total)) return 0;
+      }
+      return total;
+    };
+    return {
+      appointmentCount: appointments.filter(record => within(record.dateJalali)).length,
+      treatmentCount: visibleTreatments.length,
+      paymentCount: visiblePayments.length,
+      realPaymentCount: visiblePayments.filter(record => !record.isFullDiscountZeroReceipt && record.netAmount > 0).length,
+      discountPaymentCount: visiblePayments.filter(record => record.isFullDiscountZeroReceipt || record.discount > 0).length,
+      insuranceReceiptCount: visibleReceipts.length,
+      treatmentGross: safeSum(visibleTreatments.map(record => record.grossAmount)),
+      treatmentPatientShare: safeSum(visibleTreatments.map(record => record.netPayable)),
+      treatmentInsuranceShare: safeSum(visibleTreatments.map(record => record.insuranceShare)),
+      treatmentDiscount: safeSum(visibleTreatments.map(record => record.discount)),
+      paymentDiscount: safeSum(visiblePayments.map(record => record.discount)),
+      paymentCash: safeSum(visiblePayments.filter(record => !record.isFullDiscountZeroReceipt && record.netAmount > 0).map(record => record.cashAmount || 0)),
+      paymentCard: safeSum(visiblePayments.filter(record => !record.isFullDiscountZeroReceipt && record.netAmount > 0).map(record => record.cardAmount || 0)),
+      insuranceReceived: safeSum(visibleReceipts.map(record => record.amount)),
+      expensesTotal: safeSum(visibleExpenses.map(record => record.amount)),
+    };
+  }, [appointments, treatments, payments, insuranceReceipts, expenses, currentUser]);
+
+  const getDashboardFinancialSummary = useCallback(async (
+    request: { todayJalali: string; monthStart: string; monthEnd: string },
+  ): Promise<{
+    todayIncome: number;
+    todayDebt: number;
+    monthIncomeTotal: number;
+    monthExpenseTotal: number;
+    monthNetTotal: number;
+    monthPeriodFinancials: Array<{ startDay: number; endDay: number; income: number; expense: number }>;
+  }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getDashboardFinancialSummary) {
+      return window.clinicStorage.getDashboardFinancialSummary(request);
+    }
+    const normalize = (value: string) => normalizeJalaliDateKey(value);
+    const todayKey = normalize(request.todayJalali);
+    const inRange = (dateValue: string, startDay: number, endDay: number) => {
+      const key = normalize(dateValue);
+      const prefix = normalize(request.monthStart).slice(0, 8);
+      const day = Number(key.slice(8, 10));
+      return key.startsWith(prefix) && day >= startDay && day <= endDay;
+    };
+    const todayIncome = payments.filter(payment => normalize(payment.dateJalali) === todayKey)
+      .reduce((sum, payment) => sum + payment.netAmount, 0) +
+      insuranceReceipts.filter(receipt => normalize(receipt.dateJalali) === todayKey)
+        .reduce((sum, receipt) => sum + receipt.amount, 0);
+    const todayDebt = patients.filter(patient => patient.isActive && patient.balance > 0)
+      .reduce((sum, patient) => sum + patient.balance, 0);
+    const monthPeriodFinancials = [[1, 7], [8, 14], [15, 21], [22, 31]].map(([startDay, endDay]) => ({
+      startDay,
+      endDay,
+      income: payments.filter(payment => inRange(payment.dateJalali, startDay, endDay))
+        .reduce((sum, payment) => sum + payment.netAmount, 0) +
+        insuranceReceipts.filter(receipt => inRange(receipt.dateJalali, startDay, endDay))
+          .reduce((sum, receipt) => sum + receipt.amount, 0),
+      expense: expenses.filter(expense => inRange(expense.dateJalali, startDay, endDay))
+        .reduce((sum, expense) => sum + expense.amount, 0),
+    }));
+    const monthIncomeTotal = monthPeriodFinancials.reduce((sum, period) => sum + period.income, 0);
+    const monthExpenseTotal = monthPeriodFinancials.reduce((sum, period) => sum + period.expense, 0);
+    return {
+      todayIncome,
+      todayDebt,
+      monthIncomeTotal,
+      monthExpenseTotal,
+      monthNetTotal: monthIncomeTotal - monthExpenseTotal,
+      monthPeriodFinancials,
+    };
+  }, [payments, insuranceReceipts, expenses, patients]);
+
+  const getLatestPayments = useCallback(async (): Promise<PaymentRecord[]> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getLatestPayments) {
+      const serialized = await window.clinicStorage.getLatestPayments();
+      return parseStoredValue<PaymentRecord[]>(serialized, [], 'latest_payments');
+    }
+    const cachedPayments = recentActivityCacheRef.current.payments;
+    const canViewAll = hasPermission(currentUser, 'view_all_payments') || hasPermission(currentUser, 'view_accounting');
+    const visible = canViewAll
+      ? cachedPayments
+      : filterClinicActivityForUser(currentUser, cachedPayments, 'view_all_payments', getCurrentJalaliDate());
+    return projectPaymentRecordsForPermission(currentUser, visible, getCurrentJalaliDate()).slice(0, 10);
+  }, [currentUser]);
+
+
+  const queryTreatments = useCallback(async (
+    options: { fileNumber?: number; dateStart?: string; dateEnd?: string; doctorId?: string; limit?: number; offset?: number } = {},
+  ): Promise<{ records: TreatmentRecord[]; total: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryTreatments) {
+      const result = await window.clinicStorage.queryTreatments(options);
+      return { records: parseStoredValue<TreatmentRecord[]>(result.value, [], 'queried_treatments'), total: result.total, hasMore: result.hasMore };
+    }
+    const selected = treatments.filter(record =>
+      (options.fileNumber === undefined || record.fileNumber === options.fileNumber) &&
+      (!options.doctorId || record.doctorId === options.doctorId) &&
+      (!options.dateStart || normalizeJalaliDateKey(record.dateJalali) >= normalizeJalaliDateKey(options.dateStart)) &&
+      (!options.dateEnd || normalizeJalaliDateKey(record.dateJalali) <= normalizeJalaliDateKey(options.dateEnd))
+    );
+    const offset = options.offset ?? 0, limit = Math.min(200, Math.max(1, options.limit ?? 100));
+    return { records: selected.slice(offset, offset + limit), total: selected.length, hasMore: offset + limit < selected.length };
+  }, [treatments]);
+
+  const queryPayments = useCallback(async (
+    options: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPaymentKind?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number } = {},
+  ): Promise<{ records: PaymentRecord[]; total: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryPayments) {
+      const result = await window.clinicStorage.queryPayments(options);
+      return { records: parseStoredValue<PaymentRecord[]>(result.value, [], 'queried_payments'), total: result.total, hasMore: result.hasMore };
+    }
+    const selected = payments.filter(record =>
+      (options.fileNumber === undefined || record.fileNumber === options.fileNumber) &&
+      (!options.discountEmployeeId || record.discountEmployeeId === options.discountEmployeeId) &&
+      (!options.discountDoctorId || record.discountDoctorId === options.discountDoctorId) &&
+      (!options.discountCategory || record.discountCategory === options.discountCategory) &&
+      (!options.installmentPaymentKind || record.installmentPaymentKind === options.installmentPaymentKind) &&
+      (!options.installmentPlanId || record.installmentPlanId === options.installmentPlanId) &&
+      (!options.installmentId || record.installmentId === options.installmentId) &&
+      (!options.dateStart || normalizeJalaliDateKey(record.dateJalali) >= normalizeJalaliDateKey(options.dateStart)) &&
+      (!options.dateEnd || normalizeJalaliDateKey(record.dateJalali) <= normalizeJalaliDateKey(options.dateEnd))
+    );
+    const offset = options.offset ?? 0, limit = Math.min(200, Math.max(1, options.limit ?? 100));
+    return { records: selected.slice(offset, offset + limit), total: selected.length, hasMore: offset + limit < selected.length };
+  }, [payments]);
+
+
+  const getClaimTreatments = useCallback(async (claimIds: string[]): Promise<TreatmentRecord[]> => {
+    if (!Array.isArray(claimIds) || !claimIds.length) return [];
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getClaimTreatments) {
+      const serialized = await window.clinicStorage.getClaimTreatments(claimIds);
+      return parseStoredValue<TreatmentRecord[]>(serialized, [], 'claim_treatments');
+    }
+    const ids = new Set(claimIds);
+    const relevantClaims = claims.filter(claim => ids.has(claim.id));
+    const treatmentIds = new Set(relevantClaims.map(claim => claim.treatmentId));
+    const cachedTreatments = activityCacheRef.current.treatments;
+    const billingRows = cachedTreatments.filter(treatment => treatmentIds.has(treatment.id));
+    const parentIds = new Set(billingRows.map(row => row.parentTreatmentId).filter((id): id is string => Boolean(id)));
+    return cachedTreatments.filter(treatment => treatmentIds.has(treatment.id) || parentIds.has(treatment.id));
+  }, [claims]);
+
+  const getPatientTreatments = useCallback(async (
+    fileNumber: number,
+    options: { limit?: number; offset?: number } = {},
+  ): Promise<{ records: TreatmentRecord[]; total: number; hasMore: boolean }> => {
+    if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) return { records: [], total: 0, hasMore: false };
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientTreatments) {
+      const result = await window.clinicStorage.getPatientTreatments(fileNumber, options);
+      const records = parseStoredValue<TreatmentRecord[]>(result.value, [], 'patient_treatments');
+      cachePatientActivityRows('treatments', fileNumber, records);
+      return { records, total: result.total, hasMore: result.hasMore };
+    }
+    const cachedTreatments = activityCacheRef.current.treatments;
+    const canViewAll = hasPermission(currentUser, 'view_treatments') && hasPermission(currentUser, 'view_all_treatments');
+    const visible = (canViewAll ? cachedTreatments : filterClinicActivityForUser(currentUser, cachedTreatments, 'view_all_treatments', getCurrentJalaliDate()))
+      .filter(record => record.fileNumber === fileNumber &&
+        (!record.isHiddenFromReception || canManageHiddenTreatments(currentUser)) &&
+        (!record.isInsuranceOnly || hasPermission(currentUser, 'view_insurance_only_treatments')) &&
+        record.serviceRole !== 'insurance_claim')
+      .map(record => canViewTreatments ? redactTreatmentForPermission(currentUser, record) : record);
+    const offset = options.offset ?? 0;
+    const limit = Math.min(200, Math.max(1, options.limit ?? 100));
+    const records = visible.slice(offset, offset + limit);
+    cachePatientActivityRows('treatments', fileNumber, records);
+    return { records, total: visible.length, hasMore: offset + limit < visible.length };
+  }, [currentUser]);
+
+  const getPatientTreatmentOverview = useCallback(async (
+    fileNumber: number,
+    insurerId: string | null = null,
+    referralLetter: PatientReferralLetter | null = null,
+  ): Promise<{
+    toothNumbers: number[];
+    referralInsuranceUsage: number | null;
+  }> => {
+    if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) {
+      return { toothNumbers: [], referralInsuranceUsage: null };
+    }
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientTreatmentOverview) {
+      return window.clinicStorage.getPatientTreatmentOverview({ fileNumber, insurerId, referralLetter });
+    }
+    const scopedRows = treatments.filter(record => record.fileNumber === fileNumber);
+    const canViewAll = hasPermission(currentUser, 'view_treatments') && hasPermission(currentUser, 'view_all_treatments');
+    const visibleRows = (canViewAll ? scopedRows : filterClinicActivityForUser(currentUser, scopedRows, 'view_all_treatments', getCurrentJalaliDate()))
+      .filter(record =>
+        (!record.isHiddenFromReception || canManageHiddenTreatments(currentUser)) &&
+        (!record.isInsuranceOnly || hasPermission(currentUser, 'view_insurance_only_treatments')) &&
+        record.serviceRole !== 'insurance_claim'
+      );
+    const toothNumbers = [...new Set(visibleRows.map(record => Number(record.toothNumber))
+      .filter(value => Number.isSafeInteger(value) && value > 0))].sort((left, right) => left - right);
+    const referralInsuranceUsage = referralLetter && insurerId
+      ? getReferralInsuranceUsage(claims, scopedRows, referralLetter, fileNumber)
+      : 0;
+    return { toothNumbers, referralInsuranceUsage };
+  }, [currentUser, treatments, claims]);
+
+  const getPatientPayments = useCallback(async (
+    fileNumber: number,
+    options: { limit?: number; offset?: number } = {},
+  ): Promise<{ records: PaymentRecord[]; total: number; hasMore: boolean }> => {
+    if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) return { records: [], total: 0, hasMore: false };
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientPayments) {
+      const result = await window.clinicStorage.getPatientPayments(fileNumber, options);
+      const records = parseStoredValue<PaymentRecord[]>(result.value, [], 'patient_payments');
+      cachePatientActivityRows('payments', fileNumber, records);
+      return { records, total: result.total, hasMore: result.hasMore };
+    }
+    const cachedPayments = activityCacheRef.current.payments;
+    const canViewAll = hasPermission(currentUser, 'view_all_payments') || hasPermission(currentUser, 'view_accounting');
+    const visible = (canViewAll ? cachedPayments : filterClinicActivityForUser(currentUser, cachedPayments, 'view_all_payments', getCurrentJalaliDate()))
+      .filter(payment => payment.fileNumber === fileNumber);
+    const projected = projectPaymentRecordsForPermission(currentUser, visible, getCurrentJalaliDate());
+    const offset = options.offset ?? 0;
+    const limit = Math.min(200, Math.max(1, options.limit ?? 100));
+    const records = projected.slice(offset, offset + limit);
+    cachePatientActivityRows('payments', fileNumber, records);
+    return { records, total: projected.length, hasMore: offset + limit < projected.length };
+  }, [currentUser]);
+
+  const queryInventoryTransactions = useCallback(async (
+    request: { query?: string; type?: 'all' | 'in' | 'out'; sort?: 'newest' | 'oldest'; limit?: number; cursor?: number | null } = {},
+  ): Promise<{ records: InventoryTransaction[]; total: number; nextCursor: number | null; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryInventoryTransactions) {
+      const page = await window.clinicStorage.queryInventoryTransactions(request);
+      return {
+        records: parseStoredValue<InventoryTransaction[]>(page.value, [], 'inventory_transactions_page'),
+        total: page.total, nextCursor: page.nextCursor, hasMore: page.hasMore,
+      };
+    }
+    const selected = filterInventoryTransactions(inventoryTransactions, request.query || '', request.type || 'all', request.sort || 'newest');
+    const limit = Math.min(200, Math.max(1, request.limit ?? 100));
+    const offset = Math.max(0, request.cursor ?? 0);
+    const records = selected.slice(offset, offset + limit);
+    const hasMore = offset + records.length < selected.length;
+    return { records, total: selected.length, nextCursor: hasMore ? offset + records.length : null, hasMore };
+  }, [inventoryTransactions]);
+
   const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || hasPermission(currentUser, 'delete_payments') || canViewAllInstallments(currentUser);
   const canViewTariffCatalogue = ([
     'view_tariffs', 'manage_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
@@ -3883,10 +5673,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     'create_referral_letters',
   ] as const).some(permission => hasPermission(currentUser, permission));
   const canViewInsuranceWorklistData = canViewInsuranceWorklist(currentUser);
-  const clientInsuranceReferralPatients = exposeRecordsToClient(
-    canExposeClinicData && canViewInsuranceReferralPatients(currentUser),
-    patients.filter((patient) => patient.isActive).map((patient) => ({ ...projectPatient(patient), referralLetters: patient.referralLetters })),
-  );
   const canViewExpenses = (['view_accounting', 'manage_expenses', 'view_expenses', 'edit_expenses', 'delete_expenses', 'approve_expenses'] as const)
     .some(permission => hasPermission(currentUser, permission));
   const canViewStaff = canReadStaffCollection(currentUser);
@@ -3901,8 +5687,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const clientWorkDay = canExposeClinicData
     ? { ...workDay, snapshot: hasPermission(currentUser, 'view_accounting') ? workDay.snapshot : undefined }
     : { dateJalali: '', isOpen: false, openedAtJalali: '' };
-  const patientSelectionState = useRef({ canExposeClinicData, currentUser, patients });
-  patientSelectionState.current = { canExposeClinicData, currentUser, patients };
+  const patientSelectionState = useRef({ canExposeClinicData, currentUser });
+  patientSelectionState.current = { canExposeClinicData, currentUser };
   const installmentSelectionFileNumber = useRef<number | null>(null);
   const selectActivePatient = useCallback((candidate: Patient | null) => {
     const state = patientSelectionState.current;
@@ -3927,8 +5713,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       return;
     }
-    const storedPatient = state.patients.find((patient) => patient.id === candidate.id && patient.isActive);
-    setActivePatient(storedPatient || null);
+    const storedPatient = getPatientById(candidate.id);
+    setActivePatient(storedPatient && storedPatient.isActive ? storedPatient : null);
     setActiveReferralLetterId(null);
     const user = state.currentUser;
     const needsPatientScopedPlans = Boolean(user && !canViewAllInstallments(user) &&
@@ -3953,7 +5739,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } else {
       setTransientInstallmentPlans(installmentPlansStateRef.current.filter((plan) => plan.fileNumber === fileNumber));
     }
-  }, []);
+  }, [getPatientById]);
 
   return (
     <ClinicContext.Provider
@@ -3962,6 +5748,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         securityStatus,
         authBootstrapStatus,
         authBootstrapMessage,
+        recoveryEnrollmentRequired,
+        getPendingRecoveryCode,
+        exportRecoveryFile,
+        confirmRecoveryCode,
+        startClinicRecoveryCodeRotation,
+        exportClinicTransferPackage,
+        importClinicTransferPackage,
+        recoverManagerPassword,
+        exportManagerRecoverySupportRequest,
+        recoverManagerPasswordWithSupport,
         storageWarning,
         storageRecoveryMessage,
         storageOperationError,
@@ -3982,13 +5778,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         activeModule,
         setActiveModule,
         patients: clientPatients,
-        insuranceReferralPatients: clientInsuranceReferralPatients,
         activePatient: clientActivePatient,
         setActivePatient: selectActivePatient,
         activeReferralLetterId,
         setActiveReferralLetterId,
         searchPatient,
         searchPatients,
+        queryPatients,
+        getPatientOrganizationOptions,
+        getPatientByFileNumber,
+        getPatientById,
         addPatient,
         updatePatient,
         appointments: exposeRecordsToClient(
@@ -4001,6 +5800,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             )
           )),
         ),
+        queryAppointments,
+        getAppointmentCountsByDate,
         addAppointment,
         updateAppointment,
         cancelAppointment,
@@ -4015,7 +5816,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             )
           ).map(record => canViewTreatments ? redactTreatmentForPermission(currentUser, record) : record),
         ),
+        getLatestTreatments,
+        queryTreatments,
+        getPatientTreatments,
+        getPatientTreatmentOverview,
         addTreatment,
+        waitForTreatmentPersistence,
         updateTreatment,
         deleteTreatment,
         payments: exposeRecordsToClient(
@@ -4030,6 +5836,27 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             (hasActivePatientRecord && payment.fileNumber === activePatient?.fileNumber)
           ),
         ),
+        getLatestPayments,
+        getPaymentSummary,
+        getEmployeeDiscountTotals,
+        getDoctorReportSummary,
+        getDoctorPayrollMonthlyTotals,
+        queryReportDebtors,
+        queryPatientReferralsByInsurer,
+        queryReportAppointments,
+        queryReportExpenses,
+        queryExpenses,
+        getExpenseAccountingSummary,
+        queryInsuranceReceipts,
+        queryAuditLogs,
+        getInsuranceClaimAccountingSummary,
+        getInsuranceReceiptTotalByClaim,
+        queryReportInsuranceReceipts,
+        getReportRangeSummary,
+        getDashboardFinancialSummary,
+        queryPayments,
+        getPatientPayments,
+        getClaimTreatments,
         addPayment,
         updatePayment,
         deletePayment,
@@ -4048,10 +5875,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         voidInstallmentPlan,
         insurers: exposeRecordsToClient(canExposeClinicData && canViewInsurerReferences, insurers),
         tariffs: exposeRecordsToClient(canExposeClinicData && (canViewTariffCatalogue || canViewTreatmentTariffs), tariffs),
-        claims: exposeRecordsToClient(canExposeClinicData && canViewInsuranceWorklistData, claims.filter((claim) => {
-          const linkedTreatment = treatments.find((treatment) => treatment.id === claim.treatmentId);
-          return !linkedTreatment?.isHiddenFromReception || canViewHiddenTreatments(currentUser);
-        })),
+        claims: exposeRecordsToClient(canExposeClinicData && canViewInsuranceWorklistData, claims),
         insuranceReceipts: exposeRecordsToClient(canExposeClinicData && canViewInsuranceReceipts(currentUser), insuranceReceipts),
         addInsuranceCompany,
         updateInsuranceCompany,
@@ -4083,6 +5907,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addDoctorCommissionPayment,
         inventory: exposeRecordsToClient(canExposeClinicData && canViewInventory, inventory),
         inventoryTransactions: exposeRecordsToClient(canExposeClinicData && canViewInventoryTransactions, inventoryTransactions),
+        queryInventoryTransactions,
         addInventoryItem,
         updateInventoryItem,
         deactivateInventoryItem,

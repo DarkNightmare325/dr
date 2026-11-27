@@ -125,31 +125,46 @@ test('non-manager sessions cannot modify users and account creation or deletion 
     { userId: 'manager-1', role: 'manager' }, permissions), /ایجاد یا حذف حساب/);
 });
 
-test('authenticated users can persist only their own tooth-number display preference', () => {
+test('only users granted the tooth-number preference permission can persist their own notation', () => {
   const users = fixture();
+  users[1].permissions = normalizePermissionSelection(['view_patient_search', 'change_tooth_number_display']);
+  const sessions = [
+    { userId: 'manager-1', role: 'manager', permissions: [] },
+    { userId: 'user-1', role: 'accountant', permissions: users[1].permissions },
+  ];
 
-  for (const userId of ['manager-1', 'user-1']) {
-    const updated = JSON.parse(updateOwnToothNumberDisplay(JSON.stringify(users), userId, 'palmer'));
-    const updatedUser = updated.find(user => user.id === userId);
-    const originalUser = users.find(user => user.id === userId);
+  for (const session of sessions) {
+    const updated = JSON.parse(updateOwnToothNumberDisplay(JSON.stringify(users), session.userId, 'palmer', session));
+    const updatedUser = updated.find(user => user.id === session.userId);
+    const originalUser = users.find(user => user.id === session.userId);
     assert.equal(updatedUser.toothNumberDisplay, 'palmer');
-
     const { toothNumberDisplay: _preference, ...updatedWithoutPreference } = updatedUser;
     assert.deepEqual(updatedWithoutPreference, originalUser);
     assert.deepEqual(
-      updated.filter(user => user.id !== userId),
-      users.filter(user => user.id !== userId),
+      updated.filter(user => user.id !== session.userId),
+      users.filter(user => user.id !== session.userId),
     );
   }
 });
 
-test('tooth-number preference updates reject unknown users and invalid display modes', () => {
+test('tooth-number preference updates reject missing permission, spoofed sessions and invalid values', () => {
   const users = JSON.stringify(fixture());
-  assert.throws(() => updateOwnToothNumberDisplay(users, 'missing-user', 'fdi'), /حساب فعال/);
-  assert.throws(() => updateOwnToothNumberDisplay(users, 'user-1', 'other'), /شیوه نمایش/);
-  assert.throws(() => updateOwnToothNumberDisplay(users, '', 'palmer'), /نشست معتبر/);
+  assert.throws(() => updateOwnToothNumberDisplay(users, 'user-1', 'palmer', {
+    userId: 'user-1', role: 'accountant', permissions: [],
+  }), /مجوز مستقل/);
+  assert.throws(() => updateOwnToothNumberDisplay(users, 'user-1', 'palmer', {
+    userId: 'manager-1', role: 'manager', permissions: [],
+  }), /نشست معتبر/);
+  assert.throws(() => updateOwnToothNumberDisplay(users, 'missing-user', 'fdi', {
+    userId: 'missing-user', role: 'manager', permissions: [],
+  }), /حساب فعال/);
+  assert.throws(() => updateOwnToothNumberDisplay(users, 'user-1', 'other', {
+    userId: 'user-1', role: 'accountant', permissions: ['change_tooth_number_display'],
+  }), /شیوه نمایش/);
+  assert.throws(() => updateOwnToothNumberDisplay(users, '', 'palmer', {
+    userId: '', role: 'manager', permissions: [],
+  }), /نشست معتبر/);
 });
-
 test('manager cannot alter the protected software-support account', () => {
   const users = [...fixture(), {
     id: 'support', username: 'blackcaddy', fullName: 'پشتیبان نرم‌افزار', role: 'software_support',

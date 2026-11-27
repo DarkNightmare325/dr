@@ -85,9 +85,13 @@ function mergeSafeUserUpdates(existingRaw, incoming, session, allowedPermissions
   return JSON.stringify(merged);
 }
 
-function updateOwnToothNumberDisplay(existingRaw, userId, display) {
-  if (typeof userId !== 'string' || !userId.trim()) {
+function updateOwnToothNumberDisplay(existingRaw, userId, display, session) {
+  if (!session || session.userId !== userId || typeof userId !== 'string' || !userId.trim()) {
     throw new Error('حساب کاربری نشست معتبر نیست.');
+  }
+  if (session.role !== 'manager' &&
+      (!Array.isArray(session.permissions) || !session.permissions.includes('change_tooth_number_display'))) {
+    throw new Error('برای تغییر شیوه نمایش شماره دندان، مجوز مستقل لازم است.');
   }
   if (display !== 'fdi' && display !== 'palmer') {
     throw new Error('شیوه نمایش شماره دندان معتبر نیست.');

@@ -1,5 +1,5 @@
 {
-  "version": 25,
+  "version": 26,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -811,6 +811,11 @@
       "module": "patients",
       "label": "delete patients",
       "legacy": false
+    },
+    "change_tooth_number_display": {
+      "module": "dental_chart",
+      "label": "change tooth number display",
+      "legacy": false
     }
   },
   "legacyPermissionIds": [
@@ -1088,6 +1093,17 @@
         }
       ]
     },
+    "toothNumberDisplay": {
+      "id": "tooth-number-display",
+      "label": "تنظیمات نمایش چارت دندان",
+      "children": [
+        {
+          "id": "change_tooth_number_display",
+          "label": "انتخاب شیوه نمایش شماره دندان (FDI / پالمر)",
+          "permission": "change_tooth_number_display"
+        }
+      ]
+    },
     "dashboard": {
       "id": "dashboard",
       "label": "داشبورد",
@@ -1199,7 +1215,7 @@
             },
             {
               "id": "create_treatments",
-              "label": "ایجاد درمان‌ها",
+              "label": "ثبت درمان‌ها (آزاد و بیمه‌ای)",
               "permission": "create_treatments"
             },
             {
@@ -1835,5 +1851,5 @@
       ]
     }
   },
-  "permissionSchemaVersion": 25
+  "permissionSchemaVersion": 26
 }

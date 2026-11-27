@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   BarChart3,
@@ -28,19 +28,23 @@ import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { canViewAllInstallments, hasPermission } from '../utils/authorization';
 import { toPersianDigits, formatRial, getCurrentJalaliDate, JALALI_MONTH_NAMES } from '../utils/jalali';
 import { isValidJalaliDate, normalizeJalaliDateKey } from '../utils/financialValidation';
-import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getPatientCommissionBase, sumAppliedDiscounts } from '../utils/financialCalculations';
+import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE } from '../utils/financialCalculations';
 
 export const ReportsPage: React.FC = () => {
   const {
     appointments,
-    treatments,
-    payments,
+    queryTreatments,
+    queryPayments,
+    queryReportDebtors,
+    queryReportAppointments,
+    queryReportExpenses,
+    queryReportInsuranceReceipts,
+    getDoctorReportSummary,
+    getReportRangeSummary,
     expenses,
     staffList,
-    patients,
     claims,
     organizationInstallmentDues,
-    insuranceReceipts,
     doctorCommissionPayments,
     clinicIdentity,
     currentUser,
@@ -63,7 +67,206 @@ export const ReportsPage: React.FC = () => {
     const month = ((monthIndex - 1) % 12 + 12) % 12 + 1;
     const adjustedYear = monthIndex <= 0 ? todayParts[0] - 1 : year;
     return { value: `${adjustedYear}/${String(month).padStart(2, '0')}`, label: `${JALALI_MONTH_NAMES[month - 1]} ${toPersianDigits(adjustedYear)}` };
+  })
+
+  const [reportTreatments, setReportTreatments] = useState<import('../types').TreatmentRecord[]>([]);
+  const [reportPayments, setReportPayments] = useState<import('../types').PaymentRecord[]>([]);
+  const [rangeSummary, setRangeSummary] = useState({
+    appointmentCount: 0, treatmentCount: 0, paymentCount: 0, realPaymentCount: 0, discountPaymentCount: 0, insuranceReceiptCount: 0,
+    treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
+    paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
   });
+  const [doctorReportSummary, setDoctorReportSummary] = useState({
+    recordCount: 0, grossTotal: 0, discountTotal: 0, insuranceShareTotal: 0,
+    patientShareTotal: 0, commissionBase: 0, doctorPaymentDiscount: 0,
+  });
+  const [doctorReportPage, setDoctorReportPage] = useState(1);
+  const doctorReportPageSize = 100;
+  const [dailyAppointmentPage, setDailyAppointmentPage] = useState(1);
+  const [dailyTreatmentPage, setDailyTreatmentPage] = useState(1);
+  const [dailyPaymentPage, setDailyPaymentPage] = useState(1);
+  const [dailyExpensePage, setDailyExpensePage] = useState(1);
+  const dailyActivityPageSize = 100;
+  const [dailyAppointments, setDailyAppointments] = useState<import('../types').Appointment[]>([]);
+  const [dailyExpenses, setDailyExpenses] = useState<import('../types').ExpenseRecord[]>([]);
+  const [dailyAppointmentTotal, setDailyAppointmentTotal] = useState(0);
+  const [dailyTreatmentTotal, setDailyTreatmentTotal] = useState(0);
+  const [dailyPaymentTotal, setDailyPaymentTotal] = useState(0);
+  const [dailyExpenseTotal, setDailyExpenseTotal] = useState(0);
+  const [dailyAppointmentHasMore, setDailyAppointmentHasMore] = useState(false);
+  const [dailyTreatmentHasMore, setDailyTreatmentHasMore] = useState(false);
+  const [dailyPaymentHasMore, setDailyPaymentHasMore] = useState(false);
+  const [dailyExpenseHasMore, setDailyExpenseHasMore] = useState(false);
+  const [dailySummary, setDailySummary] = useState({
+    appointmentCount: 0, treatmentCount: 0, paymentCount: 0, realPaymentCount: 0, discountPaymentCount: 0, insuranceReceiptCount: 0,
+    treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
+    paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
+  });
+  const [debtorPatients, setDebtorPatients] = useState<import('../types').Patient[]>([]);
+  const [debtorReportTotal, setDebtorReportTotal] = useState(0);
+  const [debtorBalanceTotal, setDebtorBalanceTotal] = useState(0);
+  const [debtorReportPage, setDebtorReportPage] = useState(1);
+  const debtorReportPageSize = 100;
+  const [debtorReportHasMore, setDebtorReportHasMore] = useState(false);
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activityError, setActivityError] = useState(false);
+
+  useEffect(() => {
+    setDoctorReportPage(1);
+  }, [selectedDoctorId, selectedMonth]);
+
+  useEffect(() => {
+    setDailyAppointmentPage(1);
+    setDailyTreatmentPage(1);
+    setDailyPaymentPage(1);
+    setDailyExpensePage(1);
+  }, [reportDate]);
+
+  useEffect(() => {
+    setDebtorReportPage(1);
+  }, [selectedReportType]);
+
+  useEffect(() => {
+    let active = true;
+    setActivityLoading(true);
+    setActivityError(false);
+    (async () => {
+      const monthlyStart = selectedMonth + '/01';
+      const monthlyEnd = selectedMonth + '/31';
+      const validRange = isValidJalaliDate(rangeStart) && isValidJalaliDate(rangeEnd) &&
+        normalizeJalaliDateKey(rangeStart) <= normalizeJalaliDateKey(rangeEnd);
+      const shouldLoadDaily = selectedReportType === 'daily' && isValidJalaliDate(reportDate);
+      const shouldLoadDoctor = selectedReportType === 'doctor' && Boolean(selectedDoctorId);
+      const shouldLoadRange = selectedReportType === 'range' && validRange;
+      const [
+        appointmentPageResult, expensePageResult, treatmentPageResult, paymentPageResult,
+        rangeSummaryValue, doctorSummaryValue, dailySummaryValue, debtorPageResult,
+      ] = await Promise.all([
+        shouldLoadDaily
+          ? queryReportAppointments({
+              dateStart: reportDate, dateEnd: reportDate,
+              limit: dailyActivityPageSize, offset: (dailyAppointmentPage - 1) * dailyActivityPageSize,
+            })
+          : Promise.resolve({ records: [] as import('../types').Appointment[], total: 0, hasMore: false }),
+        shouldLoadDaily
+          ? queryReportExpenses({
+              dateStart: reportDate, dateEnd: reportDate,
+              limit: dailyActivityPageSize, offset: (dailyExpensePage - 1) * dailyActivityPageSize,
+            })
+          : Promise.resolve({ records: [] as import('../types').ExpenseRecord[], total: 0, hasMore: false }),
+        shouldLoadDaily
+          ? queryTreatments({
+              dateStart: reportDate, dateEnd: reportDate,
+              limit: dailyActivityPageSize, offset: (dailyTreatmentPage - 1) * dailyActivityPageSize,
+            })
+          : shouldLoadDoctor
+            ? queryTreatments({
+                dateStart: monthlyStart, dateEnd: monthlyEnd, doctorId: selectedDoctorId,
+                limit: doctorReportPageSize, offset: (doctorReportPage - 1) * doctorReportPageSize,
+              })
+            : Promise.resolve({ records: [] as import('../types').TreatmentRecord[], total: 0, hasMore: false }),
+        shouldLoadDaily
+          ? queryPayments({
+              dateStart: reportDate, dateEnd: reportDate,
+              limit: dailyActivityPageSize, offset: (dailyPaymentPage - 1) * dailyActivityPageSize,
+            })
+          : Promise.resolve({ records: [] as import('../types').PaymentRecord[], total: 0, hasMore: false }),
+        shouldLoadRange
+          ? getReportRangeSummary({ rangeStart, rangeEnd })
+          : Promise.resolve(null),
+        shouldLoadDoctor
+          ? getDoctorReportSummary({ doctorId: selectedDoctorId, dateStart: monthlyStart, dateEnd: monthlyEnd })
+          : Promise.resolve(null),
+        shouldLoadDaily
+          ? getReportRangeSummary({ rangeStart: reportDate, rangeEnd: reportDate })
+          : Promise.resolve(null),
+        selectedReportType === 'debtors'
+          ? queryReportDebtors({
+              limit: debtorReportPageSize,
+              offset: (debtorReportPage - 1) * debtorReportPageSize,
+            })
+          : Promise.resolve({ records: [] as import('../types').Patient[], total: 0, balanceTotal: 0, hasMore: false }),
+      ]);
+      if (!active) return;
+      setDailyAppointments(appointmentPageResult.records);
+      setDailyExpenses(expensePageResult.records);
+      setDailyAppointmentTotal(shouldLoadDaily ? appointmentPageResult.total : 0);
+      setDailyExpenseTotal(shouldLoadDaily ? expensePageResult.total : 0);
+      setDailyAppointmentHasMore(shouldLoadDaily && appointmentPageResult.hasMore);
+      setDailyExpenseHasMore(shouldLoadDaily && expensePageResult.hasMore);
+      setReportTreatments([...new Map(treatmentPageResult.records.map(row => [row.id, row])).values()]);
+      setReportPayments([...new Map(paymentPageResult.records.map(row => [row.id, row])).values()]);
+      setDailyTreatmentTotal(shouldLoadDaily ? treatmentPageResult.total : 0);
+      setDailyPaymentTotal(shouldLoadDaily ? paymentPageResult.total : 0);
+      setDailyTreatmentHasMore(shouldLoadDaily && treatmentPageResult.hasMore);
+      setDailyPaymentHasMore(shouldLoadDaily && paymentPageResult.hasMore);
+      if (dailySummaryValue) setDailySummary(dailySummaryValue);
+      else setDailySummary({
+        appointmentCount: 0, treatmentCount: 0, paymentCount: 0, realPaymentCount: 0, discountPaymentCount: 0, insuranceReceiptCount: 0,
+        treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
+        paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
+      });
+      if (rangeSummaryValue) setRangeSummary(rangeSummaryValue);
+      else setRangeSummary({
+        appointmentCount: 0, treatmentCount: 0, paymentCount: 0, realPaymentCount: 0, discountPaymentCount: 0, insuranceReceiptCount: 0,
+        treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
+        paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
+      });
+      if (doctorSummaryValue) setDoctorReportSummary(doctorSummaryValue);
+      else setDoctorReportSummary({
+        recordCount: 0, grossTotal: 0, discountTotal: 0, insuranceShareTotal: 0,
+        patientShareTotal: 0, commissionBase: 0, doctorPaymentDiscount: 0,
+      });
+      setDebtorPatients(debtorPageResult.records);
+      setDebtorReportTotal(debtorPageResult.total);
+      setDebtorBalanceTotal(debtorPageResult.balanceTotal);
+      setDebtorReportHasMore(selectedReportType === 'debtors' && debtorPageResult.hasMore);
+    })().catch(error => {
+      console.error('Could not load report activity for the selected period:', error);
+      if (active) {
+        setActivityError(true);
+        setDailyAppointments([]);
+        setDailyExpenses([]);
+        setReportTreatments([]);
+        setReportPayments([]);
+        setDailyAppointmentTotal(0);
+        setDailyExpenseTotal(0);
+        setDailyTreatmentTotal(0);
+        setDailyPaymentTotal(0);
+        setDailyAppointmentHasMore(false);
+        setDailyExpenseHasMore(false);
+        setDailyTreatmentHasMore(false);
+        setDailyPaymentHasMore(false);
+        setDailySummary({
+          appointmentCount: 0, treatmentCount: 0, paymentCount: 0, realPaymentCount: 0, discountPaymentCount: 0, insuranceReceiptCount: 0,
+          treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
+          paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
+        });
+        setDoctorReportSummary({
+          recordCount: 0, grossTotal: 0, discountTotal: 0, insuranceShareTotal: 0,
+          patientShareTotal: 0, commissionBase: 0, doctorPaymentDiscount: 0,
+        });
+        setRangeSummary({
+          appointmentCount: 0, treatmentCount: 0, paymentCount: 0, realPaymentCount: 0, discountPaymentCount: 0, insuranceReceiptCount: 0,
+          treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
+          paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
+        });
+        setDebtorPatients([]);
+        setDebtorReportTotal(0);
+        setDebtorBalanceTotal(0);
+        setDebtorReportHasMore(false);
+      }
+    }).finally(() => {
+      if (active) setActivityLoading(false);
+    });
+    return () => { active = false; };
+  }, [
+    selectedReportType, rangeStart, rangeEnd, reportDate, selectedMonth, selectedDoctorId, doctorReportPage,
+    dailyAppointmentPage, dailyExpensePage, dailyTreatmentPage, dailyPaymentPage, debtorReportPage,
+    queryReportDebtors, queryReportAppointments, queryReportExpenses, queryTreatments, queryPayments,
+    getDoctorReportSummary, getReportRangeSummary,
+  ]);
+;
 
   // Reports are a composition of separately authorized data sources. The
   // report grant opens the workspace; each source remains filtered by Context
@@ -83,18 +286,18 @@ export const ReportsPage: React.FC = () => {
   // 1. Daily Data
   const normalizeDate = normalizeJalaliDateKey;
   const reportDateKey = normalizeDate(reportDate);
-  const dailyAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === reportDateKey);
-  const dailyTreatments = treatments.filter((t) => t.serviceRole !== 'insurance_claim' && normalizeDate(t.dateJalali) === reportDateKey);
+
+  const dailyTreatments = reportTreatments.filter((t) => t.serviceRole !== 'insurance_claim' && normalizeDate(t.dateJalali) === reportDateKey);
   
   // Real payments (excluding 100% full discount zero receipts)
-  const dailyRealPayments = payments.filter((p) => normalizeDate(p.dateJalali) === reportDateKey && !p.isFullDiscountZeroReceipt && p.netAmount > 0);
+  const dailyRealPayments = reportPayments.filter((p) => normalizeDate(p.dateJalali) === reportDateKey && !p.isFullDiscountZeroReceipt && p.netAmount > 0);
   
   // Discounts and zero receipts (Section 14.14 Table 4)
-  const dailyDiscountsAndZeros = payments.filter((p) => normalizeDate(p.dateJalali) === reportDateKey && (p.isFullDiscountZeroReceipt || (p.discount && p.discount > 0)));
+  const dailyDiscountsAndZeros = reportPayments.filter((p) => normalizeDate(p.dateJalali) === reportDateKey && (p.isFullDiscountZeroReceipt || (p.discount && p.discount > 0)));
   
   // Daily expenses
-  const dailyExpenses = expenses.filter((e) => normalizeDate(e.dateJalali) === reportDateKey);
-  const dailyInsuranceReceipts = insuranceReceipts.filter((receipt) => normalizeDate(receipt.dateJalali) === reportDateKey);
+
+
   const dailyCommissionPayouts = doctorCommissionPayments.filter((payment) => normalizeDate(payment.paidAtJalali.split(' - ')[0]) === reportDateKey);
 
   const rangeStartKey = normalizeDate(rangeStart);
@@ -108,49 +311,46 @@ export const ReportsPage: React.FC = () => {
     const key = normalizeDate(value);
     return rangeIsValid && Boolean(key) && key >= rangeStartKey && key <= rangeEndKey;
   };
-  const rangeAppointments = appointments.filter((item) => isWithinReportRange(item.dateJalali));
-  const rangeTreatments = treatments.filter((item) => item.serviceRole !== 'insurance_claim' && isWithinReportRange(item.dateJalali));
-  const rangePayments = payments.filter((item) => isWithinReportRange(item.dateJalali));
-  const rangeExpenses = expenses.filter((item) => isWithinReportRange(item.dateJalali));
-  const rangeInsuranceReceipts = insuranceReceipts.filter((item) => isWithinReportRange(item.dateJalali));
+
+
+  const rangeDiscountTotal = rangeSummary.treatmentDiscount + rangeSummary.paymentDiscount;
   const rangeTotals = {
-    gross: rangeTreatments.reduce((sum, item) => sum + item.grossAmount, 0),
-    patientShare: rangeTreatments.reduce((sum, item) => sum + item.netPayable, 0),
-    insuranceShare: rangeTreatments.reduce((sum, item) => sum + item.insuranceShare, 0),
-    discounts: sumAppliedDiscounts(rangeTreatments, rangePayments) ?? 0,
-    cash: rangePayments.filter((item) => !item.isFullDiscountZeroReceipt && item.netAmount > 0).reduce((sum, item) => sum + (item.cashAmount || 0), 0),
-    card: rangePayments.filter((item) => !item.isFullDiscountZeroReceipt && item.netAmount > 0).reduce((sum, item) => sum + (item.cardAmount || 0), 0),
-    insuranceReceived: rangeInsuranceReceipts.reduce((sum, item) => sum + item.amount, 0),
-    expenses: rangeExpenses.reduce((sum, item) => sum + item.amount, 0),
+    gross: rangeSummary.treatmentGross,
+    patientShare: rangeSummary.treatmentPatientShare,
+    insuranceShare: rangeSummary.treatmentInsuranceShare,
+    discounts: Number.isSafeInteger(rangeDiscountTotal) ? rangeDiscountTotal : 0,
+    cash: rangeSummary.paymentCash,
+    card: rangeSummary.paymentCard,
+    insuranceReceived: rangeSummary.insuranceReceived,
+    expenses: rangeSummary.expensesTotal,
   };
 
   // Daily Totals (Section 14.14 Table 6)
-  const totalCashCollected = dailyRealPayments.reduce((s, p) => s + (p.cashAmount || 0), 0);
-  const totalCardCollected = dailyRealPayments.reduce((s, p) => s + (p.cardAmount || 0), 0);
-  const totalInsuranceReceived = dailyInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
+  const totalCashCollected = dailySummary.paymentCash;
+  const totalCardCollected = dailySummary.paymentCard;
+  const totalInsuranceReceived = dailySummary.insuranceReceived;
   const totalReceived = totalCashCollected + totalCardCollected + totalInsuranceReceived;
-  const totalTreatmentsGross = dailyTreatments.reduce((s, t) => s + t.grossAmount, 0);
-  const totalTreatmentsDiscounts = sumAppliedDiscounts(dailyTreatments, dailyDiscountsAndZeros) ?? 0;
-  const totalTreatmentsInsShare = dailyTreatments.reduce((s, t) => s + t.insuranceShare, 0);
-  const totalTreatmentsPatientShare = dailyTreatments.reduce((s, t) => s + t.netPayable, 0);
-  const totalExpensesAmount = canViewExpenses ? dailyExpenses.reduce((sum, expense) => sum + expense.amount, 0) : 0;
+  const totalTreatmentsGross = dailySummary.treatmentGross;
+  const dailyDiscountTotal = dailySummary.treatmentDiscount + dailySummary.paymentDiscount;
+  const totalTreatmentsDiscounts = Number.isSafeInteger(dailyDiscountTotal) ? dailyDiscountTotal : 0;
+  const totalTreatmentsInsShare = dailySummary.treatmentInsuranceShare;
+  const totalTreatmentsPatientShare = dailySummary.treatmentPatientShare;
+  const totalExpensesAmount = canViewExpenses ? dailySummary.expensesTotal : 0;
   const netDailyCashFlow = totalReceived - totalExpensesAmount;
 
   // 2. Doctor Performance Data (Section 14.15)
   const currentSelectedDoctor = doctors.find((d) => d.id === selectedDoctorId);
-  const doctorTreatments = selectedDoctorId ? treatments.filter((t) => t.serviceRole !== 'insurance_claim' && t.doctorId === selectedDoctorId && normalizeDate(t.dateJalali).startsWith(selectedMonth)) : [];
-  const docGrossTotal = doctorTreatments.reduce((s, t) => s + t.grossAmount, 0);
-  const docDiscountTotal = doctorTreatments.reduce((s, t) => s + (t.discount || 0), 0);
-  const docNetTotal = doctorTreatments.reduce((s, t) => s + t.netPayable, 0);
-  const docInsShareTotal = doctorTreatments.reduce((s, t) => s + t.insuranceShare, 0);
+  const doctorTreatments = selectedDoctorId ? reportTreatments.filter((t) => t.serviceRole !== 'insurance_claim' && t.doctorId === selectedDoctorId && normalizeDate(t.dateJalali).startsWith(selectedMonth)) : [];
+  const docGrossTotal = doctorReportSummary.grossTotal;
+  const docDiscountTotal = doctorReportSummary.discountTotal;
+  const docNetTotal = doctorReportSummary.patientShareTotal;
+  const docInsShareTotal = doctorReportSummary.insuranceShareTotal;
   const commissionPercent = currentSelectedDoctor?.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE;
-  const docCommissionBase = getPatientCommissionBase(treatments, currentSelectedDoctor?.id || '', selectedMonth);
-  const docPaymentDoctorDiscount = payments.filter((payment) => payment.discount > 0 && (payment.discountCategory === 'doctor' || !payment.discountCategory) && payment.discountDoctorId === currentSelectedDoctor?.id && normalizeDate(payment.dateJalali).startsWith(selectedMonth)).reduce((sum, payment) => sum + payment.discount, 0);
+  const docCommissionBase = doctorReportSummary.commissionBase;
+  const docPaymentDoctorDiscount = doctorReportSummary.doctorPaymentDiscount;
   const docCommissionEarnings = Math.max(0, calculateCommissionAccrual(docCommissionBase, commissionPercent) - docPaymentDoctorDiscount);
 
   // 3. Debtors
-  const canViewPatientBalances = hasPermission(currentUser, 'view_financial_balance');
-  const debtorPatients = canViewPatientBalances ? patients.filter((p) => p.balance > 0) : [];
   const canViewReports = hasPermission(currentUser, 'view_reports');
   const canPrintReports = hasPermission(currentUser, 'print_documents') && canViewReports && hasPermission(currentUser, 'print_reports');
   const canExportReports = canViewReports && hasPermission(currentUser, 'export_reports');
@@ -168,17 +368,17 @@ export const ReportsPage: React.FC = () => {
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const handleExportReport = () => {
+  const handleExportReport = async () => {
     const headers = ['نوع', 'تاریخ', 'شماره پرونده', 'نام بیمار', 'شرح', 'مبلغ کل (ریال)', 'سهم بیمه (ریال)', 'سهم بیمار/دریافت (ریال)'];
     const rows: unknown[][] = [];
-    const addTreatmentRows = (records: typeof treatments) => records.filter(t => t.serviceRole !== 'insurance_claim').forEach(t => rows.push([
+    const addTreatmentRows = (records: typeof reportTreatments) => records.filter(t => t.serviceRole !== 'insurance_claim').forEach(t => rows.push([
       'درمان', t.dateJalali, t.fileNumber, t.patientName, t.serviceName, t.grossAmount,
       t.insuranceShare, t.netPayable,
     ]));
     const addAppointmentRows = (records: typeof appointments) => records.forEach(a => rows.push([
       'نوبت', a.dateJalali, a.fileNumber, a.patientName, a.time + ' · ' + a.status, '', '', '',
     ]));
-    const addPaymentRows = (records: typeof payments) => records.forEach(p => rows.push([
+    const addPaymentRows = (records: typeof reportPayments) => records.forEach(p => rows.push([
       'دریافت', p.dateJalali, p.fileNumber, p.patientName, p.paymentMethod + (p.notes ? ' · ' + p.notes : ''),
       p.grossAmount, '', p.netAmount,
     ]));
@@ -187,43 +387,162 @@ export const ReportsPage: React.FC = () => {
     ]));
 
     switch (selectedReportType) {
-      case 'daily':
-        if (selectedDailyTables.includes('appointments')) addAppointmentRows(dailyAppointments);
-        if (selectedDailyTables.includes('treatments')) addTreatmentRows(dailyTreatments);
-        if (selectedDailyTables.includes('payments')) addPaymentRows(dailyRealPayments);
-        if (selectedDailyTables.includes('discounts')) {
-          dailyDiscountsAndZeros.forEach(p => rows.push([
-            'تخفیف/صفر', p.dateJalali, p.fileNumber, p.patientName, p.notes || 'تخفیف ثبت‌شده',
-            p.grossAmount, '', p.discount,
-          ]));
+      case 'daily': {
+        if (selectedDailyTables.includes('appointments')) {
+          const allDailyAppointments: import('../types').Appointment[] = [];
+          let offset = 0;
+          let hasMore = true;
+          while (hasMore) {
+            const page = await queryReportAppointments({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset });
+            allDailyAppointments.push(...page.records);
+            offset += page.records.length;
+            hasMore = page.hasMore;
+            if (page.records.length === 0) break;
+          }
+          addAppointmentRows(allDailyAppointments);
         }
-        if (selectedDailyTables.includes('expenses') && canViewExpenses) addExpenseRows(dailyExpenses);
-        dailyInsuranceReceipts.forEach(receipt => rows.push([
+        if (selectedDailyTables.includes('treatments')) {
+          const allDailyTreatments: import('../types').TreatmentRecord[] = [];
+          let offset = 0;
+          let hasMore = true;
+          while (hasMore) {
+            const page = await queryTreatments({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset });
+            allDailyTreatments.push(...page.records);
+            offset += page.records.length;
+            hasMore = page.hasMore;
+            if (page.records.length === 0) break;
+          }
+          addTreatmentRows(allDailyTreatments);
+        }
+        if (selectedDailyTables.includes('payments') || selectedDailyTables.includes('discounts')) {
+          const allDailyPayments: import('../types').PaymentRecord[] = [];
+          let offset = 0;
+          let hasMore = true;
+          while (hasMore) {
+            const page = await queryPayments({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset });
+            allDailyPayments.push(...page.records);
+            offset += page.records.length;
+            hasMore = page.hasMore;
+            if (page.records.length === 0) break;
+          }
+          if (selectedDailyTables.includes('payments')) {
+            addPaymentRows(allDailyPayments.filter(payment => !payment.isFullDiscountZeroReceipt && payment.netAmount > 0));
+          }
+          if (selectedDailyTables.includes('discounts')) {
+            allDailyPayments.filter(payment => payment.isFullDiscountZeroReceipt || (payment.discount || 0) > 0)
+              .forEach(payment => rows.push([
+                'تخفیف/صفر', payment.dateJalali, payment.fileNumber, payment.patientName,
+                payment.notes || 'تخفیف ثبت‌شده', payment.grossAmount, '', payment.discount,
+              ]));
+          }
+        }
+        if (selectedDailyTables.includes('expenses') && canViewExpenses) {
+          const allDailyExpenses: import('../types').ExpenseRecord[] = [];
+          let offset = 0;
+          let hasMore = true;
+          while (hasMore) {
+            const page = await queryReportExpenses({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset });
+            allDailyExpenses.push(...page.records);
+            offset += page.records.length;
+            hasMore = page.hasMore;
+            if (page.records.length === 0) break;
+          }
+          addExpenseRows(allDailyExpenses);
+        }
+        const allDailyInsuranceReceipts: import('../types').InsuranceReceiptRecord[] = [];
+        {
+          let offset = 0;
+          let hasMore = true;
+          while (hasMore) {
+            const page = await queryReportInsuranceReceipts({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset });
+            allDailyInsuranceReceipts.push(...page.records);
+            offset += page.records.length;
+            hasMore = page.hasMore;
+            if (page.records.length === 0) break;
+          }
+        }
+        allDailyInsuranceReceipts.forEach(receipt => rows.push([
           'دریافت بیمه', receipt.dateJalali, receipt.fileNumber, receipt.patientName, receipt.insurerName,
           receipt.amount, receipt.amount, '',
         ]));
         break;
-      case 'doctor':
-        addTreatmentRows(doctorTreatments);
+      }
+      case 'doctor': {
+        const treatmentRows: import('../types').TreatmentRecord[] = [];
+        let offset = 0;
+        let hasMore = true;
+        while (hasMore) {
+          const page = await queryTreatments({
+            doctorId: selectedDoctorId,
+            dateStart: selectedMonth + '/01',
+            dateEnd: selectedMonth + '/31',
+            limit: 200,
+            offset,
+          });
+          treatmentRows.push(...page.records);
+          offset += page.records.length;
+          hasMore = page.hasMore;
+          if (page.records.length === 0) break;
+        }
+        addTreatmentRows(treatmentRows);
         break;
-      case 'debtors':
-        debtorPatients.forEach(patient => rows.push([
-          'بدهی بیمار', '', patient.fileNumber, patient.firstName + ' ' + patient.lastName,
-          patient.mobile || '', patient.balance, '', patient.balance,
-        ]));
+      }
+      case 'debtors': {
+        let offset = 0;
+        let hasMore = true;
+        while (hasMore) {
+          const page = await queryReportDebtors({ limit: 200, offset });
+          page.records.forEach(patient => rows.push([
+            'بدهی بیمار', '', patient.fileNumber, patient.firstName + ' ' + patient.lastName,
+            patient.mobile || '', patient.balance, '', patient.balance,
+          ]));
+          offset += page.records.length;
+          hasMore = page.hasMore;
+          if (page.records.length === 0) break;
+        }
         break;
+      }
       case 'claims':
         claims.forEach(claim => rows.push([
           'مطالبه بیمه', claim.submissionDateJalali || claim.decisionDateJalali || claim.closedAtJalali || '', claim.fileNumber, claim.patientName,
           claim.serviceName + ' · ' + claim.status, claim.claimedAmount, claim.expectedInsuranceAmount ?? claim.claimedAmount, '',
         ]));
         break;
-      case 'range':
-        addAppointmentRows(rangeAppointments);
-        addTreatmentRows(rangeTreatments);
-        addPaymentRows(rangePayments);
-        if (canViewExpenses) addExpenseRows(rangeExpenses);
+      case 'range': {
+        const collectAllPages = async <T,>(
+          fetchPage: (offset: number) => Promise<{ records: T[]; hasMore: boolean }>,
+        ): Promise<T[]> => {
+          const records: T[] = [];
+          let offset = 0;
+          let hasMore = true;
+          while (hasMore) {
+            const page = await fetchPage(offset);
+            records.push(...page.records);
+            offset += page.records.length;
+            hasMore = page.hasMore;
+            if (page.records.length === 0) break;
+          }
+          return records;
+        };
+        const [appointmentRows, treatmentRows, paymentRows, expenseRows, receiptRows] = await Promise.all([
+          collectAllPages(offset => queryReportAppointments({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset })),
+          collectAllPages(offset => queryTreatments({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset })),
+          collectAllPages(offset => queryPayments({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset })),
+          canViewExpenses
+            ? collectAllPages(offset => queryReportExpenses({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset }))
+            : Promise.resolve([] as import('../types').ExpenseRecord[]),
+          collectAllPages(offset => queryReportInsuranceReceipts({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset })),
+        ]);
+        addAppointmentRows(appointmentRows);
+        addTreatmentRows(treatmentRows);
+        addPaymentRows(paymentRows);
+        if (canViewExpenses) addExpenseRows(expenseRows);
+        receiptRows.forEach(receipt => rows.push([
+          'دریافت بیمه', receipt.dateJalali, receipt.fileNumber, receipt.patientName, receipt.insurerName,
+          receipt.amount, receipt.amount, '',
+        ]));
         break;
+      }
       case 'organizations':
         organizationInstallmentDues.forEach(group => group.items.forEach(item => rows.push([
           'قسط سازمان', item.dueDateJalali, item.fileNumber, item.patientName,
@@ -254,7 +573,7 @@ export const ReportsPage: React.FC = () => {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" aria-busy={activityLoading}>
       {/* Top Header */}
       <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -309,7 +628,7 @@ export const ReportsPage: React.FC = () => {
             selectedReportType === 'debtors' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
-          <span>صورت بیماران بدهکار ({toPersianDigits(debtorPatients.length)})</span>
+          <span>صورت بیماران بدهکار ({toPersianDigits(debtorReportTotal)})</span>
         </button>
         <button
           onClick={() => setSelectedReportType('claims')}
@@ -604,7 +923,7 @@ export const ReportsPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Clock className="text-[#59A7F5]" size={16} />
                 <h3 className="text-sm font-bold text-[#F4F3F8]">
-                  جدول ۱: ریز نوبت‌های روز ({toPersianDigits(dailyAppointments.length)} نوبت)
+                  جدول ۱: ریز نوبت‌های روز ({toPersianDigits(dailySummary.appointmentCount)} نوبت)
                 </h3>
               </div>
               <span className="text-xs text-[#85869A]">شامل ساعت، نام بیمار، پزشک، وضعیت و ثبت‌کننده</span>
@@ -656,6 +975,19 @@ export const ReportsPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+              <span className="text-[#85869A]">
+                {toPersianDigits(dailyAppointments.length)} نوبت در این صفحه از {toPersianDigits(dailyAppointmentTotal)} نوبت · صفحه {toPersianDigits(dailyAppointmentPage)}
+              </span>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={dailyAppointmentPage <= 1 || activityLoading}
+                  onClick={() => setDailyAppointmentPage(page => Math.max(1, page - 1))}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                <button type="button" disabled={!dailyAppointmentHasMore || activityLoading}
+                  onClick={() => setDailyAppointmentPage(page => page + 1)}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+              </div>
+            </div>
           </div>
 
           {/* TABLE 2: TREATMENTS BREAKDOWN (Section 14.14 Item 2) */}
@@ -664,7 +996,7 @@ export const ReportsPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <FileText className="text-[#59A7F5]" size={16} />
                 <h3 className="text-sm font-bold text-[#F4F3F8]">
-                  جدول ۲: ریز خدمات و درمان‌های انجام شده ({toPersianDigits(dailyTreatments.length)} مورد)
+                  جدول ۲: ریز خدمات و درمان‌های انجام شده ({toPersianDigits(dailySummary.treatmentCount)} مورد)
                 </h3>
               </div>
               <span className="text-xs text-[#85869A]">تفکیک پزشک معالج، ثبت‌کننده سند و سهم‌های مالی</span>
@@ -716,6 +1048,19 @@ export const ReportsPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+              <span className="text-[#85869A]">
+                {toPersianDigits(dailyTreatments.length)} مورد در این صفحه از {toPersianDigits(dailyTreatmentTotal)} درمان · صفحه {toPersianDigits(dailyTreatmentPage)}
+              </span>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={dailyTreatmentPage <= 1 || activityLoading}
+                  onClick={() => setDailyTreatmentPage(page => Math.max(1, page - 1))}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                <button type="button" disabled={!dailyTreatmentHasMore || activityLoading}
+                  onClick={() => setDailyTreatmentPage(page => page + 1)}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+              </div>
+            </div>
           </div>
 
           {/* TABLE 3: RECEIPTS (CASH & POS) (Section 14.14 Item 3) */}
@@ -724,7 +1069,7 @@ export const ReportsPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <DollarSign className="text-[#2EC4A6]" size={16} />
                 <h3 className="text-sm font-bold text-[#F4F3F8]">
-                  جدول ۳: ریز دریافت‌ها و رسیدهای صندوق ({toPersianDigits(dailyRealPayments.length)} ریالراکنش وصولی)
+                  جدول ۳: ریز دریافت‌های واقعی صندوق ({toPersianDigits(dailySummary.realPaymentCount)} رسید)
                 </h3>
               </div>
               <span className="text-xs text-[#85869A]">نقد و کارت‌خوان (بدون احتساب رسیدهای تخفیف صفر)</span>
@@ -778,7 +1123,7 @@ export const ReportsPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Gift className="text-amber-400" size={16} />
                 <h3 className="text-sm font-bold text-[#F4F3F8]">
-                  جدول ۴: ریز تخفیف‌ها و تسویه‌های صفر ({toPersianDigits(dailyDiscountsAndZeros.length)} مورد)
+                  جدول ۴: ریز تخفیف‌ها و تسویه‌های صفر ({toPersianDigits(dailySummary.discountPaymentCount)} مورد)
                 </h3>
               </div>
               <span className="text-xs text-[#85869A]">رسید صفر ۱۰۰٪ تخفیف (بدون اضافه شدن به مانده صندوق)</span>
@@ -830,6 +1175,19 @@ export const ReportsPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+              <span className="text-[#85869A]">
+                {toPersianDigits(reportPayments.length)} رسید در این صفحه از {toPersianDigits(dailyPaymentTotal)} رسید · صفحه {toPersianDigits(dailyPaymentPage)}
+              </span>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={dailyPaymentPage <= 1 || activityLoading}
+                  onClick={() => setDailyPaymentPage(page => Math.max(1, page - 1))}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                <button type="button" disabled={!dailyPaymentHasMore || activityLoading}
+                  onClick={() => setDailyPaymentPage(page => page + 1)}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+              </div>
+            </div>
           </div>
 
           {/* TABLE 5: EXPENSES BREAKDOWN (Section 14.14 Item 5 - Authorized Roles Only) */}
@@ -839,7 +1197,7 @@ export const ReportsPage: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <TrendingUp className="text-[#EF5B6B]" size={16} />
                   <h3 className="text-sm font-bold text-[#F4F3F8]">
-                    جدول ۵: ریز هزینه‌های پرداخت‌شده مطب ({toPersianDigits(dailyExpenses.length)} هزینه)
+                    جدول ۵: ریز هزینه‌های پرداخت‌شده مطب ({toPersianDigits(dailyExpenseTotal)} هزینه)
                   </h3>
                 </div>
                 <span className="text-xs text-[#2EC4A6] flex items-center gap-1">
@@ -878,6 +1236,19 @@ export const ReportsPage: React.FC = () => {
                   </tbody>
                 </table>
               </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+                <span className="text-[#85869A]">
+                  {toPersianDigits(dailyExpenses.length)} هزینه در این صفحه از {toPersianDigits(dailyExpenseTotal)} هزینه · صفحه {toPersianDigits(dailyExpensePage)}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button type="button" disabled={dailyExpensePage <= 1 || activityLoading}
+                    onClick={() => setDailyExpensePage(page => Math.max(1, page - 1))}
+                    className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                  <button type="button" disabled={!dailyExpenseHasMore || activityLoading}
+                    onClick={() => setDailyExpensePage(page => page + 1)}
+                    className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+                </div>
+              </div>
             </div>
           ) : (
             <div data-daily-table="expenses" data-print-visible={selectedDailyTables.includes('expenses')} className="bg-[#242631]/50 border border-dashed border-[#3D4050] rounded-2xl p-4 text-center text-xs text-[#85869A] flex items-center justify-center gap-2">
@@ -892,10 +1263,10 @@ export const ReportsPage: React.FC = () => {
         <div className="space-y-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
             {[
-              ['تعداد نوبت‌ها', rangeAppointments.length],
-              ['تعداد خدمات ثبت‌شده', rangeTreatments.length],
-              ['تعداد رسیدها', rangePayments.length],
-              ['تعداد وصولی بیمه', rangeInsuranceReceipts.length],
+              ['تعداد نوبت‌ها', rangeSummary.appointmentCount],
+              ['تعداد خدمات ثبت‌شده', rangeSummary.treatmentCount],
+              ['تعداد رسیدها', rangeSummary.paymentCount],
+              ['تعداد وصولی بیمه', rangeSummary.insuranceReceiptCount],
             ].map(([label, value]) => (
               <div key={label} className="rounded-xl border border-[#3D4050] bg-[#242631] p-4">
                 <div className="text-[#85869A]">{label}</div>
@@ -987,7 +1358,7 @@ export const ReportsPage: React.FC = () => {
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E]">
                 <span className="text-[#85869A]">تعداد کل درمان‌ها:</span>
                 <div className="text-base font-bold text-[#F4F3F8] mt-1 tabular-nums">
-                  {toPersianDigits(doctorTreatments.length)} خدمت
+                  {toPersianDigits(doctorReportSummary.recordCount)} خدمت
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E]">
@@ -1019,9 +1390,10 @@ export const ReportsPage: React.FC = () => {
 
           {/* Full Doctor Treatments Breakdown (Section 14.15) */}
           <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+            {activityError && <p role="alert" className="rounded-lg border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-3 text-xs text-[#F4B3BA]">دریافت گزارش انجام نشد؛ ارقام این صفحه قابل اتکا نیستند. پس از بررسی اتصال دیتابیس دوباره تلاش کنید.</p>}
             <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
               <h4 className="text-sm font-bold text-[#F4F3F8]">
-                ریز کامل اسناد و درمان‌های دندان‌پزشک معالج ({toPersianDigits(doctorTreatments.length)} مورد)
+                ریز درمان‌های دندان‌پزشک معالج ({toPersianDigits(doctorReportSummary.recordCount)} مورد)
               </h4>
               <span className="text-xs text-[#85869A]">تفکیک ناخالص، تخفیف، سهم بیمه و ثبت‌کننده</span>
             </div>
@@ -1090,6 +1462,19 @@ export const ReportsPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+              <span className="text-[#85869A]">
+                {toPersianDigits(doctorTreatments.length)} مورد در این صفحه از {toPersianDigits(doctorReportSummary.recordCount)} درمان · صفحه {toPersianDigits(doctorReportPage)}
+              </span>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={doctorReportPage <= 1 || activityLoading}
+                  onClick={() => setDoctorReportPage(page => Math.max(1, page - 1))}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                <button type="button" disabled={doctorReportPage * doctorReportPageSize >= doctorReportSummary.recordCount || activityLoading}
+                  onClick={() => setDoctorReportPage(page => page + 1)}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -1101,12 +1486,12 @@ export const ReportsPage: React.FC = () => {
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <h4 className="text-sm font-bold text-[#EF5B6B]">
-              لیست تفصیلی بیماران دارای مانده بدهی ({toPersianDigits(debtorPatients.length)} پرونده)
+              لیست تفصیلی بیماران دارای مانده بدهی ({toPersianDigits(debtorReportTotal)} پرونده)
             </h4>
             <span className="text-xs text-[#85869A]">
               مجموع کل مطالبات از بیماران:{' '}
               <strong className="text-[#EF5B6B] tabular-nums">
-                {formatRial(debtorPatients.reduce((s, p) => s + p.balance, 0))} ریال
+                {formatRial(debtorBalanceTotal)} ریال
               </strong>
             </span>
           </div>
@@ -1134,8 +1519,24 @@ export const ReportsPage: React.FC = () => {
                     <td className="py-3 font-bold text-[#EF5B6B] tabular-nums text-sm">{formatRial(p.balance)} ریال</td>
                   </tr>
                 ))}
+                {debtorPatients.length === 0 && <tr><td colSpan={6} className="py-6 text-center text-[#85869A]">{activityLoading ? 'در حال دریافت فهرست بدهکاران...' : 'پرونده بدهکار پیدا نشد.'}</td></tr>}
               </tbody>
             </table>
+          </div>
+          <div className="flex items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+            <span className="text-[#85869A]">
+              {toPersianDigits(debtorPatients.length)} پرونده در این صفحه از {toPersianDigits(debtorReportTotal)} · صفحه {toPersianDigits(debtorReportPage)}
+              {activityLoading ? ' · در حال دریافت...' : ''}
+              {activityError ? ' · خطا در دریافت اطلاعات' : ''}
+            </span>
+            <div className="flex items-center gap-2">
+              <button type="button" disabled={debtorReportPage <= 1 || activityLoading}
+                onClick={() => setDebtorReportPage(page => Math.max(1, page - 1))}
+                className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+              <button type="button" disabled={!debtorReportHasMore || activityLoading}
+                onClick={() => setDebtorReportPage(page => page + 1)}
+                className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+            </div>
           </div>
         </div>
       )}

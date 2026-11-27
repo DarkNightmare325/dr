@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   CreditCard,
@@ -21,7 +21,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { canManageInstallments as hasInstallmentManagement, canRecordInstallmentPayment as canRecordInstallmentAccess, canViewAllInstallments as canViewAllPlans, filterClinicActivityForUser, hasPermission } from '../utils/authorization';
+import { canManageInstallments as hasInstallmentManagement, canRecordInstallmentPayment as canRecordInstallmentAccess, canViewAllInstallments as canViewAllPlans, hasPermission } from '../utils/authorization';
 import { toPersianDigits, formatRial, formatCurrencyWithCommas, parseRialInput, getCurrentJalaliDate, getCurrentTehranTime, getDaysInJalaliMonth, toEnglishDigits } from '../utils/jalali';
 import { InstallmentPlan, Patient, PaymentRecord } from '../types';
 import { calculateInstallmentAmounts } from '../utils/financialValidation';
@@ -30,9 +30,10 @@ export const PaymentsPage: React.FC = () => {
   const {
     activePatient,
     setActivePatient,
-    patients,
-    searchPatients,
-    payments,
+    queryPatients,
+    getPatientByFileNumber,
+    getLatestPayments,
+    queryPayments,
     addPayment,
     updatePayment,
     deletePayment,
@@ -46,9 +47,37 @@ export const PaymentsPage: React.FC = () => {
     staffList,
   } = useClinic();
 
+  const [latestClinicPayments, setLatestClinicPayments] = useState<PaymentRecord[]>([]);
+  const addLatestClinicPayment = (record: PaymentRecord) => {
+    setLatestClinicPayments(previous =>
+      [record, ...previous.filter(item => item.id !== record.id)].slice(0, 10)
+    );
+  };
+  const updateLatestClinicPayment = (record: PaymentRecord) => {
+    setLatestClinicPayments(previous => previous.map(item => item.id === record.id ? record : item));
+  };
+  const removeLatestClinicPayment = (id: string) => {
+    setLatestClinicPayments(previous => previous.filter(item => item.id !== id));
+  };
+  useEffect(() => {
+    let active = true;
+    getLatestPayments().then((rows) => {
+      if (active) setLatestClinicPayments(rows);
+    }).catch((error) => {
+      console.error('Could not load latest clinic payments:', error);
+      if (active) setLatestClinicPayments([]);
+    });
+    return () => { active = false; };
+  }, [getLatestPayments]);
+
   const [lookupQuery, setLookupQuery] = useState('');
   const [lookupError, setLookupError] = useState('');
   const [lookupResults, setLookupResults] = useState<Patient[]>([]);
+  const [lookupTotal, setLookupTotal] = useState(0);
+  const [lookupPage, setLookupPage] = useState(1);
+  const [lookupHasMore, setLookupHasMore] = useState(false);
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const lookupPageSize = 25;
 
   // Payment Form State (starts blank)
   const [cashAmount, setCashAmount] = useState('');
@@ -92,6 +121,83 @@ export const PaymentsPage: React.FC = () => {
   // Section 14.6: Secretary restriction - only manager and accountant see full installment management
   const canCreatePayments = hasPermission(currentUser, 'create_payments');
   const canDeletePayments = hasPermission(currentUser, 'delete_payments');
+  const [installmentReceiptRows, setInstallmentReceiptRows] = useState<PaymentRecord[]>([]);
+  const [installmentReceiptLookup, setInstallmentReceiptLookup] = useState<Record<string, {
+    loaded: boolean; loading: boolean; hasMore: boolean; total: number; loadedCount: number; error: boolean;
+  }>>({});
+  const installmentReceiptRequestsRef = useRef(new Set<string>());
+  const installmentReceiptAccessEpochRef = useRef(0);
+  useEffect(() => {
+    if (canDeletePayments) return;
+    installmentReceiptAccessEpochRef.current += 1;
+    setInstallmentReceiptRows([]);
+    setInstallmentReceiptLookup({});
+    installmentReceiptRequestsRef.current.clear();
+  }, [canDeletePayments]);
+
+  const loadInstallmentReceipts = async (planId: string, installmentId: string) => {
+    if (!canDeletePayments) return;
+    const key = planId + ':' + installmentId;
+    if (installmentReceiptRequestsRef.current.has(key)) return;
+    const lookup = installmentReceiptLookup[key];
+    if (lookup?.loaded && !lookup.hasMore) return;
+    const offset = lookup?.loadedCount ?? 0;
+    installmentReceiptRequestsRef.current.add(key);
+    const accessEpoch = installmentReceiptAccessEpochRef.current;
+    setInstallmentReceiptLookup(previous => ({
+      ...previous,
+      [key]: { loaded: previous[key]?.loaded || false, loading: true, hasMore: previous[key]?.hasMore || false,
+        total: previous[key]?.total || 0, loadedCount: previous[key]?.loadedCount || 0, error: false },
+    }));
+    try {
+      const page = await queryPayments({
+        installmentPaymentKind: 'installment',
+        installmentPlanId: planId,
+        installmentId,
+        limit: 50,
+        offset,
+      });
+      if (accessEpoch !== installmentReceiptAccessEpochRef.current || !canDeletePayments) return;
+      setInstallmentReceiptRows(previous => [
+        ...previous,
+        ...page.records.filter(record => !previous.some(item => item.id === record.id)),
+      ]);
+      setInstallmentReceiptLookup(previous => ({
+        ...previous,
+        [key]: { loaded: true, loading: false, hasMore: page.hasMore, total: page.total,
+          loadedCount: offset + page.records.length, error: false },
+      }));
+    } catch (error) {
+      if (accessEpoch !== installmentReceiptAccessEpochRef.current || !canDeletePayments) return;
+      console.error('Could not load receipts for selected installment:', error);
+      setInstallmentReceiptLookup(previous => ({
+        ...previous,
+        [key]: { loaded: previous[key]?.loaded || false, loading: false, hasMore: previous[key]?.hasMore || false,
+          total: previous[key]?.total || 0, loadedCount: previous[key]?.loadedCount || 0, error: true },
+      }));
+    } finally {
+      installmentReceiptRequestsRef.current.delete(key);
+    }
+  };
+
+  const rememberInstallmentReceipt = (receipt: PaymentRecord) => {
+    setInstallmentReceiptRows(previous => [receipt, ...previous.filter(item => item.id !== receipt.id)]);
+    if (receipt.installmentPaymentKind !== 'installment' || !receipt.installmentPlanId || !receipt.installmentId) return;
+    const key = receipt.installmentPlanId + ':' + receipt.installmentId;
+    setInstallmentReceiptLookup(previous => {
+      const current = previous[key];
+      if (!current?.loaded) return previous;
+      return {
+        ...previous,
+        [key]: {
+          ...current,
+          total: current.total + 1,
+          loadedCount: current.loadedCount + 1,
+        },
+      };
+    });
+  };
+
   const canEditPayments = hasPermission(currentUser, 'edit_payments');
   const canRecordRestrictedInstallments = canRecordInstallmentAccess(currentUser);
   const canManageInstallments = hasInstallmentManagement(currentUser);
@@ -123,25 +229,43 @@ export const PaymentsPage: React.FC = () => {
     setLookupError('');
   };
 
-  const handleLookup = () => {
+  const handleLookup = async (pageNumber = 1) => {
+    const query = lookupQuery.trim();
     setLookupError('');
-    if (!lookupQuery.trim()) {
+    if (!query) {
       handleClearPatient();
       setLookupResults([]);
+      setLookupTotal(0);
+      setLookupHasMore(false);
       setLookupError('لطفاً شماره پرونده، کد ملی یا نام بیمار را وارد کنید.');
       return;
     }
-    const result = searchPatients(lookupQuery);
-    const activeMatches = result.patients.filter((patient) => patient.isActive);
-    if (activeMatches.length === 1) {
-      selectLookupPatient(activeMatches[0]);
-    } else if (activeMatches.length > 1) {
-      setActivePatient(null);
-      setLookupResults(activeMatches);
-      setLookupError('چند پرونده پیدا شد؛ بیمار موردنظر را انتخاب کنید.');
-    } else {
+    setLookupLoading(true);
+    try {
+      const result = await queryPatients({
+        query, includeInactive: false, limit: lookupPageSize,
+        offset: (pageNumber - 1) * lookupPageSize,
+      });
+      const activeMatches = result.records.filter(patient => patient.isActive);
+      setLookupTotal(result.total);
+      setLookupHasMore(result.hasMore);
+      setLookupPage(pageNumber);
+      if (result.total === 1 && activeMatches.length === 1) {
+        selectLookupPatient(activeMatches[0]);
+      } else if (activeMatches.length > 0) {
+        setActivePatient(null);
+        setLookupResults(activeMatches);
+        setLookupError('چند پرونده پیدا شد؛ بیمار موردنظر را انتخاب کنید.');
+      } else {
+        handleClearPatient();
+        setLookupResults([]);
+        setLookupError('پرونده فعال بیمار پیدا نشد.');
+      }
+    } catch (error) {
       handleClearPatient();
-      setLookupError(result.error || 'پرونده فعال بیمار پیدا نشد.');
+      setLookupError(error instanceof Error ? error.message : 'جستجوی پرونده ناموفق بود.');
+    } finally {
+      setLookupLoading(false);
     }
   };
 
@@ -246,6 +370,7 @@ export const PaymentsPage: React.FC = () => {
       alert('روز کاری بسته است؛ برای ثبت دریافت وجه ابتدا مدیر مطب باید روز کاری را بازگشایی کند.');
       return;
     }
+    addLatestClinicPayment(recorded);
     setPrintedReceipt(recorded);
     setCashAmount('');
     setCardAmount('');
@@ -326,7 +451,7 @@ export const PaymentsPage: React.FC = () => {
       alert('ایجاد طرح اقساط انجام نشد؛ مانده حساب و وضعیت روز کاری را بررسی کنید.');
       return;
     }
-    if (result.receipt) setPrintedReceipt(result.receipt);
+    if (result.receipt) { addLatestClinicPayment(result.receipt); setPrintedReceipt(result.receipt); }
     alert('برنامه اقساط با موفقیت ثبت شد.');
     setIsPlanModalOpen(false);
   };
@@ -369,6 +494,10 @@ export const PaymentsPage: React.FC = () => {
       alert('ویرایش رسید انجام نشد؛ مجوز، مبالغ و اطلاعات پرداخت را بررسی کنید.');
       return;
     }
+    updateLatestClinicPayment({ ...editingPayment, netAmount, grossAmount: netAmount + editingPayment.discount,
+      cashAmount, cardAmount, paymentMethod: editPaymentForm.paymentMethod.trim(),
+      trackingNumber: editPaymentForm.trackingNumber.trim(), dateJalali: editPaymentForm.dateJalali.trim(),
+      time: editPaymentForm.time.trim(), notes: editPaymentForm.notes.trim() });
     setEditingPayment(null);
     alert('رسید پرداخت با موفقیت اصلاح شد و تغییر مانده بیمار ثبت گردید.');
   };
@@ -393,10 +522,25 @@ export const PaymentsPage: React.FC = () => {
       alert('حذف رسید انجام نشد؛ مجوز و مانده مربوط به بیمار یا قسط را بررسی کنید.');
       return;
     }
+    setInstallmentReceiptRows(previous => previous.filter(item => item.id !== payment.id));
+    if (isInstallment && payment.installmentPlanId && payment.installmentId) {
+      const key = payment.installmentPlanId + ':' + payment.installmentId;
+      setInstallmentReceiptLookup(previous => {
+        const current = previous[key];
+        if (!current?.loaded) return previous;
+        return {
+          ...previous,
+          [key]: {
+            ...current,
+            total: Math.max(0, current.total - 1),
+            loadedCount: Math.max(0, current.loadedCount - 1),
+          },
+        };
+      });
+    }
+    removeLatestClinicPayment(payment.id);
     alert(isInstallment ? 'رسید قسط حذف شد و مانده همان قسط اصلاح گردید.' : 'رسید حذف شد و مانده حساب بیمار اصلاح گردید.');
   };
-
-  const clinicPayments = filterClinicActivityForUser(currentUser, payments, 'view_all_payments', getCurrentJalaliDate());
 
   const patientPlans = activePatient
     ? installmentPlans.filter((p) => p.fileNumber === activePatient.fileNumber)
@@ -420,7 +564,10 @@ export const PaymentsPage: React.FC = () => {
 
   const payOrganizationDueItem = (item: (typeof organizationInstallmentDues)[number]['items'][number]) => {
     if (organizationDuePaymentMethod === 'cash') {
-      return payInstallment(item.planId, item.installmentId, item.remaining, 'cash');
+      return payInstallment(item.planId, item.installmentId, item.remaining, 'cash', undefined, undefined, (receipt) => {
+        addLatestClinicPayment(receipt);
+        rememberInstallmentReceipt(receipt);
+      });
     }
     const channel = organizationDuePaymentMethod === 'bank'
       ? paymentChannelOptions.find((option) => /بانک|انتقال/i.test(option.label))?.label
@@ -435,7 +582,10 @@ export const PaymentsPage: React.FC = () => {
       alert('برای پرداخت غیرنقدی، شماره پیگیری یا شماره مرجع الزامی است.');
       return false;
     }
-    return payInstallment(item.planId, item.installmentId, item.remaining, 'card', channel, organizationDueTrackingNumber.trim());
+    return payInstallment(item.planId, item.installmentId, item.remaining, 'card', channel, organizationDueTrackingNumber.trim(), (receipt) => {
+      addLatestClinicPayment(receipt);
+      rememberInstallmentReceipt(receipt);
+    });
   };
 
   const handleInstallmentPayment = (planId: string, installmentId: string, remaining: number) => {
@@ -455,7 +605,11 @@ export const PaymentsPage: React.FC = () => {
       alert('شماره پیگیری کارتخوان برای پرداخت قسط الزامی است.');
       return;
     }
-    const success = payInstallment(planId, installmentId, amount, selectedMethod, selectedChannel, selectedTracking, (receipt) => setPrintedReceipt(receipt));
+    const success = payInstallment(planId, installmentId, amount, selectedMethod, selectedChannel, selectedTracking, (receipt) => {
+      addLatestClinicPayment(receipt);
+      setPrintedReceipt(receipt);
+      rememberInstallmentReceipt(receipt);
+    });
     if (!success) {
       alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد یا اطلاعات پرداخت معتبر نباشد.');
       return;
@@ -486,7 +640,7 @@ export const PaymentsPage: React.FC = () => {
               className="w-full sm:w-[240px] h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
             />
             <button
-              onClick={handleLookup}
+              onClick={() => { void handleLookup(); }}
               className="h-10 px-4 bg-[#59A7F5] hover:bg-[#4B96E2] text-white text-xs font-semibold rounded-xl shrink-0 cursor-pointer"
             >
               بارگذاری مالی
@@ -508,6 +662,17 @@ export const PaymentsPage: React.FC = () => {
                 <span className="text-[11px] text-[#A6A5B5]">پرونده {toPersianDigits(patient.fileNumber)} · {toPersianDigits(patient.mobile || '')}</span>
               </button>
             ))}
+            <div className="flex items-center justify-between gap-2 border-t border-[#30323E] pt-2 text-[10px] text-[#85869A]">
+              <span>{toPersianDigits(lookupResults.length)} مورد از {toPersianDigits(lookupTotal)} · صفحه {toPersianDigits(lookupPage)} {lookupLoading ? '· در حال دریافت...' : ''}</span>
+              <div className="flex items-center gap-1.5">
+                <button type="button" disabled={lookupPage <= 1 || lookupLoading}
+                  onClick={() => handleLookup(lookupPage - 1)}
+                  className="rounded-lg bg-[#343644] px-2 py-1.5 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                <button type="button" disabled={!lookupHasMore || lookupLoading}
+                  onClick={() => handleLookup(lookupPage + 1)}
+                  className="rounded-lg bg-[#343644] px-2 py-1.5 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -873,7 +1038,7 @@ export const PaymentsPage: React.FC = () => {
 
           <div className="grid grid-cols-1 gap-4">
             {visiblePatientPlans.map((plan) => {
-              const patientRecord = patients.find((patient) => patient.fileNumber === plan.fileNumber);
+              const patientRecord = getPatientByFileNumber(plan.fileNumber);
               return (
               <div key={plan.id} className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-3 text-xs">
                 <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
@@ -957,14 +1122,24 @@ export const PaymentsPage: React.FC = () => {
                             <td className="px-3 py-2">
                               {inst.status === 'paid' ? (
                                 (() => {
-                                  const linkedReceipts = canDeletePayments ? payments.filter((item) =>
+                                  const receiptKey = plan.id + ':' + inst.id;
+                                  const receiptState = installmentReceiptLookup[receiptKey];
+                                  const linkedReceipts = canDeletePayments ? installmentReceiptRows.filter((item) =>
                                     item.installmentPaymentKind === 'installment' && item.installmentPlanId === plan.id && item.installmentId === inst.id
                                   ) : [];
-                                  return linkedReceipts.length > 0 ? (
+                                  if (!canDeletePayments) return <span className="text-[10px] text-[#85869A]">—</span>;
+                                  if (receiptState?.loading) return <span className="text-[10px] text-[#85869A]">در حال دریافت رسیدها...</span>;
+                                  if (linkedReceipts.length > 0) return (
                                     <div className="flex min-w-[180px] flex-col items-start gap-1">
                                       {linkedReceipts.map((receipt) => <button key={receipt.id} type="button" onClick={() => handleVoidPayment(receipt)} className="inline-flex items-center gap-1 rounded-lg border border-rose-300/20 bg-rose-500/10 px-2.5 py-1.5 text-[10px] font-semibold text-rose-200 hover:bg-rose-500/20" title={`حذف رسید شماره ${toPersianDigits(receipt.receiptNumber)}`}><Trash2 size={12} /> حذف رسید {toPersianDigits(receipt.receiptNumber)}</button>)}
+                                      {receiptState?.hasMore && <button type="button" onClick={() => loadInstallmentReceipts(plan.id, inst.id)} className="text-[10px] text-[#59A7F5] hover:underline">رسیدهای بیشتر ({toPersianDigits(receiptState.total)})</button>}
                                     </div>
-                                  ) : <span className="text-[10px] text-[#85869A]">{canDeletePayments ? 'رسید قابل‌حذف در محدوده دسترسی نیست' : '—'}</span>;
+                                  );
+                                  if (receiptState?.loaded && !receiptState.hasMore) return <span className="text-[10px] text-[#85869A]">رسیدی برای این قسط پیدا نشد</span>;
+                                  return <button type="button" onClick={() => loadInstallmentReceipts(plan.id, inst.id)}
+                                    className="rounded-lg bg-[#343644] px-2.5 py-1.5 text-[10px] font-semibold text-[#B9B8C8] hover:bg-[#414653]">
+                                    {receiptState?.error ? 'تلاش دوباره برای دریافت رسید' : 'دریافت رسیدهای این قسط'}
+                                  </button>;
                                 })()
                               ) : canRecordRestrictedInstallments ? (
                                 <div className="flex min-w-[360px] items-center gap-2">
@@ -1062,7 +1237,7 @@ export const PaymentsPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#30323E]/50">
-              {clinicPayments.map((p) => (
+              {latestClinicPayments.map((p) => (
                 <tr key={p.id} className="hover:bg-[#2B2D39]/40">
                   <td className="py-3 font-semibold text-[#59A7F5] tabular-nums">{toPersianDigits(p.receiptNumber)}</td>
                   <td className="py-3 tabular-nums">{toPersianDigits(p.dateJalali)} - {toPersianDigits(p.time)}</td>

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   ShieldCheck,
@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { formatRial, toPersianDigits, formatCurrencyWithCommas, parseRialInput, getCurrentJalaliDate, jalaliToGregorian } from '../utils/jalali';
-import { InsuranceCompany, TariffItem, Patient } from '../types';
+import { InsuranceCompany, TariffItem, Patient, PatientReferralLetter } from '../types';
 import { toEnglishDigits } from '../utils/jalali';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
 import { hasPermission } from '../utils/authorization';
@@ -31,12 +31,13 @@ export const InsurancePage: React.FC = () => {
   const {
     insurers,
     tariffs,
-    patients,
-    treatments,
+    getPatientByFileNumber,
+    queryPatientReferralsByInsurer,
+    getClaimTreatments,
     clinicIdentity,
-    insuranceReferralPatients,
     claims,
     insuranceReceipts,
+    getInsuranceClaimAccountingSummary,
     setActivePatient,
     setActiveModule,
     setActiveReferralLetterId,
@@ -70,6 +71,39 @@ export const InsurancePage: React.FC = () => {
     canManageTariffs || canViewInsuranceServices ||
     canCreateTariffs || canEditTariffs || canDeleteTariffs || canApproveTariffs;
   const canViewInsuranceDetails = canViewInsurerDirectory || canViewTariffDirectory;
+  const [insuranceReceiptTotalsByClaim, setInsuranceReceiptTotalsByClaim] = useState<Record<string, number>>({});
+  const [insuranceReceiptSummaryLoading, setInsuranceReceiptSummaryLoading] = useState(false);
+  const [insuranceReceiptSummaryError, setInsuranceReceiptSummaryError] = useState('');
+  useEffect(() => {
+    if (!canApproveInsuranceClaims && !canReceiveInsurancePayments && !hasPermission(currentUser, 'view_accounting')) {
+      setInsuranceReceiptTotalsByClaim({});
+      setInsuranceReceiptSummaryLoading(false);
+      setInsuranceReceiptSummaryError('');
+      return;
+    }
+    let active = true;
+    setInsuranceReceiptSummaryLoading(true);
+    setInsuranceReceiptSummaryError('');
+    getInsuranceClaimAccountingSummary().then(summary => {
+      if (!active) return;
+      setInsuranceReceiptTotalsByClaim(Object.fromEntries(
+        summary.receiptTotalsByClaim.map(row => [row.claimId, row.received])
+      ));
+    }).catch(error => {
+      console.error('Could not load SQL insurance receipt totals:', error);
+      if (active) {
+        setInsuranceReceiptTotalsByClaim({});
+        setInsuranceReceiptSummaryError(error instanceof Error ? error.message : 'دریافت مجموع وصول بیمه ناموفق بود.');
+      }
+    }).finally(() => {
+      if (active) setInsuranceReceiptSummaryLoading(false);
+    });
+    return () => { active = false; };
+  }, [canApproveInsuranceClaims, canReceiveInsurancePayments, currentUser, insuranceReceipts, getInsuranceClaimAccountingSummary]);
+
+  const getClaimReceivedTotal = (claimId: string) => insuranceReceiptTotalsByClaim[claimId] || 0;
+
+
   const canPrintInsuranceServices = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_insurance_services') && canViewInsuranceDetails;
   const initialInsuranceTab = canSubmitInsuranceClaims
     ? 'patient_claims'
@@ -80,10 +114,73 @@ export const InsurancePage: React.FC = () => {
         : 'tariffs';
   const [activeTab, setActiveTab] = useState<'patient_claims' | 'submission_history' | 'insurers' | 'tariffs' | 'deductions'>(initialInsuranceTab);
   const [selectedPrintBatchKey, setSelectedPrintBatchKey] = useState<string | null>(null);
+  const [selectedPrintTreatments, setSelectedPrintTreatments] = useState<import('../types').TreatmentRecord[]>([]);
+  const [selectedPrintPatients, setSelectedPrintPatients] = useState<Patient[]>([]);
+  useEffect(() => {
+    const batch = submissionHistory.find(item => item.key === selectedPrintBatchKey);
+    if (!batch) {
+      setSelectedPrintTreatments([]);
+      return;
+    }
+    let active = true;
+    getClaimTreatments(batch.claims.map(claim => claim.id)).then(rows => {
+      if (active) setSelectedPrintTreatments(rows);
+    }).catch(error => {
+      console.error('Could not load batch-linked treatment rows for insurance print:', error);
+      if (active) setSelectedPrintTreatments([]);
+    });
+    return () => { active = false; };
+  }, [selectedPrintBatchKey, getClaimTreatments]);
+
 
   // Selected Insurer for Patient Claims Tab (Section 14.9: Insurer selection first)
   const [selectedInsurerIdForClaims, setSelectedInsurerIdForClaims] = useState<string>('ins_iran');
   const [claimsSubFilter, setClaimsSubFilter] = useState<'all' | 'unsubmitted' | 'submitted' | 'overdue_20'>('all');
+  const [insuranceReferralPageRows, setInsuranceReferralPageRows] = useState<Array<{
+    patient: Pick<Patient, 'id' | 'fileNumber' | 'firstName' | 'lastName'>;
+    letter: PatientReferralLetter;
+  }>>([]);
+  const [insuranceReferralPage, setInsuranceReferralPage] = useState(1);
+  const [insuranceReferralTotal, setInsuranceReferralTotal] = useState(0);
+  const [insuranceReferralHasMore, setInsuranceReferralHasMore] = useState(false);
+  const [insuranceReferralLoading, setInsuranceReferralLoading] = useState(false);
+  const [insuranceReferralError, setInsuranceReferralError] = useState('');
+  const insuranceReferralPageSize = 100;
+
+  useEffect(() => {
+    if (activeTab !== 'patient_claims' || !selectedInsurerIdForClaims) {
+      setInsuranceReferralPageRows([]);
+      setInsuranceReferralTotal(0);
+      setInsuranceReferralHasMore(false);
+      setInsuranceReferralLoading(false);
+      setInsuranceReferralError('');
+      return;
+    }
+    let active = true;
+    setInsuranceReferralLoading(true);
+    setInsuranceReferralError('');
+    queryPatientReferralsByInsurer({
+      insurerId: selectedInsurerIdForClaims,
+      limit: insuranceReferralPageSize,
+      offset: (insuranceReferralPage - 1) * insuranceReferralPageSize,
+    }).then(page => {
+      if (!active) return;
+      setInsuranceReferralPageRows(page.records);
+      setInsuranceReferralTotal(page.total);
+      setInsuranceReferralHasMore(page.hasMore);
+    }).catch(error => {
+      console.error('Could not load insurer referral worklist page:', error);
+      if (active) {
+        setInsuranceReferralPageRows([]);
+        setInsuranceReferralTotal(0);
+        setInsuranceReferralHasMore(false);
+        setInsuranceReferralError(error instanceof Error ? error.message : 'دریافت فهرست معرفی‌نامه‌ها ناموفق بود.');
+      }
+    }).finally(() => {
+      if (active) setInsuranceReferralLoading(false);
+    });
+    return () => { active = false; };
+  }, [activeTab, selectedInsurerIdForClaims, insuranceReferralPage, queryPatientReferralsByInsurer]);
 
   // Selected claims for Batch submission
   const [selectedClaimIds, setSelectedClaimIds] = useState<string[]>([]);
@@ -142,37 +239,34 @@ export const InsurancePage: React.FC = () => {
 
   // Build the worklist from patient referral letters so a letter appears even before any service is registered.
   const insurerClaims = claims.filter((claim) => claim.insurerId === selectedInsurerIdForClaims);
-  const allReferralRows = insuranceReferralPatients.flatMap((patient) => (patient.referralLetters ?? [])
-    .filter((letter) => letter.insurerId === selectedInsurerIdForClaims)
-    .map((letter) => {
-      const letterClaims = insurerClaims.filter((claim) =>
-        claim.fileNumber === patient.fileNumber &&
-        (claim.referralLetterId
-          ? claim.referralLetterId === letter.id
-          : claim.letterOfIntroNumber === letter.number && claim.letterOfIntroDateJalali === letter.dateJalali)
-      );
-      const activeClaims = letterClaims.filter((claim) => !claim.isClosed);
-      const pendingClaims = activeClaims.filter((claim) => claim.submissionStatus === 'unsubmitted');
-      const preOpReceived = letter.preOpPhotoReceived ?? (letterClaims.length > 0 && letterClaims.every((claim) => Boolean(claim.preOpPhotoReceived)));
-      const postOpReceived = letter.postOpPhotoReceived ?? (letterClaims.length > 0 && letterClaims.every((claim) => Boolean(claim.postOpPhotoReceived)));
-      const cbctReceived = letter.cbctPhotoReceived ?? (letterClaims.length > 0 && letterClaims.every((claim) => Boolean(claim.cbctPhotoReceived)));
-      return {
-        key: patient.id + ':' + letter.id,
-        patient,
-        letter,
-        claims: letterClaims,
-        pendingClaims,
-        services: [...new Set(letterClaims.map((claim) => claim.serviceName))],
-        isOverdue: isOverdue20Days(letter.dateJalali),
-        isSubmitted: activeClaims.length > 0 && activeClaims.every((claim) => claim.submissionStatus === 'submitted'),
-        preOpReceived,
-        postOpReceived,
-        cbctReceived,
-        claimedTotal: letterClaims.reduce((total, claim) => total + (Number.isSafeInteger(claim.claimedAmount) ? claim.claimedAmount : 0), 0),
-        expectedTotal: letterClaims.reduce((total, claim) => total + (Number.isSafeInteger(claim.expectedInsuranceAmount) ? (claim.expectedInsuranceAmount ?? 0) : 0), 0),
-      };
-    })
-  );
+  const allReferralRows = insuranceReferralPageRows.map(({ patient, letter }) => {
+    const letterClaims = insurerClaims.filter((claim) =>
+      claim.fileNumber === patient.fileNumber &&
+      (claim.referralLetterId
+        ? claim.referralLetterId === letter.id
+        : claim.letterOfIntroNumber === letter.number && claim.letterOfIntroDateJalali === letter.dateJalali)
+    );
+    const activeClaims = letterClaims.filter((claim) => !claim.isClosed);
+    const pendingClaims = activeClaims.filter((claim) => claim.submissionStatus === 'unsubmitted');
+    const preOpReceived = letter.preOpPhotoReceived ?? (letterClaims.length > 0 && letterClaims.every((claim) => Boolean(claim.preOpPhotoReceived)));
+    const postOpReceived = letter.postOpPhotoReceived ?? (letterClaims.length > 0 && letterClaims.every((claim) => Boolean(claim.postOpPhotoReceived)));
+    const cbctReceived = letter.cbctPhotoReceived ?? (letterClaims.length > 0 && letterClaims.every((claim) => Boolean(claim.cbctPhotoReceived)));
+    return {
+      key: patient.id + ':' + letter.id,
+      patient,
+      letter,
+      claims: letterClaims,
+      pendingClaims,
+      services: [...new Set(letterClaims.map((claim) => claim.serviceName))],
+      isOverdue: isOverdue20Days(letter.dateJalali),
+      isSubmitted: activeClaims.length > 0 && activeClaims.every((claim) => claim.submissionStatus === 'submitted'),
+      preOpReceived,
+      postOpReceived,
+      cbctReceived,
+      claimedTotal: letterClaims.reduce((total, claim) => total + (Number.isSafeInteger(claim.claimedAmount) ? claim.claimedAmount : 0), 0),
+      expectedTotal: letterClaims.reduce((total, claim) => total + (Number.isSafeInteger(claim.expectedInsuranceAmount) ? (claim.expectedInsuranceAmount ?? 0) : 0), 0),
+    };
+  });
   const displayedPatientClaims = allReferralRows.filter((row) => {
     if (claimsSubFilter === 'unsubmitted') return row.pendingClaims.length > 0;
     if (claimsSubFilter === 'submitted') return row.claims.some((claim) => claim.submissionStatus === 'submitted');
@@ -212,8 +306,13 @@ export const InsurancePage: React.FC = () => {
     }))
     .sort((left, right) => toEnglishDigits(right.date).localeCompare(toEnglishDigits(left.date)) || right.batchNo.localeCompare(left.batchNo));
 
-  const handlePrintReferral = (patient: Patient, referralLetterId: string) => {
-    setActivePatient(patient);
+  const handlePrintReferral = (patient: Pick<Patient, 'fileNumber'>, referralLetterId: string) => {
+    const fullPatient = getPatientByFileNumber(patient.fileNumber);
+    if (!fullPatient) {
+      alert('دریافت اطلاعات کامل پرونده برای چاپ معرفی‌نامه انجام نشد.');
+      return;
+    }
+    setActivePatient(fullPatient);
     setActiveReferralLetterId(referralLetterId);
     setActiveModule('documents');
   };
@@ -425,6 +524,12 @@ export const InsurancePage: React.FC = () => {
 
   const handleApplyClaimDecision = () => {
     if (!activeClaimId) return;
+    if (insuranceReceiptSummaryLoading || insuranceReceiptSummaryError) {
+      alert(insuranceReceiptSummaryError
+        ? 'دریافت مجموع وصول‌های قبلی بیمه ناموفق بود؛ برای جلوگیری از ثبت مالی اشتباه، ابتدا خطا را برطرف کنید.'
+        : 'مجموع وصول‌های قبلی بیمه هنوز در حال دریافت است.');
+      return;
+    }
     const claim = claims.find((item) => item.id === activeClaimId);
     if (!claim) return;
     const acceptedInput = claimAcceptedAmount.trim() ? parseRialInput(claimAcceptedAmount) : 0;
@@ -559,7 +664,7 @@ export const InsurancePage: React.FC = () => {
           }`}
         >
           <AlertTriangle size={14} />
-          <span>کسورات و رسیدگی به ادعاها ({toPersianDigits(claims.filter((claim)=>!claim.isClosed&&claim.submissionStatus==='submitted'&&(claim.acceptedAmount+claim.rejectedAmount===0||claim.acceptedAmount+(claim.managerDecision==='remain_receivable'?claim.rejectedAmount:0)>insuranceReceipts.filter((receipt)=>receipt.claimId===claim.id).reduce((sum,receipt)=>sum+receipt.amount,0))).length)})</span>
+          <span>کسورات و رسیدگی به ادعاها ({insuranceReceiptSummaryLoading ? '...' : insuranceReceiptSummaryError ? 'خطا' : toPersianDigits(claims.filter((claim)=>!claim.isClosed&&claim.submissionStatus==='submitted'&&(claim.acceptedAmount+claim.rejectedAmount===0||claim.acceptedAmount+(claim.managerDecision==='remain_receivable'?claim.rejectedAmount:0)>getClaimReceivedTotal(claim.id))).length)})</span>
         </button>
         )}
       </div>
@@ -574,6 +679,7 @@ export const InsurancePage: React.FC = () => {
                 value={selectedInsurerIdForClaims}
                 onChange={(e) => {
                   setSelectedInsurerIdForClaims(e.target.value);
+                  setInsuranceReferralPage(1);
                   setSelectedClaimIds([]);
                 }}
                 className="h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-4 text-xs font-bold text-[#FFFFFF] focus:border-[#59A7F5]"
@@ -621,7 +727,7 @@ export const InsurancePage: React.FC = () => {
                   onClick={handleSelectAllUnsubmitted}
                   className="px-3 py-1.5 bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-white rounded-lg font-medium cursor-pointer"
                 >
-                  انتخاب همه ارسال‌نشده‌ها
+                  انتخاب همه ارسال‌نشده‌های این صفحه
                 </button>
                 <span className="text-[#B9B8C8]">
                   {toPersianDigits(selectedClaimIds.length)} پرونده برای ارسال انتخاب شده است
@@ -753,12 +859,26 @@ export const InsurancePage: React.FC = () => {
                   {displayedPatientClaims.length === 0 && (
                     <tr>
                       <td colSpan={canSubmitInsuranceClaims ? 13 : 12} className="py-12 text-center text-[#B9B8C8]">
-                        معرفی‌نامه‌ای برای این شرکت بیمه یافت نشد.
+                        {insuranceReferralLoading ? 'در حال دریافت معرفی‌نامه‌ها...' : insuranceReferralError || 'معرفی‌نامه‌ای برای این شرکت بیمه و فیلتر انتخاب‌شده یافت نشد.'}
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
+            </div>
+            <div className="flex items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+              <span className="text-[#85869A]">
+                {toPersianDigits(insuranceReferralPageRows.length)} معرفی‌نامه در این صفحه از {toPersianDigits(insuranceReferralTotal)} · صفحه {toPersianDigits(insuranceReferralPage)}
+                {insuranceReferralLoading ? ' · در حال دریافت...' : ''}
+              </span>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={insuranceReferralPage <= 1 || insuranceReferralLoading}
+                  onClick={() => setInsuranceReferralPage(page => Math.max(1, page - 1))}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                <button type="button" disabled={!insuranceReferralHasMore || insuranceReferralLoading}
+                  onClick={() => setInsuranceReferralPage(page => page + 1)}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+              </div>
             </div>
           </div>
         </div>
@@ -786,7 +906,22 @@ export const InsurancePage: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-3 text-[11px]">
                   <span className="text-[#B9B8C8]">{toPersianDigits(batch.claims.length)} خدمت/مطالبه</span>
                   <span className="font-bold text-[#59A7F5]">سهم قابل مطالبه: {formatRial(batch.totalExpected)} ریال</span>
-                  <button type="button" disabled={!canPrintInsuranceServices} title={!canPrintInsuranceServices ? "مجوز چاپ گزارش بیمه فعال نیست" : undefined} onClick={() => setSelectedPrintBatchKey(selectedPrintBatchKey === batch.key ? null : batch.key)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#59A7F5]/50 bg-[#59A7F5]/10 px-3 text-[11px] font-semibold text-[#59A7F5] disabled:opacity-40">
+                  <button type="button" disabled={!canPrintInsuranceServices} title={!canPrintInsuranceServices ? "مجوز چاپ گزارش بیمه فعال نیست" : undefined} onClick={() => {
+                    if (selectedPrintBatchKey === batch.key) {
+                      setSelectedPrintBatchKey(null);
+                      setSelectedPrintPatients([]);
+                      return;
+                    }
+                    const fileNumbers = [...new Set(batch.claims.map(claim => claim.fileNumber))];
+                    const resolved = fileNumbers.map(fileNumber => getPatientByFileNumber(fileNumber))
+                      .filter((patient): patient is Patient => Boolean(patient));
+                    if (resolved.length !== fileNumbers.length) {
+                      alert('دریافت پرونده‌های این دسته برای پیش‌نمایش چاپ کامل نشد.');
+                      return;
+                    }
+                    setSelectedPrintPatients(resolved);
+                    setSelectedPrintBatchKey(batch.key);
+                  }} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#59A7F5]/50 bg-[#59A7F5]/10 px-3 text-[11px] font-semibold text-[#59A7F5] disabled:opacity-40">
                     <Printer size={13} /> {selectedPrintBatchKey === batch.key ? 'بستن پیش‌نمایش' : 'پیش‌نمایش و چاپ'}
                   </button>
                 </div>
@@ -824,7 +959,7 @@ export const InsurancePage: React.FC = () => {
                   </tfoot>
                 </table>
               </div>
-              {selectedPrintBatchKey === batch.key && <div className="border-t border-[#3D4050] p-3"><InsuranceSubmissionPrintPreview batch={batch} patients={patients} treatments={treatments} clinicIdentity={clinicIdentity} /></div>}
+              {selectedPrintBatchKey === batch.key && <div className="border-t border-[#3D4050] p-3"><InsuranceSubmissionPrintPreview batch={batch} patients={selectedPrintPatients} treatments={selectedPrintTreatments} clinicIdentity={clinicIdentity} /></div>}
             </section>
           ))}
           {submissionHistory.length === 0 && (
@@ -978,7 +1113,7 @@ export const InsurancePage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
-                {claims.filter((c) => !c.isClosed && c.submissionStatus === 'submitted' && (c.acceptedAmount + c.rejectedAmount === 0 || c.acceptedAmount + (c.managerDecision === 'remain_receivable' ? c.rejectedAmount : 0) > insuranceReceipts.filter((r) => r.claimId === c.id).reduce((sum, r) => sum + r.amount, 0))).map((c) => (
+                {!insuranceReceiptSummaryLoading && !insuranceReceiptSummaryError && claims.filter((c) => !c.isClosed && c.submissionStatus === 'submitted' && (c.acceptedAmount + c.rejectedAmount === 0 || c.acceptedAmount + (c.managerDecision === 'remain_receivable' ? c.rejectedAmount : 0) > getClaimReceivedTotal(c.id))).map((c) => (
                   <tr key={c.id} className="hover:bg-[#2B2D39]/40">
                     <td className="py-3 font-semibold text-[#59A7F5] tabular-nums">{toPersianDigits(c.fileNumber)}</td>
                     <td className="py-3 font-bold text-[#F4F3F8]">{c.patientName}</td>
@@ -1003,7 +1138,14 @@ export const InsurancePage: React.FC = () => {
                     </td>
                   </tr>
                 ))}
-              </tbody>
+              {insuranceReceiptSummaryLoading && <tr><td colSpan={10} className="py-6 text-center text-[#85869A]">در حال دریافت مجموع کامل وصول‌های بیمه از دیتابیس...</td></tr>}
+                {insuranceReceiptSummaryError && <tr><td colSpan={10} role="alert" className="py-6 text-center text-[#EF5B6B]">{insuranceReceiptSummaryError}</td></tr>}
+                {!insuranceReceiptSummaryLoading && !insuranceReceiptSummaryError &&
+                  claims.filter((c) => !c.isClosed && c.submissionStatus === 'submitted' &&
+                    (c.acceptedAmount + c.rejectedAmount === 0 ||
+                      c.acceptedAmount + (c.managerDecision === 'remain_receivable' ? c.rejectedAmount : 0) > getClaimReceivedTotal(c.id))).length === 0 &&
+                  <tr><td colSpan={10} className="py-6 text-center text-[#85869A]">مطالبه‌ای در انتظار رسیدگی یا وصول باقی نمانده است.</td></tr>}
+                </tbody>
             </table>
           </div>
         </div>
@@ -1249,17 +1391,17 @@ export const InsurancePage: React.FC = () => {
               <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-[#F4F3F8]">ثبت وصول واقعی از بیمه</span>
-                  <span className="text-[11px] text-[#B9B8C8]">وصول قبلی: {formatRial(insuranceReceipts.filter((item) => item.claimId === activeClaimId).reduce((sum, item) => sum + item.amount, 0))} ریال</span>
+                  <span className="text-[11px] text-[#B9B8C8]">وصول قبلی: {insuranceReceiptSummaryLoading ? 'در حال محاسبه...' : insuranceReceiptSummaryError ? 'خطا در دریافت' : formatRial(getClaimReceivedTotal(activeClaimId || '')) + ' ریال'}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="text-[11px] text-[#B9B8C8]">مبلغی که اکنون وصول شد (ریال)
-                    <input type="text" inputMode="numeric" value={claimReceiptAmount} disabled={!canReceiveInsurancePayments} onChange={(e) => setClaimReceiptAmount(formatCurrencyWithCommas(e.target.value))} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" placeholder="در صورت عدم وصول خالی بماند" />
+                    <input type="text" inputMode="numeric" value={claimReceiptAmount} disabled={!canReceiveInsurancePayments || insuranceReceiptSummaryLoading || Boolean(insuranceReceiptSummaryError)} onChange={(e) => setClaimReceiptAmount(formatCurrencyWithCommas(e.target.value))} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" placeholder="در صورت عدم وصول خالی بماند" />
                   </label>
                   <label className="text-[11px] text-[#B9B8C8]">تاریخ وصول (شمسی)
-                    <input type="text" value={claimReceiptDate} disabled={!canReceiveInsurancePayments} onChange={(e) => setClaimReceiptDate(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" />
+                    <input type="text" value={claimReceiptDate} disabled={!canReceiveInsurancePayments || insuranceReceiptSummaryLoading || Boolean(insuranceReceiptSummaryError)} onChange={(e) => setClaimReceiptDate(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" />
                   </label>
                   <label className="text-[11px] text-[#B9B8C8]">روش وصول
-                    <select value={claimReceiptMethod} disabled={!canReceiveInsurancePayments} onChange={(e) => setClaimReceiptMethod(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed">
+                    <select value={claimReceiptMethod} disabled={!canReceiveInsurancePayments || insuranceReceiptSummaryLoading || Boolean(insuranceReceiptSummaryError)} onChange={(e) => setClaimReceiptMethod(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed">
                       <option value="انتقال بانکی">انتقال بانکی</option><option value="چک">چک</option><option value="نقدی">نقدی</option><option value="سایر">سایر</option>
                     </select>
                   </label>

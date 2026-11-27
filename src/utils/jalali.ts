@@ -287,6 +287,20 @@ export function normalizePersianText(str: string | undefined | null): string {
     .toLowerCase();
 }
 
+/**
+ * Format valid Rial digits but preserve invalid input so validation can reject it.
+ * Never silently strip a minus sign, decimal separator, or other invalid character.
+ */
+export function formatRialInputPreservingInvalid(val: string | undefined | null): string {
+  if (val === undefined || val === null || val === '') return '';
+  const normalized = toEnglishDigits(val).trim().replace(/[٬،,\s]/g, '');
+  if (!normalized) return '';
+  if (!/^\d+$/.test(normalized)) return val;
+  const amount = Number(normalized);
+  if (!Number.isSafeInteger(amount)) return val;
+  return formatRial(amount);
+}
+
 // Section 14.7: Format input string with 3-digit commas (e.g. 12,500,000)
 export function formatCurrencyWithCommas(val: string | number | undefined | null): string {
   if (val === undefined || val === null || val === '') return '';

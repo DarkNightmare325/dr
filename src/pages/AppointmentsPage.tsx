@@ -38,13 +38,14 @@ import {
 
 export const AppointmentsPage: React.FC = () => {
   const {
-    appointments,
+    queryAppointments,
+    getAppointmentCountsByDate,
     addAppointment,
     updateAppointment,
     cancelAppointment,
     deleteAppointment,
     staffList,
-    searchPatients,
+    queryPatients,
     getOptionsFor,
     currentUser,
   } = useClinic();
@@ -87,9 +88,25 @@ export const AppointmentsPage: React.FC = () => {
   const [formError, setFormError] = useState('');
   const [patientLookup, setPatientLookup] = useState('');
   const [patientLookupResults, setPatientLookupResults] = useState<Patient[]>([]);
+  const [patientLookupTotal, setPatientLookupTotal] = useState(0);
+  const [patientLookupPage, setPatientLookupPage] = useState(1);
+  const [patientLookupHasMore, setPatientLookupHasMore] = useState(false);
+  const [patientLookupLoading, setPatientLookupLoading] = useState(false);
   const [patientLookupError, setPatientLookupError] = useState('');
+  const patientLookupPageSize = 25;
   const [printingAppointment, setPrintingAppointment] = useState<Appointment | null>(null);
   const [reasonDrafts, setReasonDrafts] = useState<Record<string, string>>({});
+  const [appointmentsByDate, setAppointmentsByDate] = useState<Record<string, number>>({});
+  const [filteredAppointments, setFilteredAppointments] = useState<Appointment[]>([]);
+  const [filteredAppointmentsTotal, setFilteredAppointmentsTotal] = useState(0);
+  const [filteredAppointmentsHasMore, setFilteredAppointmentsHasMore] = useState(false);
+  const [appointmentsLoading, setAppointmentsLoading] = useState(false);
+  const [appointmentPage, setAppointmentPage] = useState(1);
+  const appointmentPageSize = 100;
+  const [appointmentRefresh, setAppointmentRefresh] = useState(0);
+  const [futureAppointmentRows, setFutureAppointmentRows] = useState<Appointment[]>([]);
+  const [futureAppointmentTotal, setFutureAppointmentTotal] = useState(0);
+  const [futureAppointmentsLoading, setFutureAppointmentsLoading] = useState(false);
 
   const doctors = staffList.filter((s) => s.role === 'doctor' && s.status === 'active');
   const defaultDoctorId = doctors[0]?.id || '';
@@ -104,24 +121,114 @@ export const AppointmentsPage: React.FC = () => {
     return () => { window.clearTimeout(printTimer); window.removeEventListener('afterprint', clearAfterPrint); };
   }, [printingAppointment]);
   const followUpOptions = getOptionsFor('followUp');
-  // Calendar days
-  const appointmentsByDate = appointments.reduce<Record<string, number>>((counts, appointment) => {
-    const key = appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
-    if (!appointment.isDeleted && appointment.status !== 'cancelled') counts[key] = (counts[key] || 0) + 1;
-    return counts;
-  }, {});
+  const appointmentTargetDateKey = toEnglishDigits(formData.dateJalali || selectedDate);
+
+  useEffect(() => {
+    setAppointmentPage(1);
+  }, [selectedDate, doctorFilter]);
+
+  useEffect(() => {
+    if (!doctorFilter) {
+      setFilteredAppointments([]);
+      setFilteredAppointmentsTotal(0);
+      setFilteredAppointmentsHasMore(false);
+      setAppointmentsLoading(false);
+      return;
+    }
+    let active = true;
+    setAppointmentsLoading(true);
+    queryAppointments({
+      dateStart: selectedDate,
+      dateEnd: selectedDate,
+      doctorId: doctorFilter,
+      limit: appointmentPageSize,
+      offset: (appointmentPage - 1) * appointmentPageSize,
+    }).then(page => {
+      if (!active) return;
+      setFilteredAppointments(page.records.sort((left, right) =>
+        toEnglishDigits(left.time).localeCompare(toEnglishDigits(right.time))
+      ));
+      setFilteredAppointmentsTotal(page.total);
+      setFilteredAppointmentsHasMore(page.hasMore);
+    }).catch(error => {
+      console.error('Could not load selected appointment day:', error);
+      if (active) {
+        setFilteredAppointments([]);
+        setFilteredAppointmentsTotal(0);
+        setFilteredAppointmentsHasMore(false);
+      }
+    }).finally(() => {
+      if (active) setAppointmentsLoading(false);
+    });
+    return () => { active = false; };
+  }, [selectedDate, doctorFilter, appointmentPage, appointmentRefresh, queryAppointments]);
+
+  useEffect(() => {
+    let active = true;
+    const monthKey = String(currentYear) + '/' + String(currentMonth).padStart(2, '0');
+    const dateStart = monthKey + '/01';
+    const dateEnd = monthKey + '/' + String(getDaysInJalaliMonth(currentYear, currentMonth)).padStart(2, '0');
+    getAppointmentCountsByDate({ dateStart, dateEnd }).then(rows => {
+      if (!active) return;
+      const counts: Record<string, number> = {};
+      rows.forEach(row => {
+        const key = toEnglishDigits(row.dateJalali).replace(/-/g, '/');
+        counts[key] = (counts[key] || 0) + row.count;
+      });
+      setAppointmentsByDate(counts);
+    }).catch(error => {
+      console.error('Could not load appointment calendar counts:', error);
+      if (active) setAppointmentsByDate({});
+    });
+    return () => { active = false; };
+  }, [currentYear, currentMonth, getAppointmentCountsByDate]);
+
+  useEffect(() => {
+    const fileNumber = Number(toEnglishDigits(formData.fileNumber));
+    const dateStart = appointmentTargetDateKey;
+    if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0 || !/^\d{4}\/\d{2}\/\d{2}$/.test(dateStart)) {
+      setFutureAppointmentRows([]);
+      setFutureAppointmentTotal(0);
+      setFutureAppointmentsLoading(false);
+      return;
+    }
+    let active = true;
+    setFutureAppointmentsLoading(true);
+    queryAppointments({
+      dateStart,
+      dateEnd: '9999/12/29',
+      fileNumber,
+      excludeNonActionable: true,
+      limit: 100,
+      offset: 0,
+    }).then(page => {
+      if (!active) return;
+      const future = page.records.filter(appointment =>
+        appointment.status !== 'cancelled' && appointment.status !== 'done' &&
+        !(editingAptId && appointment.id === editingAptId)
+      ).sort((left, right) =>
+        toEnglishDigits(left.dateJalali).localeCompare(toEnglishDigits(right.dateJalali)) ||
+        toEnglishDigits(left.time).localeCompare(toEnglishDigits(right.time))
+      );
+      setFutureAppointmentRows(future);
+      setFutureAppointmentTotal(page.total);
+    }).catch(error => {
+      console.error('Could not load future patient appointments:', error);
+      if (active) {
+        setFutureAppointmentRows([]);
+        setFutureAppointmentTotal(0);
+      }
+    }).finally(() => {
+      if (active) setFutureAppointmentsLoading(false);
+    });
+    return () => { active = false; };
+  }, [formData.fileNumber, appointmentTargetDateKey, editingAptId, appointmentRefresh, queryAppointments]);
+
   const calendarDays = generateJalaliMonthDays(currentYear, currentMonth, appointmentsByDate);
   const selectedDateParts = selectedDate.split('/').map(Number);
   const selectedDateOccasion = selectedDateParts.length === 3 ? getOfficialHoliday(selectedDateParts[0], selectedDateParts[1], selectedDateParts[2]) : undefined;
 
-  const appointmentTargetDateKey = toEnglishDigits(formData.dateJalali || selectedDate);
-  // Filter appointments for selected day
-  const filteredAppointments = appointments.filter((a) => {
-    const normalizedAppointmentDate = a.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
-    const matchesDate = normalizedAppointmentDate === selectedDate;
-    const matchesDoctor = Boolean(doctorFilter) && a.doctorId === doctorFilter;
-    return !a.isDeleted && matchesDate && matchesDoctor;
-  }).sort((left, right) => toEnglishDigits(left.time).localeCompare(toEnglishDigits(right.time)));
+
 
   const selectAppointmentPatient = (patient: Patient) => {
     setFormData((previous) => ({
@@ -136,28 +243,41 @@ export const AppointmentsPage: React.FC = () => {
     setFormError('');
   };
 
-  // Search through the permission-filtered Main/Context API, not the renderer's
-  // potentially restricted patient list. Ambiguous searches require explicit selection.
-  const handlePatientLookup = () => {
+  const handlePatientLookup = async (pageNumber = 1) => {
     const query = patientLookup.trim();
     if (!query) {
       setPatientLookupResults([]);
+      setPatientLookupTotal(0);
+      setPatientLookupHasMore(false);
       setPatientLookupError('شماره پرونده، کد ملی یا نام بیمار را وارد کنید.');
       return;
     }
-    const result = searchPatients(query);
-    const activeResults = result.patients.filter((patient) => patient.isActive);
-    if (!result.found || activeResults.length === 0) {
+    setPatientLookupLoading(true);
+    setPatientLookupError('');
+    try {
+      const result = await queryPatients({
+        query, includeInactive: false, limit: patientLookupPageSize,
+        offset: (pageNumber - 1) * patientLookupPageSize,
+      });
+      setPatientLookupResults(result.records.filter(patient => patient.isActive));
+      setPatientLookupTotal(result.total);
+      setPatientLookupHasMore(result.hasMore);
+      setPatientLookupPage(pageNumber);
+      if (result.total === 1 && result.records.length === 1) {
+        selectAppointmentPatient(result.records[0]);
+      } else if (result.total > 1) {
+        setPatientLookupError('چند پرونده پیدا شد؛ بیمار درست را از فهرست انتخاب کنید.');
+      } else {
+        setPatientLookupError('پرونده فعال و قابل انتخابی پیدا نشد.');
+      }
+    } catch (error) {
       setPatientLookupResults([]);
-      setPatientLookupError(result.error || 'پرونده فعال و قابل انتخابی پیدا نشد.');
-      return;
+      setPatientLookupTotal(0);
+      setPatientLookupHasMore(false);
+      setPatientLookupError(error instanceof Error ? error.message : 'جستجوی بیمار ناموفق بود.');
+    } finally {
+      setPatientLookupLoading(false);
     }
-    if (activeResults.length === 1) {
-      selectAppointmentPatient(activeResults[0]);
-      return;
-    }
-    setPatientLookupResults(activeResults);
-    setPatientLookupError('چند پرونده پیدا شد؛ بیمار درست را از فهرست انتخاب کنید.');
   };
 
   const handleOpenAddModal = () => {
@@ -293,6 +413,7 @@ export const AppointmentsPage: React.FC = () => {
         setFormError(result.conflictMessage || 'ویرایش نوبت انجام نشد.');
         return;
       }
+      setAppointmentRefresh(value => value + 1);
       setIsModalOpen(false);
     } else {
       const result = addAppointment({
@@ -315,6 +436,7 @@ export const AppointmentsPage: React.FC = () => {
         return;
       }
 
+      setAppointmentRefresh(value => value + 1);
       setIsModalOpen(false);
     }
   };
@@ -449,7 +571,7 @@ export const AppointmentsPage: React.FC = () => {
                 </h3>
               </div>
               <span className="text-xs text-[#B9B8C8] bg-[#2B2D39] px-2.5 py-0.5 rounded-lg border border-[#59A7F5]/30">
-                {toPersianDigits(filteredAppointments.length)} نوبت ثبت شده
+                {toPersianDigits(filteredAppointmentsTotal)} نوبت ثبت شده
               </span>
             </div>
 
@@ -482,6 +604,7 @@ export const AppointmentsPage: React.FC = () => {
                                 if (nextReason !== (apt.reason || '')) {
                                   const result = updateAppointment(apt.id, { reason: nextReason });
                                   if (!result.success) alert(result.conflictMessage || 'ویرایش علت مراجعه ذخیره نشد.');
+                                  else setAppointmentRefresh(value => value + 1);
                                 }
                                 setReasonDrafts((previous) => { const next = { ...previous }; delete next[apt.id]; return next; });
                               }}
@@ -505,10 +628,12 @@ export const AppointmentsPage: React.FC = () => {
                                 if (reason === null) return;
                                 if (!reason.trim()) { alert('برای لغو نوبت ثبت دلیل الزامی است.'); return; }
                                 if (!cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ مجوز و وضعیت نوبت را بررسی کنید.');
+                                else setAppointmentRefresh(value => value + 1);
                                 return;
                               }
                               const result = updateAppointment(apt.id, { status: nextStatus });
                               if (!result.success) alert(result.conflictMessage || 'تغییر وضعیت نوبت ذخیره نشد.');
+                              else setAppointmentRefresh(value => value + 1);
                             }}
                             title={{ registered: 'ثبت شده', waiting: 'در انتظار نوبت', visiting: 'در حال مراجعه', done: 'انجام شد', cancelled: 'لغو شده' }[apt.status]}
                             className="h-7 w-full min-w-0 rounded-md border border-[#3D4050] bg-[#343644] px-1 text-[10px] text-[#F4F3F8] truncate overflow-hidden"
@@ -533,6 +658,7 @@ export const AppointmentsPage: React.FC = () => {
                               onChange={(e) => {
                                 const result = updateAppointment(apt.id, { followUp: e.target.value });
                                 if (!result.success) alert(result.conflictMessage || 'تغییر پیگیری نوبت ذخیره نشد.');
+                                else setAppointmentRefresh(value => value + 1);
                               }}
                               title={apt.followUp || 'بدون پیگیری'}
                               className="h-7 w-full min-w-0 bg-[#343644] border border-[#3D4050] rounded-md px-1 text-[10px] text-[#F4F3F8] focus:border-[#59A7F5] cursor-pointer truncate overflow-hidden"
@@ -567,6 +693,7 @@ export const AppointmentsPage: React.FC = () => {
                                   if (reason === null) return;
                                   if (!reason.trim()) { alert('برای لغو نوبت ثبت دلیل الزامی است.'); return; }
                                   if (!cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ مجوز و وضعیت نوبت را بررسی کنید.');
+                                else setAppointmentRefresh(value => value + 1);
                                 }}
                                 className="inline-flex items-center justify-center w-7 h-7 rounded-lg text-[#85869A] hover:text-[#EF8B6B] hover:bg-[#EF8B6B]/10 transition-colors cursor-pointer"
                                 title="لغو نوبت"
@@ -591,6 +718,7 @@ export const AppointmentsPage: React.FC = () => {
                                   const confirmed = window.confirm(`نوبت ${apt.patientName} در تاریخ ${apt.dateJalali} از فهرست نوبت‌ها مخفی شود؟ سابقه آن در پایگاه داده حفظ می‌شود.`);
                                   if (!confirmed) return;
                                   if (!deleteAppointment(apt.id)) alert('حذف نوبت انجام نشد؛ مجوز دسترسی را بررسی کنید.');
+                                  else setAppointmentRefresh(value => value + 1);
                                 }}
                                 className="inline-flex items-center justify-center w-7 h-7 rounded-lg text-[#85869A] hover:text-[#EF5B6B] hover:bg-[#EF5B6B]/10 transition-colors cursor-pointer"
                                  
@@ -606,12 +734,26 @@ export const AppointmentsPage: React.FC = () => {
                   {filteredAppointments.length === 0 && (
                     <tr>
                       <td colSpan={10} className="py-12 text-center text-[#85869A]">
-                        برای این پزشک در روز انتخاب‌شده نوبتی ثبت نشده است.
+                        {appointmentsLoading ? 'در حال دریافت نوبت‌ها...' : 'برای این پزشک در روز انتخاب‌شده نوبتی ثبت نشده است.'}
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
+            </div>
+            <div className="flex items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+              <span className="text-[#85869A]">
+                {toPersianDigits(filteredAppointments.length)} ردیف از {toPersianDigits(filteredAppointmentsTotal)} · صفحه {toPersianDigits(appointmentPage)}
+                {appointmentsLoading ? ' · در حال دریافت...' : ''}
+              </span>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={appointmentPage <= 1 || appointmentsLoading}
+                  onClick={() => setAppointmentPage(page => Math.max(1, page - 1))}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                <button type="button" disabled={!filteredAppointmentsHasMore || appointmentsLoading}
+                  onClick={() => setAppointmentPage(page => page + 1)}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+              </div>
             </div>
           </div>
         </div>
@@ -679,7 +821,7 @@ export const AppointmentsPage: React.FC = () => {
                     />
                     <button
                       type="button"
-                      onClick={handlePatientLookup}
+                      onClick={() => { void handlePatientLookup(); }}
                       className="h-10 px-4 rounded-xl bg-[#343644] hover:bg-[#3D4050] border border-[#3D4050] text-[#F4F3F8] font-semibold"
                     >
                       جستجو
@@ -702,6 +844,17 @@ export const AppointmentsPage: React.FC = () => {
                           <span className="text-[11px] text-[#A6A5B5]">پرونده {toPersianDigits(patient.fileNumber)} · {toPersianDigits(patient.mobile || '')}</span>
                         </button>
                       ))}
+                      <div className="flex items-center justify-between gap-2 border-t border-[#30323E] pt-2 text-[10px] text-[#85869A]">
+                        <span>{toPersianDigits(patientLookupResults.length)} مورد از {toPersianDigits(patientLookupTotal)} · صفحه {toPersianDigits(patientLookupPage)} {patientLookupLoading ? '· در حال دریافت...' : ''}</span>
+                        <div className="flex items-center gap-1.5">
+                          <button type="button" disabled={patientLookupPage <= 1 || patientLookupLoading}
+                            onClick={() => handlePatientLookup(patientLookupPage - 1)}
+                            className="rounded-lg bg-[#343644] px-2 py-1.5 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                          <button type="button" disabled={!patientLookupHasMore || patientLookupLoading}
+                            onClick={() => handlePatientLookup(patientLookupPage + 1)}
+                            className="rounded-lg bg-[#343644] px-2 py-1.5 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -801,21 +954,7 @@ export const AppointmentsPage: React.FC = () => {
 
               {/* ===================== FUTURE APPOINTMENTS PANEL (Section 14.5) ===================== */}
               {(() => {
-                const futureAppointments = appointments.filter((a) => {
-                  if (a.status === 'cancelled' || a.status === 'done') return false;
-                  if (editingAptId && a.id === editingAptId) return false;
-                  const appointmentDateKey = toEnglishDigits(a.dateJalali);
-                  if (appointmentDateKey < appointmentTargetDateKey) return false;
-                  const matchFile = Boolean(formData.fileNumber && a.fileNumber &&
-                    a.fileNumber === Number(toEnglishDigits(formData.fileNumber)));
-                  const matchName = Boolean(formData.patientName.trim() &&
-                    a.patientName.trim().length > 2 &&
-                    a.patientName.trim() === formData.patientName.trim());
-                  return matchFile || matchName;
-                }).sort((a, b) =>
-                  toEnglishDigits(a.dateJalali).localeCompare(toEnglishDigits(b.dateJalali)) ||
-                  toEnglishDigits(a.time).localeCompare(toEnglishDigits(b.time))
-                );
+                const futureAppointments = futureAppointmentRows;
 
                 if (futureAppointments.length === 0) return null;
 
@@ -827,7 +966,7 @@ export const AppointmentsPage: React.FC = () => {
                         <span>نوبت‌های آینده این بیمار (قبل از ثبت جدید بررسی نمایید):</span>
                       </div>
                       <span className="text-[11px] bg-[#F5B544]/20 text-[#F5B544] px-2 py-0.5 rounded-full">
-                        {toPersianDigits(futureAppointments.length)} نوبت در سیستم
+                        {futureAppointmentsLoading ? 'در حال دریافت...' : toPersianDigits(futureAppointmentTotal) + ' نوبت در سیستم'}
                       </span>
                     </div>
 

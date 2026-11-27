@@ -17,6 +17,24 @@ function fakeStore(initialUsers = [], initialStaff = []) {
   return {
     getItem(key) { return values.has(key) ? values.get(key) : null; },
     setItem(key, value) { values.set(key, value); },
+    setMany(updates) {
+      const before = new Map(values);
+      try {
+        for (const [key, value] of Object.entries(updates)) {
+          if (key === 'audit_changes') {
+            const changes = typeof value === 'string' ? JSON.parse(value) : value;
+            const existing = values.has('audit') ? JSON.parse(values.get('audit')) : [];
+            const byId = new Map(existing.map(record => [record.id, record]));
+            for (const record of changes.upsert) byId.set(record.id, record);
+            values.set('audit', JSON.stringify([...byId.values()]));
+          } else values.set(key, value);
+        }
+      } catch (error) {
+        values.clear();
+        for (const [key, value] of before) values.set(key, value);
+        throw error;
+      }
+    },
     users() { return JSON.parse(values.get('users') || '[]'); },
   };
 }
@@ -733,4 +751,54 @@ test('only a technical manager account can receive the global feature-lock permi
     staffId: 'staff-tech', permissions: ['manage_features'], password: 'StrongPass!2026',
   });
   assert.deepEqual(created.permissions, ['manage_features']);
+});
+
+
+test('recovery reset updates only the manager password hash and appends an audit event atomically', async () => {
+  const originalManager = {
+    id: 'usr_manager_recovery', username: 'owner', fullName: 'Clinic Owner', role: 'manager',
+    roleTitle: 'مدیر مطب', permissions: ALL_PERMISSION_IDS, isActive: true,
+    passwordHash: await hashPassword('PreviousOwnerPass!2026'), mustChangePassword: false,
+  };
+  const store = fakeStore([originalManager]);
+  const preserved = {
+    patients: JSON.stringify([{ id: 'patient-1', fileNumber: 1 }]),
+    treatments: JSON.stringify([{ id: 'treatment-1', fileNumber: 1 }]),
+    payments: JSON.stringify([{ id: 'payment-1', fileNumber: 1 }]),
+    tariffs: JSON.stringify([{ id: 'tariff-1', version: '1405-V1' }]),
+  };
+  for (const [key, value] of Object.entries(preserved)) store.setItem(key, value);
+  const service = new ClinicAuthService({ store });
+  const auditEvent = {
+    id: 'recovery-event-1',
+    timestampJalali: '1405/09/05 - 12:00',
+    actorId: 'system-recovery',
+    actorName: 'بازیابی امن مطب',
+    module: 'امنیت و بازیابی',
+    action: 'بازنشانی رمز مدیر با کد بازیابی',
+    target: 'حساب مدیر مطب',
+    details: 'رمز تغییر کرد؛ داده‌های مطب حفظ شدند.',
+    outcome: 'success',
+  };
+
+  const recovered = await service.recoverManagerPassword('OWNER', 'NewOwnerPass!2026', auditEvent);
+
+  assert.equal(recovered.id, originalManager.id);
+  assert.equal(await verifyPassword('NewOwnerPass!2026', store.users()[0].passwordHash), true);
+  assert.equal(await verifyPassword('PreviousOwnerPass!2026', store.users()[0].passwordHash), false);
+  assert.equal(store.users()[0].mustChangePassword, false);
+  for (const [key, value] of Object.entries(preserved)) assert.equal(store.getItem(key), value);
+  assert.deepEqual(JSON.parse(store.getItem('audit')), [auditEvent]);
+});
+
+test('recovery password reset rejects a missing manager and does not change clinic data', async () => {
+  const store = fakeStore([]);
+  store.setItem('patients', JSON.stringify([{ id: 'patient-1' }]));
+  const service = new ClinicAuthService({ store });
+  const event = {
+    id: 'recovery-event-2', timestampJalali: '1405/09/05', actorId: 'system',
+    actorName: 'بازیابی', action: 'بازنشانی رمز',
+  };
+  await assert.rejects(() => service.recoverManagerPassword('missing', 'NewOwnerPass!2026', event), /نام کاربری مدیر/);
+  assert.equal(store.getItem('patients'), JSON.stringify([{ id: 'patient-1' }]));
 });

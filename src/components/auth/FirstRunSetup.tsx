@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ClinicTransferImport } from './ClinicTransferImport';
 import { ShieldCheck, Stethoscope } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 
@@ -74,6 +75,7 @@ export const FirstRunSetup: React.FC = () => {
         {error && <p role="alert" className="rounded-xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-3 text-xs text-[#EF8B96]">{error}</p>}
         <button type="submit" disabled={busy || Boolean(storageWarning)} className="w-full h-12 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold disabled:opacity-50">{busy ? 'در حال ساخت حساب امن…' : 'ساخت حساب مدیر و ورود به نرم‌افزار'}</button>
       </form>
+      <ClinicTransferImport />
     </div>
   );
 };

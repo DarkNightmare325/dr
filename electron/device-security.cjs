@@ -7,8 +7,12 @@ const path = require('node:path');
 function hashFile(filePath) { return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex'); }
 function createDeviceLockBackup({ userDataDirectory, backupDirectory, now = new Date(), reason = 'device_mismatch' }) {
   if (typeof userDataDirectory !== 'string' || typeof backupDirectory !== 'string') throw new TypeError('Device-lock backup paths are required.');
+  // Pending support challenges are one-time authorization state, not clinic data; never restore them from a backup.
   const candidates = ['clinic.sqlite', 'clinic.sqlite-wal', 'clinic.sqlite-shm', 'clinic-db-key.enc',
-    'clinic-data.enc', 'clinic-sqlite-migration.json', 'clinic-sqlite-data-present'];
+    'clinic-data.enc', 'clinic-sqlite-migration.json', 'clinic-sqlite-data-present',
+    'clinic-recovery-key.enc', 'clinic-recovery-code-pending.enc', 'clinic-recovery-enrolled.json',
+    'clinic-recovery-export-receipt.enc',
+    'clinic-recovery-rotation-pending.enc'];
   const present = candidates.filter(name => {
     try { return fs.statSync(path.join(userDataDirectory, name)).isFile(); } catch { return false; }
   });

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   Users,
@@ -78,8 +78,8 @@ const STAFF_ROLE_LABELS: Record<Staff['role'], string> = {
 export const StaffPage: React.FC = () => {
   const {
     staffList,
-    treatments,
-    payments,
+    queryPayments,
+    getEmployeeDiscountTotals,
     getOptionsFor,
     addStaff,
     updateStaff,
@@ -119,11 +119,93 @@ export const StaffPage: React.FC = () => {
   const [shiftNotes, setShiftNotes] = useState('');
   const [shiftDate, setShiftDate] = useState('');
   const [payrollMonth, setPayrollMonth] = useState(toEnglishDigits(getCurrentJalaliDate()).slice(0, 7));
+  const [employeeDiscountTotals, setEmployeeDiscountTotals] = useState<Record<string, number>>({});
+  const [employeeDiscountTotalsLoading, setEmployeeDiscountTotalsLoading] = useState(false);
+  const [employeeDiscountTotalsError, setEmployeeDiscountTotalsError] = useState(false);
+  const [employeeDiscountRefresh, setEmployeeDiscountRefresh] = useState(0);
+  const [payrollSlipEmployeeDiscounts, setPayrollSlipEmployeeDiscounts] = useState<import('../types').PaymentRecord[]>([]);
+  const [payrollSlipEmployeeDiscountTotal, setPayrollSlipEmployeeDiscountTotal] = useState(0);
+  const [payrollSlipEmployeeDiscountHasMore, setPayrollSlipEmployeeDiscountHasMore] = useState(false);
+  const [payrollSlipEmployeeDiscountLoading, setPayrollSlipEmployeeDiscountLoading] = useState(false);
+  const [payrollSlipEmployeeDiscountPage, setPayrollSlipEmployeeDiscountPage] = useState(1);
+
+  useEffect(() => {
+    if (activeTab !== 'payroll') {
+      setEmployeeDiscountTotals({});
+      setEmployeeDiscountTotalsLoading(false);
+      setEmployeeDiscountTotalsError(false);
+      return;
+    }
+    let active = true;
+    setEmployeeDiscountTotalsLoading(true);
+    setEmployeeDiscountTotalsError(false);
+    getEmployeeDiscountTotals({
+      monthStart: payrollMonth + '/01',
+      monthEnd: payrollMonth + '/31',
+    }).then(rows => {
+      if (!active) return;
+      const totals: Record<string, number> = {};
+      rows.forEach(row => { totals[row.employeeId] = row.salaryDeductionTotal; });
+      setEmployeeDiscountTotals(totals);
+    }).catch(error => {
+      console.error('Could not load grouped employee payroll discount totals:', error);
+      if (active) {
+        setEmployeeDiscountTotals({});
+        setEmployeeDiscountTotalsError(true);
+      }
+    }).finally(() => {
+      if (active) setEmployeeDiscountTotalsLoading(false);
+    });
+    return () => { active = false; };
+  }, [activeTab, payrollMonth, employeeDiscountRefresh, getEmployeeDiscountTotals]);
+
   const [payrollYear, setPayrollYear] = useState(toEnglishDigits(getCurrentJalaliDate()).slice(0, 4));
   const [payrollPaymentAmount, setPayrollPaymentAmount] = useState('');
   const [payrollPaymentMethod, setPayrollPaymentMethod] = useState('');
   const [payrollPaymentNote, setPayrollPaymentNote] = useState('');
   const [payrollSlipStaffId, setPayrollSlipStaffId] = useState<string | null>(null);
+  useEffect(() => {
+    setPayrollSlipEmployeeDiscountPage(1);
+  }, [payrollSlipStaffId, payrollMonth]);
+
+  useEffect(() => {
+    const employeeId = payrollSlipStaffId;
+    if (activeTab !== 'payroll' || !employeeId) {
+      setPayrollSlipEmployeeDiscounts([]);
+      setPayrollSlipEmployeeDiscountTotal(0);
+      setPayrollSlipEmployeeDiscountHasMore(false);
+      setPayrollSlipEmployeeDiscountLoading(false);
+      return;
+    }
+    let active = true;
+    setPayrollSlipEmployeeDiscountLoading(true);
+    queryPayments({
+      dateStart: payrollMonth + '/01',
+      dateEnd: payrollMonth + '/31',
+      discountCategory: 'employee',
+      discountEmployeeId: employeeId,
+      limit: 100,
+      offset: (payrollSlipEmployeeDiscountPage - 1) * 100,
+    }).then(page => {
+      if (!active) return;
+      setPayrollSlipEmployeeDiscounts(page.records);
+      setPayrollSlipEmployeeDiscountTotal(page.total);
+      setPayrollSlipEmployeeDiscountHasMore(page.hasMore);
+    }).catch(error => {
+      console.error('Could not load selected employee discount details:', error);
+      if (active) {
+        setPayrollSlipEmployeeDiscounts([]);
+        setPayrollSlipEmployeeDiscountTotal(0);
+        setPayrollSlipEmployeeDiscountHasMore(false);
+      }
+    }).finally(() => {
+      if (active) setPayrollSlipEmployeeDiscountLoading(false);
+    });
+    return () => { active = false; };
+  }, [
+    activeTab, payrollSlipStaffId, payrollMonth, payrollSlipEmployeeDiscountPage,
+    employeeDiscountRefresh, queryPayments,
+  ]);
   const [adjustmentCategory, setAdjustmentCategory] = useState<StaffPayrollAdjustment['category']>('fine');
   const [adjustmentDirection, setAdjustmentDirection] = useState<StaffPayrollAdjustment['direction']>('deduction');
   const [adjustmentAmount, setAdjustmentAmount] = useState('');
@@ -216,16 +298,21 @@ export const StaffPage: React.FC = () => {
         ? Math.round((payrollSlipWorkedHours + payrollSlipOvertimeHours) * payrollSlipStaff.baseRate)
         : payrollSlipUnits * payrollSlipStaff.baseRate;
   const payrollSlipAdjustments = payrollSlipStaff?.payrollAdjustments?.filter((item) => toEnglishDigits(item.dateJalali).startsWith(payrollMonth)) || [];
-  const payrollSlipEmployeeDiscounts = payrollSlipStaff ? payments.filter((payment) => payment.discountCategory === 'employee' && payment.discountEmployeeId === payrollSlipStaff.id && toEnglishDigits(payment.dateJalali).startsWith(payrollMonth)) : [];
+  const payrollSlipSalaryDiscounts = payrollSlipStaff && !employeeDiscountTotalsLoading ? employeeDiscountTotals[payrollSlipStaff.id] || 0 : 0;
   const payrollSlipAdditions = payrollSlipAdjustments.filter((item) => item.direction === 'addition').reduce((sum, item) => sum + item.amount, 0);
   const payrollSlipDeductions = payrollSlipAdjustments.filter((item) => item.direction === 'deduction' && item.deductFromSalary === true).reduce((sum, item) => sum + item.amount, 0);
-  const payrollSlipSalaryDiscounts = payrollSlipEmployeeDiscounts.filter((payment) => payment.discountDeductFromSalary).reduce((sum, payment) => sum + payment.discount, 0);
   const payrollSlipNet = Math.max(0, payrollSlipBasePay + payrollSlipAdditions - payrollSlipDeductions - payrollSlipSalaryDiscounts);
   const payrollSlipPayments = payrollSlipStaff?.payrollPayments?.filter((item) => item.periodKey === payrollMonth) || [];
   const payrollSlipPaid = payrollSlipPayments.reduce((sum, item) => sum + item.amount, 0);
   const payrollSlipRemaining = Math.max(0, payrollSlipNet - payrollSlipPaid);
   const handlePayStaffSalary = () => {
     if (!payrollSlipStaff) return;
+    if (employeeDiscountTotalsLoading || employeeDiscountTotalsError) {
+      alert(employeeDiscountTotalsError
+        ? 'دریافت کسورات حقوق ناموفق بود؛ برای جلوگیری از پرداخت اشتباه، ابتدا خطا را برطرف و دوباره تلاش کنید.'
+        : 'خلاصه کسورات حقوق هنوز در حال دریافت است؛ پس از تکمیل محاسبه، پرداخت را ثبت کنید.');
+      return;
+    }
     const amount = parseRialInput(payrollPaymentAmount);
     if (amount <= 0 || amount > payrollSlipRemaining) { alert('مبلغ واریز باید مثبت و حداکثر برابر مانده حقوق این ماه باشد.'); return; }
     if (!payrollPaymentMethod) { alert('روش پرداخت حقوق را انتخاب کنید.'); return; }
@@ -958,8 +1045,7 @@ export const StaffPage: React.FC = () => {
                   const monthAdjustments = ast.payrollAdjustments?.filter((item) => toEnglishDigits(item.dateJalali).startsWith(payrollMonth)) || [];
                   const adjustmentAdditions = monthAdjustments.filter((item) => item.direction === 'addition').reduce((sum, item) => sum + item.amount, 0);
                   const adjustmentDeductions = monthAdjustments.filter((item) => item.direction === 'deduction' && item.deductFromSalary === true).reduce((sum, item) => sum + item.amount, 0);
-                  const employeeDiscounts = payments.filter((payment) => payment.discountCategory === 'employee' && payment.discountEmployeeId === ast.id && toEnglishDigits(payment.dateJalali).startsWith(payrollMonth));
-                  const employeeDiscountDeductions = employeeDiscounts.filter((payment) => payment.discountDeductFromSalary).reduce((sum, payment) => sum + payment.discount, 0);
+                  const employeeDiscountDeductions = employeeDiscountTotalsLoading || employeeDiscountTotalsError ? 0 : employeeDiscountTotals[ast.id] || 0;
                   const finalPay = Math.max(0, totalPay + adjustmentAdditions - adjustmentDeductions - employeeDiscountDeductions);
                   const payLabel = ast.payModel === 'fixed' ? 'حقوق ثابت ماهانه' : ast.payModel === 'fixed_overtime' ? `ثابت + ${formatCurrencyWithCommas(ast.overtimeRate || 0)} ریال/ساعت اضافه‌کاری` : ast.payModel === 'hourly' ? 'حقوق ساعتی' : 'حقوق شیفتی';
 
@@ -976,8 +1062,9 @@ export const StaffPage: React.FC = () => {
                       <td className="py-3 tabular-nums font-semibold text-[#59A7F5]">{ast.payModel === 'fixed' || ast.payModel === 'fixed_overtime' ? '—' : `${toPersianDigits(dualShifts)} شیفت (۲ پزشک)`}</td>
                       <td className="py-3 font-bold text-[#F4F3F8] tabular-nums">{ast.payModel === 'hourly' || ast.payModel === 'fixed_overtime' ? `${toPersianDigits(workedHours.toFixed(1))} ساعت` : ast.payModel === 'fixed' ? 'ماهانه' : `${toPersianDigits(totalUnits)} واحد`}</td>
                       <td className="py-3 tabular-nums text-[#B9B8C8]">{payLabel} · {formatCurrencyWithCommas(rate)}</td>
-                      <td className="py-3 font-bold text-[#2EC4A6] tabular-nums text-sm">{formatCurrencyWithCommas(Math.round(finalPay))} ریال
-                        {(adjustmentAdditions + adjustmentDeductions + employeeDiscountDeductions) > 0 && <div className="mt-1 text-[10px] text-[#85869A]">افزایش: {formatCurrencyWithCommas(adjustmentAdditions)} · کسری: {formatCurrencyWithCommas(adjustmentDeductions + employeeDiscountDeductions)}</div>}
+                      <td className="py-3 font-bold text-[#2EC4A6] tabular-nums text-sm">
+                        {employeeDiscountTotalsError ? 'خطا در دریافت کسورات حقوق' : employeeDiscountTotalsLoading ? 'در حال محاسبه کسورات...' : formatCurrencyWithCommas(Math.round(finalPay)) + ' ریال'}
+                        {!employeeDiscountTotalsLoading && !employeeDiscountTotalsError && (adjustmentAdditions + adjustmentDeductions + employeeDiscountDeductions) > 0 && <div className="mt-1 text-[10px] text-[#85869A]">افزایش: {formatCurrencyWithCommas(adjustmentAdditions)} · کسری: {formatCurrencyWithCommas(adjustmentDeductions + employeeDiscountDeductions)}</div>}
                       </td>
                     </tr>
                   );
@@ -1016,7 +1103,7 @@ export const StaffPage: React.FC = () => {
               <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">حقوق بر اساس کارکرد</span><b className="block mt-1 text-[#F4F3F8]">{formatRial(payrollSlipBasePay)} ریال</b></div>
               <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">اقلام افزایشی</span><b className="block mt-1 text-[#2EC4A6]">{formatRial(payrollSlipAdditions)} ریال</b></div>
               <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">کسورات قابل اعمال</span><b className="block mt-1 text-[#EF5B6B]">{formatRial(payrollSlipDeductions + payrollSlipSalaryDiscounts)} ریال</b></div>
-              <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">خالص حقوق ماه</span><b className="block mt-1 text-[#2EC4A6]">{formatRial(payrollSlipNet)} ریال</b></div>
+              <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">خالص حقوق ماه</span><b className="block mt-1 text-[#2EC4A6]">{employeeDiscountTotalsError ? 'خطا در دریافت کسورات' : employeeDiscountTotalsLoading ? 'در حال محاسبه...' : formatRial(payrollSlipNet) + ' ریال'}</b></div>
               <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">واریزشده</span><b className="block mt-1 text-[#2EC4A6]">{formatRial(payrollSlipPaid)} ریال</b></div>
               <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">مانده حقوق</span><b className="block mt-1 text-[#F5B544]">{formatRial(payrollSlipRemaining)} ریال</b></div>
             </div>
@@ -1032,8 +1119,22 @@ export const StaffPage: React.FC = () => {
             <div className="overflow-x-auto"><table className="w-full text-right text-xs"><thead><tr className="text-[#85869A] border-b border-[#3D4050]"><th className="py-2">تاریخ</th><th className="py-2">نوع</th><th className="py-2">شرح و دلیل</th><th className="py-2">مبلغ (ریال)</th><th className="py-2 no-print">تصمیم کسر</th></tr></thead><tbody className="divide-y divide-[#30323E]">
               {payrollSlipAdjustments.map((item) => <tr key={item.id}><td className="py-2 tabular-nums">{toPersianDigits(item.dateJalali)}</td><td className="py-2">{item.category === 'fine' ? 'جریمه' : item.category === 'personal_service' ? 'خدمت شخصی' : item.category === 'family_service' ? 'خدمت اعضای خانواده' : item.category === 'bonus' ? 'پاداش / اضافه' : 'سایر'}</td><td className="py-2">{item.reason}<small className="block text-[#85869A]">ثبت‌کننده: {item.createdBy}</small></td><td className={`py-2 font-semibold ${item.direction === 'deduction' ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>{item.direction === 'deduction' ? '−' : '+'}{formatRial(item.amount)}{item.direction === 'deduction' ? item.deductFromSalary ? ' · کسرشده' : ' · در انتظار تصمیم' : ''}</td><td className="py-2 no-print">{canApprovePayroll && item.direction === 'deduction' && <button type="button" onClick={() => { const ok=setPayrollAdjustmentDeduction(payrollSlipStaff.id,item.id,!item.deductFromSalary); if(!ok) alert('ذخیره تصمیم کسر حقوق انجام نشد.'); }} className="rounded-lg bg-[#343644] px-2 py-1 text-[10px] text-[#F4F3F8]">{item.deductFromSalary ? 'لغو کسر' : 'تأیید کسر از حقوق'}</button>}</td></tr>)}
               {payrollSlipEmployeeDiscounts.map((payment) => <tr key={payment.id}><td className="py-2 tabular-nums">{toPersianDigits(payment.dateJalali)}</td><td className="py-2">تخفیف کارکنان</td><td className="py-2">{payment.discountReason || 'تخفیف ثبت‌شده برای کارمند'}<small className="block text-[#85869A]">ثبت‌شده در سوابق کسورات حقوق</small></td><td className="py-2 font-semibold text-[#F5B544]">{formatRial(payment.discount)}{payment.discountDeductFromSalary ? ' (کسر شد)' : ' (اطلاعاتی)'}</td><td className="py-2 no-print">—</td></tr>)}
-              {payrollSlipAdjustments.length === 0 && payrollSlipEmployeeDiscounts.length === 0 && <tr><td colSpan={5} className="py-5 text-center text-[#85869A]">برای این دوره قلم اضافه یا کسری ثبت نشده است.</td></tr>}
+              {payrollSlipAdjustments.length === 0 && payrollSlipEmployeeDiscountTotal === 0 && <tr><td colSpan={5} className="py-5 text-center text-[#85869A]">{payrollSlipEmployeeDiscountLoading ? 'در حال دریافت اقلام کسورات...' : 'برای این دوره قلم اضافه یا کسری ثبت نشده است.'}</td></tr>}
             </tbody></table></div>
+            <div className="no-print flex items-center justify-between gap-3 text-[11px] text-[#85869A]">
+              <span>
+                تخفیف کارکنان: {toPersianDigits(payrollSlipEmployeeDiscounts.length)} مورد از {toPersianDigits(payrollSlipEmployeeDiscountTotal)}
+                {payrollSlipEmployeeDiscountLoading ? ' · در حال دریافت...' : ''}
+              </span>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={payrollSlipEmployeeDiscountPage <= 1 || payrollSlipEmployeeDiscountLoading}
+                  onClick={() => setPayrollSlipEmployeeDiscountPage(page => Math.max(1, page - 1))}
+                  className="rounded-lg bg-[#343644] px-3 py-1.5 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                <button type="button" disabled={!payrollSlipEmployeeDiscountHasMore || payrollSlipEmployeeDiscountLoading}
+                  onClick={() => setPayrollSlipEmployeeDiscountPage(page => page + 1)}
+                  className="rounded-lg bg-[#343644] px-3 py-1.5 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+              </div>
+            </div>
             {canManagePayrollAdjustments && <div className="no-print rounded-xl border border-[#3D4050] bg-[#2B2D39] p-4 space-y-3">
               <h4 className="font-bold text-sm text-[#F4F3F8]">ثبت قلم جدید در فیش</h4>
               <form onSubmit={handleSavePayrollAdjustment} className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
@@ -1045,7 +1146,7 @@ export const StaffPage: React.FC = () => {
                 <button type="submit" className="h-10 rounded-lg bg-[#59A7F5] px-4 text-white font-semibold md:col-span-2">ثبت در فیش حقوقی</button>
               </form>
             </div>}
-            {canApprovePayroll && payrollSlipEmployeeDiscounts.length>0 && <div className="no-print space-y-2"><h4 className="font-bold text-sm text-[#F4F3F8]">تصمیم درباره تخفیف‌های کارکنان</h4>{payrollSlipEmployeeDiscounts.map((payment)=><div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#3D4050] p-3 text-xs"><span>{payment.patientName} · {toPersianDigits(payment.dateJalali)} · {formatRial(payment.discount)} ریال</span><button type="button" onClick={()=>setEmployeeDiscountDeduction(payment.id,!payment.discountDeductFromSalary)} className={`h-8 rounded-lg px-3 ${payment.discountDeductFromSalary?'bg-[#EF5B6B]/20 text-[#EF5B6B]':'bg-[#2EC4A6]/20 text-[#2EC4A6]'}`}>{payment.discountDeductFromSalary?'کسر از حقوق فعال است · لغو تصمیم':'اطلاعاتی است · کسر از حقوق شود'}</button></div>)}</div>}
+            {canApprovePayroll && payrollSlipEmployeeDiscounts.length>0 && <div className="no-print space-y-2"><h4 className="font-bold text-sm text-[#F4F3F8]">تصمیم درباره تخفیف‌های کارکنان</h4>{payrollSlipEmployeeDiscounts.map((payment)=><div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#3D4050] p-3 text-xs"><span>{payment.patientName} · {toPersianDigits(payment.dateJalali)} · {formatRial(payment.discount)} ریال</span><button type="button" onClick={()=>{const saved=setEmployeeDiscountDeduction(payment.id,!payment.discountDeductFromSalary);if(!saved){alert('ذخیره تصمیم کسر حقوق انجام نشد.');return;}setEmployeeDiscountRefresh(value=>value+1);}} className={`h-8 rounded-lg px-3 ${payment.discountDeductFromSalary?'bg-[#EF5B6B]/20 text-[#EF5B6B]':'bg-[#2EC4A6]/20 text-[#2EC4A6]'}`}>{payment.discountDeductFromSalary?'کسر از حقوق فعال است · لغو تصمیم':'اطلاعاتی است · کسر از حقوق شود'}</button></div>)}</div>}
           </div>
         </div>
       )}

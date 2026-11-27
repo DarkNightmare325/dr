@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Settings as SettingsIcon,
   Palette,
@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits, OFFICIAL_CALENDAR_METADATA, getCurrentJalaliDate } from '../utils/jalali';
-import { ConfigurableOption, FeatureFlag, Permission, UserRole } from '../types';
+import { AuditLog, ConfigurableOption, FeatureFlag, Permission, UserRole } from '../types';
 import { hasPermission, canAssignPermission, togglePermissionTreeSelection } from '../utils/authorization';
 import permissionRegistry from '../../shared/permission-registry.json';
 import { PermissionTreeEditor, type PermissionTreeNode } from '../components/auth/PermissionTreeEditor';
@@ -42,15 +42,43 @@ export const SettingsPage: React.FC = () => {
     users,
     updateUserPermissions,
     updateUser,
-    auditLogs,
+    queryAuditLogs,
     exportBackup,
     restoreBackup,
     exportBaseDataPackage,
     importBaseDataPackage,
     currentUser,
+    startClinicRecoveryCodeRotation,
+    exportClinicTransferPackage,
   } = useClinic();
 
   const [activeTab, setActiveTab] = useState<'identity' | 'options' | 'features' | 'calendar' | 'users' | 'backup' | 'baseData' | 'audit' | 'appearance'>('features');
+  const canViewAudit = hasPermission(currentUser, 'view_audit');
+  const canExportAudit = hasPermission(currentUser, 'export_audit');
+  const [auditRows, setAuditRows] = useState<AuditLog[]>([]);
+  const [auditTotal, setAuditTotal] = useState(0);
+  const [auditHasMore, setAuditHasMore] = useState(false);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditExporting, setAuditExporting] = useState(false);
+  const [auditError, setAuditError] = useState('');
+  const auditCursorRef = React.useRef<number | null>(null);
+  const loadAuditPage = React.useCallback(async (reset = false) => {
+    if (!canViewAudit) return;
+    setAuditLoading(true);
+    setAuditError('');
+    try {
+      const page = await queryAuditLogs({ limit: 100, cursor: reset ? null : auditCursorRef.current });
+      auditCursorRef.current = page.nextCursor;
+      setAuditRows(previous => reset ? page.records : [...previous, ...page.records].slice(-500));
+      setAuditTotal(page.total);
+      setAuditHasMore(page.hasMore);
+    } catch (error) {
+      setAuditError(error instanceof Error ? error.message : 'دریافت گزارش ممیزی ناموفق بود.');
+    } finally {
+      setAuditLoading(false);
+    }
+  }, [canViewAudit, queryAuditLogs]);
+  useEffect(() => { if (canViewAudit) void loadAuditPage(true); }, [canViewAudit, loadAuditPage]);
 
   type AppearanceTheme = 'midnight-lavender' | 'dark' | 'cream-silver' | 'arctic-silver' | 'sage' | 'lavender' | 'rose';
   const appearanceThemes: { id: AppearanceTheme; name: string; description: string; colors: [string, string, string, string]; sidebarColor?: string; topbarColor?: string }[] = [
@@ -107,6 +135,9 @@ export const SettingsPage: React.FC = () => {
   const [recoveryManagerPassword, setRecoveryManagerPassword] = useState('');
   const [pendingBackupContent, setPendingBackupContent] = useState<string | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
+  const [currentRecoveryCode, setCurrentRecoveryCode] = useState('');
+  const [recoveryRotationBusy, setRecoveryRotationBusy] = useState(false);
+  const [recoveryRotationError, setRecoveryRotationError] = useState('');
 
   const [baseDataMode, setBaseDataMode] = useState<'merge' | 'replace'>('merge');
   const [baseDataBusy, setBaseDataBusy] = useState(false);
@@ -384,27 +415,39 @@ export const SettingsPage: React.FC = () => {
 
   const canManageFeatures = hasPermission(currentUser, 'manage_features');
   const canManageSettings = hasPermission(currentUser, 'manage_settings');
-  const canExportAudit = hasPermission(currentUser, 'export_audit');
-  const handleExportAudit = () => {
-    const cell = (value: unknown) => '"' + (value == null ? '' : String(value)).replace(/"/g, '""') + '"';
-    const rows: unknown[][] = [
-      ['زمان', 'شناسه عامل', 'نام عامل', 'ماژول', 'عملیات', 'هدف', 'جزئیات', 'نتیجه', 'دلیل'],
-      ...auditLogs.map(log => [
-        log.timestampJalali, log.actorId, log.actorName, log.module,
-        log.action, log.target || '', log.details || '', log.outcome, log.reason || '',
-      ]),
-    ];
-    if (auditLogs.length === 0) {
-      alert('رویدادی برای خروجی وجود ندارد.');
-      return;
+  const handleExportAudit = async () => {
+    if (auditExporting) return;
+    setAuditExporting(true);
+    try {
+      const cell = (value: unknown) => '"' + (value == null ? '' : String(value)).replace(/"/g, '""') + '"';
+      const rows: string[] = [
+        ['زمان', 'شناسه عامل', 'نام عامل', 'ماژول', 'عملیات', 'هدف', 'جزئیات', 'نتیجه', 'دلیل'].map(cell).join(','),
+      ];
+      let cursor: number | null = null, hasMore = true;
+      while (hasMore) {
+        const page = await queryAuditLogs({ limit: 200, cursor });
+        rows.push(...page.records.map(log => [
+          log.timestampJalali, log.actorId, log.actorName, log.module,
+          log.action, log.target || '', log.details || '', log.outcome, log.reason || '',
+        ].map(cell).join(',')));
+        if (!page.records.length) break;
+        if (page.nextCursor === cursor && page.hasMore) throw new Error('صفحه‌بندی گزارش ممیزی متوقف شد.');
+        cursor = page.nextCursor;
+        hasMore = page.hasMore;
+      }
+      if (rows.length === 1) { alert('رویدادی برای خروجی وجود ندارد.'); return; }
+      const csv = '\uFEFF' + rows.join('\r\n');
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'clinic-audit-' + getCurrentJalaliDate().replaceAll('/', '') + '.csv';
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'خروجی گزارش ممیزی انجام نشد.');
+    } finally {
+      setAuditExporting(false);
     }
-    const csv = '\uFEFF' + rows.map(row => row.map(cell).join(',')).join('\r\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = 'clinic-audit-' + getCurrentJalaliDate().replaceAll('/', '') + '.csv';
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   if (!canManageSettings) {
@@ -446,9 +489,9 @@ export const SettingsPage: React.FC = () => {
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-[#F4F3F8]">{hasPermission(currentUser, 'view_audit') ? 'گزارش ممیزی · فقط مشاهده' : 'خروجی ممیزی'}</h3>
-                {hasPermission(currentUser, 'view_audit') && <p className="mt-1 text-[11px] text-[#85869A]">{toPersianDigits(auditLogs.length)} رویداد قابل مشاهده</p>}
+                {hasPermission(currentUser, 'view_audit') && <p className="mt-1 text-[11px] text-[#85869A]">{toPersianDigits(auditTotal)} رویداد قابل مشاهده</p>}
               </div>
-              {canExportAudit && <button type="button" onClick={handleExportAudit} className="no-print h-9 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 text-xs font-bold text-[#D8D7E1] flex items-center gap-1.5">
+              {canExportAudit && <button type="button" onClick={() => void handleExportAudit()} disabled={auditExporting} className="no-print h-9 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 text-xs font-bold text-[#D8D7E1] flex items-center gap-1.5">
                 <Download size={14} /> خروجی ممیزی
               </button>}
             </div>
@@ -458,16 +501,21 @@ export const SettingsPage: React.FC = () => {
                   <tr><th className="p-2">زمان</th><th className="p-2">کاربر</th><th className="p-2">بخش</th><th className="p-2">عملیات</th><th className="p-2">نتیجه</th></tr>
                 </thead>
                 <tbody className="divide-y divide-[#30323E]">
-                  {auditLogs.map(log => <tr key={log.id}>
+                  {auditRows.map(log => <tr key={log.id}>
                     <td className="p-2 whitespace-nowrap text-[#85869A]">{toPersianDigits(log.timestampJalali)}</td>
                     <td className="p-2 text-[#D8D7E1]">{log.actorName}</td>
                     <td className="p-2 text-[#B9B8C8]">{log.module}</td>
                     <td className="p-2 text-[#F4F3F8]">{log.action}</td>
                     <td className={`p-2 ${log.outcome === 'success' ? 'text-emerald-300' : 'text-rose-300'}`}>{log.outcome === 'success' ? 'موفق' : 'ناموفق'}</td>
                   </tr>)}
-                  {auditLogs.length === 0 && <tr><td colSpan={5} className="p-4 text-center text-[#85869A]">رویدادی برای نمایش وجود ندارد.</td></tr>}
+                  {auditRows.length === 0 && <tr><td colSpan={5} className="p-4 text-center text-[#85869A]">{auditLoading ? 'در حال دریافت رویدادها…' : 'رویدادی برای نمایش وجود ندارد.'}</td></tr>}
                 </tbody>
               </table>
+              {auditError && <p className="mt-2 text-xs text-rose-300">{auditError}</p>}
+              {auditHasMore && <button type="button" disabled={auditLoading} onClick={() => void loadAuditPage(false)}
+                className="no-print mt-2 h-9 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 text-xs font-bold text-[#D8D7E1] disabled:opacity-50">
+                {auditLoading ? 'در حال دریافت…' : 'نمایش رویدادهای قدیمی‌تر'}
+              </button>}
             </div> : <p className="rounded-xl bg-[#2B2D39] p-3 text-xs leading-6 text-[#B9B8C8]">این حساب فقط مجوز خروجی گرفتن از گزارش ممیزی را دارد و امکان مشاهدهٔ ردیف‌ها در برنامه برای آن فعال نیست.</p>}
           </div>
         )}
@@ -607,7 +655,7 @@ export const SettingsPage: React.FC = () => {
             activeTab === 'audit' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
-          <span>لاگ و ممیزی رویدادها ({toPersianDigits(auditLogs.length)})</span>
+          <span>لاگ و ممیزی رویدادها ({toPersianDigits(auditTotal)})</span>
         </button>}
       </div>
 
@@ -1117,6 +1165,67 @@ export const SettingsPage: React.FC = () => {
             پشتیبان‌گیری محلی و بازیابی دیتابیس (Offline-First Backup & Restore)
           </h3>
 
+          <div className="rounded-xl border border-[#8B5CF6]/30 bg-[#302943]/50 p-4 space-y-3">
+            <div className="flex items-center gap-2 text-sm font-bold text-[#F4F3F8]">
+              <Shield size={17} className="text-[#A78BFA]" />
+              <span>تعویض امن کد بازیابی اختصاصی مطب</span>
+            </div>
+            <p className="text-[#C9C3D8] leading-6">
+              پیش از ساخت کد جدید، از دیتابیس و کلید فعلی نسخه پشتیبان اعتبارسنجی‌شده تهیه می‌شود.
+              کد قبلی تا ذخیره فایل آفلاین جدید و تأیید کد تازه معتبر می‌ماند. بسته‌های USB قدیمی از راه دور قابل باطل‌کردن نیستند؛ پس از تعویض، بسته جدید بسازید و نسخه‌های قدیمی را از رسانه‌های قبلی حذف امن کنید.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                value={currentRecoveryCode}
+                onChange={event => setCurrentRecoveryCode(event.target.value)}
+                dir="ltr"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="کد بازیابی فعلی مطب"
+                className="h-11 flex-1 min-w-0 rounded-xl border border-[#51466B] bg-[#24202F] px-3 text-center font-mono text-sm tracking-wider text-white"
+              />
+              <button
+                type="button"
+                disabled={recoveryRotationBusy || !currentRecoveryCode.trim()}
+                onClick={async () => {
+                  setRecoveryRotationError('');
+                  setRecoveryRotationBusy(true);
+                  try {
+                    const result = await startClinicRecoveryCodeRotation(currentRecoveryCode);
+                    if (result.success) setCurrentRecoveryCode('');
+                    else setRecoveryRotationError(result.message);
+                  } finally {
+                    setRecoveryRotationBusy(false);
+                  }
+                }}
+                className="h-11 shrink-0 rounded-xl bg-[#8B5CF6] px-5 font-bold text-white disabled:opacity-50"
+              >
+                {recoveryRotationBusy ? 'در حال تهیه پشتیبان و ساخت کد…' : 'ساخت و تعویض کد بازیابی'}
+              </button>
+            </div>
+            {recoveryRotationError && <p role="alert" className="text-xs leading-6 text-[#EF8B96]">{recoveryRotationError}</p>}
+          </div>
+
+          {currentUser?.role === 'manager' && (
+          <div className="rounded-xl border border-[#2EC4A6]/25 bg-[#1B302D] p-4 space-y-3">
+            <div className="flex items-center gap-2 text-sm font-bold text-white">
+              <Database size={17} className="text-[#2EC4A6]" />
+              <span>انتقال امن به ویندوز یا رایانه دیگر</span>
+            </div>
+            <p className="text-[#C4D0D0] leading-6">
+              بسته انتقال شامل دیتابیس SQLCipher، پاکت کلید مخصوص همین مطب و مانیفست هش است.
+              کد بازیابی داخل بسته نیست و باید جداگانه نگهداری شود.
+            </p>
+            <button type="button" onClick={async () => {
+              const result = await exportClinicTransferPackage();
+              if (!result.success && !result.canceled) alert(result.message || 'ساخت بسته انتقال ناموفق بود.');
+              else if (result.success) alert(result.message || 'بسته انتقال ذخیره و اعتبارسنجی شد.');
+            }} className="h-10 rounded-xl bg-[#218A79] px-5 font-bold text-white">
+              ساخت بسته انتقال روی حافظه جداگانه
+            </button>
+          </div>
+          )}
+
           <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-4 space-y-2">
             <h4 className="font-bold text-[#2EC4A6]">پشتیبان‌گیری خودکار محلی</h4>
             <p className="text-[#B9B8C8] leading-6">
@@ -1211,7 +1320,7 @@ export const SettingsPage: React.FC = () => {
               سیاهه ممیزی امنیتی و لاگ رویدادها (Immutable Audit Trail)
             </h3>
             <div className="flex items-center gap-2">
-              {canExportAudit && <button type="button" onClick={handleExportAudit} className="no-print h-9 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 text-xs font-bold text-[#D8D7E1] hover:bg-[#343644] flex items-center gap-1.5">
+              {canExportAudit && <button type="button" onClick={() => void handleExportAudit()} disabled={auditExporting} className="no-print h-9 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 text-xs font-bold text-[#D8D7E1] hover:bg-[#343644] flex items-center gap-1.5">
                 <Download size={14} /> خروجی ممیزی
               </button>}
               <span className="text-xs text-[#85869A]">غیرقابل ویرایش یا حذف توسط کاربران</span>
@@ -1232,7 +1341,7 @@ export const SettingsPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
-                {auditLogs.map((log) => (
+                {auditRows.map((log) => (
                   <tr key={log.id} className="hover:bg-[#2B2D39]/40">
                     <td className="py-2.5 tabular-nums text-[#85869A]">{toPersianDigits(log.timestampJalali)}</td>
                     <td className="py-2.5 font-bold text-[#F4F3F8]">{log.actorName}</td>
@@ -1251,6 +1360,14 @@ export const SettingsPage: React.FC = () => {
                 ))}
               </tbody>
             </table>
+          </div>
+          {auditError && <p className="text-xs text-rose-300">{auditError}</p>}
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[11px] text-[#85869A]">{toPersianDigits(auditRows.length)} از {toPersianDigits(auditTotal)} رویداد</span>
+            {auditHasMore && <button type="button" disabled={auditLoading} onClick={() => void loadAuditPage(false)}
+              className="no-print h-9 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 text-xs font-bold text-[#D8D7E1] disabled:opacity-50">
+              {auditLoading ? 'در حال دریافت…' : 'نمایش رویدادهای قدیمی‌تر'}
+            </button>}
           </div>
         </div>
       )}

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import packageJson from '../../package.json';
 import {
   Calendar as CalendarIcon,
@@ -32,17 +32,16 @@ import {
   JALALI_WEEKDAY_NAMES,
   JALALI_MONTH_NAMES,
   getCurrentJalaliDate,
+  getDaysInJalaliMonth,
 } from '../utils/jalali';
 
 export const DashboardPage: React.FC = () => {
   const {
-    appointments,
-    treatments,
-    payments,
-    insuranceReceipts,
+    queryAppointments,
+    queryTreatments,
+    getAppointmentCountsByDate,
+    getDashboardFinancialSummary,
     inventory,
-    patients,
-    expenses,
     auditLogs,
     setActiveModule,
     cancelAppointment,
@@ -60,54 +59,138 @@ export const DashboardPage: React.FC = () => {
   const [currentYear, setCurrentYear] = useState(todayParts[0]);
   const [currentMonth, setCurrentMonth] = useState(todayParts[1]);
   const [selectedDay, setSelectedDay] = useState(todayParts[2]);
+  const [appointmentsByDate, setAppointmentsByDate] = useState<Record<string, number>>({});
+  const [todayAppointments, setTodayAppointments] = useState<import('../types').Appointment[]>([]);
+  const [todayAppointmentsTotal, setTodayAppointmentsTotal] = useState(0);
+  const [todayTreatmentsTotal, setTodayTreatmentsTotal] = useState(0);
+  const [selectedDayAppointments, setSelectedDayAppointments] = useState<import('../types').Appointment[]>([]);
+  const [appointmentRefresh, setAppointmentRefresh] = useState(0);
   const [financialYear, setFinancialYear] = useState(todayParts[0]);
   const [financialMonth, setFinancialMonth] = useState(todayParts[1]);
+  const monthPrefix = String(financialYear) + '/' + String(financialMonth).padStart(2, '0') + '/';
 
-  const appointmentsByDate = appointments.reduce<Record<string, number>>((counts, appointment) => {
-    const key = appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
-    counts[key] = (counts[key] || 0) + 1;
-    return counts;
-  }, {});
+  const [dashboardSummary, setDashboardSummary] = useState({
+    todayIncome: 0,
+    todayDebt: 0,
+    monthIncomeTotal: 0,
+    monthExpenseTotal: 0,
+    monthNetTotal: 0,
+    monthPeriodFinancials: [
+      { startDay: 1, endDay: 7, income: 0, expense: 0 },
+      { startDay: 8, endDay: 14, income: 0, expense: 0 },
+      { startDay: 15, endDay: 21, income: 0, expense: 0 },
+      { startDay: 22, endDay: 31, income: 0, expense: 0 },
+    ],
+  });
+
+  useEffect(() => {
+    let active = true;
+    getDashboardFinancialSummary({
+      todayJalali: todayKey,
+      monthStart: monthPrefix + '01',
+      monthEnd: monthPrefix + '31',
+    }).then(summary => {
+      if (active) setDashboardSummary(summary);
+    }).catch(error => {
+      console.error('Could not load dashboard financial summary:', error);
+      if (active) setDashboardSummary({
+        todayIncome: 0,
+        todayDebt: 0,
+        monthIncomeTotal: 0,
+        monthExpenseTotal: 0,
+        monthNetTotal: 0,
+        monthPeriodFinancials: [
+          { startDay: 1, endDay: 7, income: 0, expense: 0 },
+          { startDay: 8, endDay: 14, income: 0, expense: 0 },
+          { startDay: 15, endDay: 21, income: 0, expense: 0 },
+          { startDay: 22, endDay: 31, income: 0, expense: 0 },
+        ],
+      });
+    });
+    return () => { active = false; };
+  }, [todayKey, monthPrefix, getDashboardFinancialSummary]);
+
+
+  const selectedDateKey = String(currentYear) + '/' + String(currentMonth).padStart(2, '0') + '/' + String(selectedDay).padStart(2, '0');
+
+  useEffect(() => {
+    let active = true;
+    const dateStart = String(currentYear) + '/' + String(currentMonth).padStart(2, '0') + '/01';
+    const dateEnd = String(currentYear) + '/' + String(currentMonth).padStart(2, '0') + '/' +
+      String(getDaysInJalaliMonth(currentYear, currentMonth)).padStart(2, '0');
+    getAppointmentCountsByDate({ dateStart, dateEnd }).then(rows => {
+      if (!active) return;
+      const counts: Record<string, number> = {};
+      rows.forEach(row => {
+        const key = row.dateJalali.replace(/[۰-۹]/g, digit => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
+        counts[key] = (counts[key] || 0) + row.count;
+      });
+      setAppointmentsByDate(counts);
+    }).catch(error => {
+      console.error('Could not load dashboard appointment calendar counts:', error);
+      if (active) setAppointmentsByDate({});
+    });
+    return () => { active = false; };
+  }, [currentYear, currentMonth, getAppointmentCountsByDate]);
+
+  useEffect(() => {
+    let active = true;
+    queryAppointments({ dateStart: todayKey, dateEnd: todayKey, limit: 100, offset: 0 })
+      .then(page => {
+        if (!active) return;
+        setTodayAppointments(page.records);
+        setTodayAppointmentsTotal(page.total);
+      })
+      .catch(error => {
+        console.error('Could not load dashboard today appointments:', error);
+        if (active) {
+          setTodayAppointments([]);
+          setTodayAppointmentsTotal(0);
+        }
+      });
+    return () => { active = false; };
+  }, [todayKey, appointmentRefresh, queryAppointments]);
+
+  useEffect(() => {
+    let active = true;
+    queryTreatments({ dateStart: todayKey, dateEnd: todayKey, limit: 1, offset: 0 })
+      .then(page => { if (active) setTodayTreatmentsTotal(page.total); })
+      .catch(error => {
+        console.error('Could not load dashboard today treatment count:', error);
+        if (active) setTodayTreatmentsTotal(0);
+      });
+    return () => { active = false; };
+  }, [todayKey, queryTreatments]);
+
+  useEffect(() => {
+    let active = true;
+    queryAppointments({ dateStart: selectedDateKey, dateEnd: selectedDateKey, limit: 100, offset: 0 })
+      .then(page => { if (active) setSelectedDayAppointments(page.records); })
+      .catch(error => {
+        console.error('Could not load selected dashboard day appointments:', error);
+        if (active) setSelectedDayAppointments([]);
+      });
+    return () => { active = false; };
+  }, [selectedDateKey, appointmentRefresh, queryAppointments]);
+
   // Jalali Calendar Days matrix
   const calendarDays = generateJalaliMonthDays(currentYear, currentMonth, appointmentsByDate);
 
   // Live Tehran-local metrics replace the demo values previously shown here.
-  const normalizeDate = (value: string) => value.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
-  const monthPrefix = String(financialYear) + '/' + String(financialMonth).padStart(2, '0') + '/';
-  const todayAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === todayKey).sort((a, b) => normalizeDate(a.time).localeCompare(normalizeDate(b.time)));
-  const todayTreatments = treatments.filter((t) => t.serviceRole !== 'insurance_claim' && normalizeDate(t.dateJalali) === todayKey);
-  const todayPayments = payments.filter((p) => normalizeDate(p.dateJalali) === todayKey);
-  const todayInsuranceReceipts = insuranceReceipts.filter((receipt) => normalizeDate(receipt.dateJalali) === todayKey);
-  const todayIncome = todayPayments.reduce((sum, p) => sum + p.netAmount, 0) + todayInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
-  const todayDebt = patients.filter((p) => p.isActive && p.balance > 0).reduce((sum, p) => sum + p.balance, 0);
+  const todayIncome = dashboardSummary.todayIncome;
+  const todayDebt = dashboardSummary.todayDebt;
   const activeInventory = inventory.filter((item) => item.isActive !== false);
   const lowStockItems = activeInventory.filter((item) => item.status === 'low' || item.status === 'depleted');
   const activeInventoryItems = activeInventory.filter((item) => item.status !== 'depleted').length;
-  const selectedDateKey = String(currentYear) + '/' + String(currentMonth).padStart(2, '0') + '/' + String(selectedDay).padStart(2, '0');
-  const selectedDayAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === selectedDateKey).sort((a, b) => normalizeDate(a.time).localeCompare(normalizeDate(b.time)));
-  const monthPayments = payments.filter((p) => normalizeDate(p.dateJalali).startsWith(monthPrefix));
-  const monthExpenses = expenses.filter((e) => normalizeDate(e.dateJalali).startsWith(monthPrefix));
-  const monthInsuranceReceipts = insuranceReceipts.filter((receipt) => normalizeDate(receipt.dateJalali).startsWith(monthPrefix));
-  const monthIncomeTotal = monthPayments.reduce((sum, p) => sum + p.netAmount, 0) + monthInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
-  const monthExpenseTotal = monthExpenses.reduce((sum, e) => sum + e.amount, 0);
-  const monthNetTotal = monthIncomeTotal - monthExpenseTotal;
-  const monthPeriodFinancials = Array.from({ length: 4 }, (_, periodIndex) => {
-    const startDay = periodIndex * 7 + 1;
-    // The dashboard uses four reporting periods; period four covers day 22 through month-end.
-    const endDay = periodIndex === 3 ? 31 : startDay + 6;
-    const inPeriod = (date: string) => {
-      const normalized = normalizeDate(date);
-      if (!normalized.startsWith(monthPrefix)) return false;
-      const day = Number(normalized.slice(monthPrefix.length));
-      return day >= startDay && day <= endDay;
-    };
-    return {
-      label: periodIndex === 3 ? 'بازه چهارم (۲۲ تا پایان ماه)' : `بازه ${['اول', 'دوم', 'سوم'][periodIndex]} (${toPersianDigits(startDay)} تا ${toPersianDigits(endDay)})`,
-      income: monthPayments.filter((payment) => inPeriod(payment.dateJalali)).reduce((sum, payment) => sum + payment.netAmount, 0) +
-        monthInsuranceReceipts.filter((receipt) => inPeriod(receipt.dateJalali)).reduce((sum, receipt) => sum + receipt.amount, 0),
-      expense: monthExpenses.filter((item) => inPeriod(item.dateJalali)).reduce((sum, item) => sum + item.amount, 0),
-    };
-  });
+
+  const monthIncomeTotal = dashboardSummary.monthIncomeTotal;
+  const monthExpenseTotal = dashboardSummary.monthExpenseTotal;
+  const monthNetTotal = dashboardSummary.monthNetTotal;
+  const monthPeriodFinancials = dashboardSummary.monthPeriodFinancials.map((period, periodIndex) => ({
+    ...period,
+    label: periodIndex === 3 ? 'بازه چهارم (۲۲ تا پایان ماه)' :
+      `بازه ${['اول', 'دوم', 'سوم'][periodIndex]} (${toPersianDigits(period.startDay)} تا ${toPersianDigits(period.endDay)})`,
+  }));
   const periodMaxValue = Math.max(1, ...monthPeriodFinancials.flatMap((period) => [period.income, period.expense]));
 
   // Next/prev month
@@ -146,7 +229,7 @@ export const DashboardPage: React.FC = () => {
           <div>
             <span className="text-xs text-[#B9B8C8] font-medium">نوبت‌های امروز</span>
             <div className="text-xl font-bold text-[#F4F3F8] mt-0.5 tabular-nums">
-              {toPersianDigits(todayAppointments.length)} نوبت
+              {toPersianDigits(todayAppointmentsTotal)} نوبت
             </div>
           </div>
         </div>
@@ -165,7 +248,7 @@ export const DashboardPage: React.FC = () => {
           <div>
             <span className="text-xs text-[#B9B8C8] font-medium">درمان‌های امروز</span>
             <div className="text-xl font-bold text-[#F4F3F8] mt-0.5 tabular-nums">
-              {toPersianDigits(todayTreatments.length)} مورد
+              {toPersianDigits(todayTreatmentsTotal)} مورد
             </div>
           </div>
         </div>
@@ -308,6 +391,7 @@ export const DashboardPage: React.FC = () => {
                               onClick={() => {
                                 if (confirm(`آیا از لغو نوبت ${apt.patientName} مطمئن هستید؟`)) {
                                   cancelAppointment(apt.id, 'لغو توسط منشی در داشبورد');
+                                  setAppointmentRefresh(value => value + 1);
                                 }
                               }}
                               className="text-[#B9B8C8] hover:text-[#EF5B6B] transition-colors"
