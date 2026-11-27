@@ -1,3 +1,5 @@
+import { QueryAuthorizationError } from '../security/query-authorization.mjs';
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const QUERY_ID = 'user.directory.view';
 
@@ -17,7 +19,7 @@ function decodeCursor(value) {
     decoded = JSON.parse(json);
     if (Buffer.from(json, 'utf8').toString('base64url') !== value) throw new Error('Non-canonical cursor.');
   } catch {
-    throw new TypeError('Invalid user-directory cursor.');
+    throw new QueryAuthorizationError('INVALID_QUERY_CURSOR', 400);
   }
   if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)
     || Object.keys(decoded).sort().join(',') !== 'userId,usernameNormalized,version'
@@ -33,20 +35,20 @@ function decodeCursor(value) {
 function normalizeCriteria(criteria) {
   for (const key of Object.keys(criteria)) {
     if (key !== 'search' && key !== 'includeInactive') {
-      throw new TypeError('Unsupported user-directory criterion.');
+      throw new QueryAuthorizationError('INVALID_QUERY_CRITERIA', 400);
     }
   }
   let search = null;
   if (criteria.search !== undefined) {
     if (typeof criteria.search !== 'string' || criteria.search.length > 80
       || /[\u0000-\u001f\u007f]/.test(criteria.search)) {
-      throw new TypeError('User-directory search must be a valid string of at most 80 characters.');
+      throw new QueryAuthorizationError('INVALID_QUERY_CRITERIA', 400);
     }
     search = criteria.search.trim() || null;
   }
   const includeInactive = criteria.includeInactive === undefined ? false : criteria.includeInactive;
   if (typeof includeInactive !== 'boolean') {
-    throw new TypeError('includeInactive must be a boolean.');
+    throw new QueryAuthorizationError('INVALID_QUERY_CRITERIA', 400);
   }
   return { search, includeInactive };
 }

@@ -30,7 +30,7 @@ test('core query registry registers only canonical user-directory query with Man
 test('user directory uses bounded keyset paging and returns a safe projection only', async () => {
   const query = createCoreQueryRegistry().get('user.directory.view');
   const calls = [];
-  const firstRows = [row(FIRST_ID, 'ClinicOwner'), row(SECOND_ID, 'Reception')];
+  const firstRows = [row(FIRST_ID, 'ClinicOwner'), row(SECOND_ID, 'ClinicReception')];
   const firstPage = await query.query({
     client: {
       async query(sql, parameters) {
@@ -66,7 +66,7 @@ test('user directory uses bounded keyset paging and returns a safe projection on
   });
   assert.deepEqual(calls[1].parameters, ['clinic', false, 'clinicowner', FIRST_ID, 2]);
   assert.equal(secondPage.items.length, 1);
-  assert.equal(secondPage.items[0].username, 'Reception');
+  assert.equal(secondPage.items[0].username, 'ClinicReception');
   assert.equal(secondPage.nextCursor, null);
 });
 
@@ -75,18 +75,18 @@ test('user directory rejects unknown criteria, invalid flags and malformed curso
   const client = { query: async () => ({ rows: [] }) };
   await assert.rejects(
     () => query.query({ client, criteria: { includeSecrets: true }, page: { limit: 10, cursor: null } }),
-    /Unsupported user-directory criterion/,
+    (error) => error.code === 'INVALID_QUERY_CRITERIA' && error.status === 400,
   );
   await assert.rejects(
     () => query.query({ client, criteria: { includeInactive: 'yes' }, page: { limit: 10, cursor: null } }),
-    /includeInactive must be a boolean/,
+    (error) => error.code === 'INVALID_QUERY_CRITERIA' && error.status === 400,
   );
   await assert.rejects(
     () => query.query({ client, criteria: {}, page: { limit: 10, cursor: 'not-a-cursor' } }),
-    /Invalid user-directory cursor/,
+    (error) => error.code === 'INVALID_QUERY_CURSOR' && error.status === 400,
   );
   await assert.rejects(
     () => query.query({ client, criteria: { search: 'x'.repeat(81) }, page: { limit: 10, cursor: null } }),
-    /at most 80 characters/,
+    (error) => error.code === 'INVALID_QUERY_CRITERIA' && error.status === 400,
   );
 });
