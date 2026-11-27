@@ -54,7 +54,9 @@ export function registerDoctorCommissionQuery(registry) {
         'a.source_version,a.created_at_utc ' +
         'FROM dr.doctor_commission_accruals a JOIN dr.staff_members s ON s.id=a.doctor_staff_id ' +
         'LEFT JOIN LATERAL (SELECT sum(x.allocated_amount_rial) AS amount_rial ' +
-        'FROM dr.doctor_commission_payment_allocations x WHERE x.accrual_id=a.id AND x.reverses_allocation_id IS NULL) paid ON TRUE ' +
+        'FROM dr.doctor_commission_payment_allocations x ' +
+        'LEFT JOIN dr.doctor_commission_payment_allocations original ON original.id=x.reverses_allocation_id ' +
+        'WHERE (x.accrual_id=a.id AND x.reverses_allocation_id IS NULL) OR original.accrual_id=a.id) paid ON TRUE ' +
         'WHERE ($1::uuid IS NULL OR a.doctor_staff_id=$1::uuid) ' +
         'AND ($2::text IS NULL OR a.period_key=$2) AND ($3::text IS NULL OR a.bucket_code=$3) ' +
         'AND ($4::text IS NULL OR a.period_key<$4 OR (a.period_key=$4 AND a.doctor_staff_id>$5::uuid) ' +
@@ -72,7 +74,8 @@ export function registerDoctorCommissionQuery(registry) {
         'r.insurance_basis,r.free_payout_cadence,r.franchise_payout_cadence,r.insurance_payout_cadence ' +
         'FROM dr.doctor_commission_rate_history r JOIN dr.staff_members s ON s.id=r.doctor_staff_id ' +
         'WHERE ($1::uuid IS NULL OR r.doctor_staff_id=$1::uuid) ' +
-        'AND ($2::text IS NULL OR r.effective_from_jalali <= ($2 || \'-31\')::dr.jalali_date) ' +
+        'AND ($2::text IS NULL OR (r.effective_from_jalali::text <= ($2 || \'-32\') ' +
+        'AND (r.effective_to_jalali IS NULL OR r.effective_to_jalali::text >= ($2 || \'-01\')))) ' +
         'ORDER BY r.effective_from_jalali DESC,r.doctor_staff_id ASC LIMIT 100',
         [f.doctorStaffId,f.periodKey],
       );
