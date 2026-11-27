@@ -32,6 +32,8 @@ test('Host trust bundle is bound to the exact leaf certificate and SPKI pin', ()
   assert.throws(() => validateHostTrustBundle(bundle, { expectedServerName: 'localhost' }), /different server name/);
   assert.throws(() => validateHostTrustBundle({ ...bundle, certificateSha256: '0'.repeat(64) }), /does not match/);
   assert.throws(() => createHostTrustBundle({ certificatePem, serverName: 'wrong.example' }), /does not cover/);
+  assert.throws(() => createHostTrustBundle({ certificatePem, serverName: '::1' }), /does not cover/);
+  assert.throws(() => createHostTrustBundle({ certificatePem, serverName: 'host.example/path' }), /DNS name or IP address/);
 });
 
 test('pinned HTTPS client connects only to the expected Host certificate', async () => {
