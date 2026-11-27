@@ -61,3 +61,17 @@ Safety boundaries:
 - Only approved shifts count toward worked time and paid shift units.
 
 The calculation and validation tests were added but not executed. Compensation-term, shift-entry/correction, and adjustment command workflows plus commission accrual calculation remain outstanding.
+
+
+## Payroll data-entry and shift correction commands — 2026-11-27
+
+The payroll command slice now also includes:
+
+- `payroll.compensation.manage`: records effective-dated monthly, hourly, per-shift or fixed-plus-commission terms; rejects overlapping effective ranges and validates IRR values.
+- `payroll.adjustment.manage`: records period-scoped additions and deductions as append-only entries.
+- `staff.shift.manage`: records approved attendance using Jalali dates, stores Gregorian dates internally, and snapshots the staff/doctor names. A shift can reference multiple doctors; each assignment contributes a paid shift unit for per-shift compensation.
+- `staff.shift.correct`: appends an immutable void event instead of editing the original shift. It refuses to void a shift whose date belongs to an issued or closed payroll period. The replacement shift is entered as a new shift record.
+
+Migration `0042_staff_shift_correction_events.sql` adds the void-event ledger. Payroll calculation excludes voided shifts. All these commands are manager-scoped and use the existing catalogue permissions.
+
+Remaining payroll limitations: commission accrual calculation and settlement are not yet implemented; fixed-plus-commission issuance remains blocked. The command/query tests are written but have not been executed. No production data or live clinic database was used.
