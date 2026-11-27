@@ -36,7 +36,7 @@ test('edit uses bound parameters, updates only requested fields and returns a sa
     }] };
   } };
   const result = await editPatientProfile({
-    client, resource: { patientId }, payload: { firstName: 'آزاده', mobile: '09120000000' },
+    client, payload: { patientId, firstName: 'آزاده', mobile: '09120000000' },
   });
   assert.match(statement.sql, /"first_name" = \$1/);
   assert.match(statement.sql, /"mobile" = \$2/);
@@ -51,11 +51,11 @@ test('edit rejects malformed target and maps duplicate national identity to conf
     error.constraint = 'patients_national_id_unique'; throw error;
   } };
   await assert.rejects(
-    editPatientProfile({ client, resource: { patientId: 'bad' }, payload: { firstName: 'نام' } }),
+    editPatientProfile({ client, payload: { patientId: 'bad', firstName: 'نام' } }),
     (error) => error.code === 'INVALID_PATIENT_ID',
   );
   await assert.rejects(
-    editPatientProfile({ client, resource: { patientId }, payload: { nationalId: '0012345678' } }),
+    editPatientProfile({ client, payload: { patientId, nationalId: '0012345678' } }),
     (error) => error.code === 'PATIENT_NATIONAL_ID_EXISTS' && error.status === 409,
   );
 });
@@ -64,7 +64,7 @@ test('missing patient produces a not-found response', async () => {
   await assert.rejects(
     editPatientProfile({
       client: { query: async () => ({ rowCount: 0, rows: [] }) },
-      resource: { patientId }, payload: { mobile: '09120000000' },
+      payload: { patientId, mobile: '09120000000' },
     }),
     (error) => error.code === 'PATIENT_NOT_FOUND' && error.status === 404,
   );

@@ -49,6 +49,7 @@ export function normalizePatientEditPayload(payload) {
       value = normalizeDigits(value).replace(/[\s-]/g, '');
       if (!/^[0-9]{10}$/.test(value)) fail('INVALID_NATIONAL_ID');
     } else if (key === 'primaryDoctorId') {
+      if (value === '') value = null;
       if (value !== null && (typeof value !== 'string' || !UUID_PATTERN.test(value))) fail('INVALID_PRIMARY_DOCTOR');
     } else if (key === 'birthDateJalali') {
       if (value !== null && value !== '') {
@@ -73,10 +74,12 @@ export function normalizePatientEditPayload(payload) {
   return values;
 }
 
-export async function editPatientProfile({ client, payload, resource }) {
-  const patientId = resource?.patientId;
+export async function editPatientProfile({ client, payload }) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)
+    || Object.getPrototypeOf(payload) !== Object.prototype) fail('PATIENT_PAYLOAD_OBJECT_REQUIRED');
+  const { patientId, ...profileChanges } = payload;
   if (typeof patientId !== 'string' || !UUID_PATTERN.test(patientId)) fail('INVALID_PATIENT_ID');
-  const values = normalizePatientEditPayload(payload);
+  const values = normalizePatientEditPayload(profileChanges);
   const entries = Object.entries(values);
   const assignments = entries.map(([column], index) => `"${column}" = $${index + 1}`);
   const params = entries.map(([, value]) => value);
