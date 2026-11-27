@@ -45,11 +45,12 @@ test('user directory uses bounded keyset paging and returns a safe projection on
   assert.equal(calls.length, 1);
   assert.match(calls[0].sql, /ORDER BY username_normalized ASC, user_id ASC LIMIT \$5/);
   assert.match(calls[0].sql, /strpos\(lower\(username\), lower\(\$1\)\)/);
+  assert.doesNotMatch(calls[0].sql, /created_at|password_hash|auth_version|user_permission_grants/);
   assert.deepEqual(calls[0].parameters, ['clinic', false, null, null, 2]);
   assert.equal(firstPage.items.length, 1);
   assert.equal(firstPage.items[0].userId, FIRST_ID);
   assert.equal(firstPage.items[0].username, 'ClinicOwner');
-  assert.equal(firstPage.items[0].createdAt, '2026-11-27T10:00:00.000Z');
+  assert.equal(Object.hasOwn(firstPage.items[0], 'createdAt'), false);
   assert.equal(Object.hasOwn(firstPage.items[0], 'passwordHash'), false);
   assert.equal(Object.hasOwn(firstPage.items[0], 'username_normalized'), false);
   assert.equal(typeof firstPage.nextCursor, 'string');

@@ -70,7 +70,7 @@ export function createCoreQueryRegistry() {
       const cursor = decodeCursor(page.cursor);
       const result = await client.query(
         'SELECT user_id::text AS user_id, username, username_normalized, display_name, ' +
-        'is_active, is_manager, created_at ' +
+        'is_active, is_manager ' +
         'FROM dr.users ' +
         'WHERE ($1::text IS NULL OR strpos(lower(username), lower($1)) > 0 ' +
         'OR strpos(lower(display_name), lower($1)) > 0) ' +
@@ -94,9 +94,6 @@ export function createCoreQueryRegistry() {
         displayName: row.display_name,
         isActive: row.is_active,
         isManager: row.is_manager,
-        createdAt: row.created_at instanceof Date
-          ? row.created_at.toISOString()
-          : new Date(row.created_at).toISOString(),
       }));
       return {
         items,

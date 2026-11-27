@@ -975,7 +975,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         "has_table_privilege(current_user, 'dr.audit_events', 'UPDATE') AS audit_update, " +
         "has_table_privilege(current_user, 'dr.idempotency_records', 'SELECT') AS idempotency_read, " +
         "has_table_privilege(current_user, 'dr.idempotency_records', 'INSERT') AS idempotency_append, " +
-        "has_table_privilege(current_user, 'dr.business_number_counters', 'UPDATE') AS counter_table_update, has_column_privilege(current_user, 'dr.business_number_counters', 'next_value', 'UPDATE') AS counter_value_update, has_column_privilege(current_user, 'dr.business_number_counters', 'updated_at', 'UPDATE') AS counter_timestamp_update",
+        "has_table_privilege(current_user, 'dr.business_number_counters', 'UPDATE') AS counter_table_update, has_column_privilege(current_user, 'dr.business_number_counters', 'next_value', 'UPDATE') AS counter_value_update, has_column_privilege(current_user, 'dr.business_number_counters', 'updated_at', 'UPDATE') AS counter_timestamp_update, has_column_privilege(current_user, 'dr.users', 'created_at', 'SELECT') AS user_created_at_read",
       );
       assert.equal(runtimePrivileges.rows[0].catalogue_read, true);
       assert.equal(runtimePrivileges.rows[0].catalogue_write, false);
@@ -988,6 +988,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       assert.equal(runtimePrivileges.rows[0].counter_table_update, false);
       assert.equal(runtimePrivileges.rows[0].counter_value_update, true);
       assert.equal(runtimePrivileges.rows[0].counter_timestamp_update, true);
+      assert.equal(runtimePrivileges.rows[0].user_created_at_read, false);
       await runtimePool.query('SELECT * FROM dr.business_number_counters');
       await assert.rejects(
         () => runtimePool.query('SELECT * FROM dr.device_request_nonces'),

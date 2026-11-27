@@ -908,3 +908,21 @@ That expectation was wrong: this privilege check runs after the integration harn
 Commit \`698015b66c45395a4727a05832698ab5f0ac1a57\` changes the assertion to expect zero rows and documents the phase ordering. The later HTTPS PostgreSQL integration remains the real proof that the Runtime role can read the seeded canonical permission and execute the authorized query.
 
 **Status:** test expectation corrected; owner Windows/PostgreSQL rerun pending. No schema privilege change beyond migration 0008 is needed.
+
+
+## 37. User-directory projection narrowed to Runtime's actual column grants — correction committed, owner rerun pending
+
+The owner rerun after the fixture and migration corrections passed all 103 active unit tests but the real PostgreSQL HTTPS query still returned a generic \`INTERNAL_ERROR\`.
+
+### 37.1 Root cause
+
+The account-directory query selected \`dr.users.created_at\`. The existing Runtime least-privilege migration grants SELECT only on a defined list of account columns; \`created_at\` is intentionally absent. PostgreSQL rejected the query at column-level authorization. The generic API error was correct; the projection was not aligned with its database role.
+
+### 37.2 Correction
+
+- Removed \`created_at\` from the account-directory SELECT and response. The first projection now contains only user ID, username, display name, active state and Manager status.
+- Added a unit assertion that the SQL never selects \`created_at\`, password hashes, authentication versions or permission grants.
+- Added a PostgreSQL privilege assertion proving that Runtime still does not have SELECT on \`dr.users.created_at\`.
+- Kept the existing least-privilege policy and migrations 0004/0008 unchanged; no broader database access was granted.
+
+**Status:** correction committed; owner Windows/PostgreSQL verification pending. The next run must prove the signed HTTPS query succeeds while the column-level denial remains in place.
