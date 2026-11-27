@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
-import { normalizeJalaliDateInput } from '../calendar/jalali-date.mjs';
+import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const JALALI = /^\d{4}-\d{2}-\d{2}$/;
@@ -70,11 +70,13 @@ async function createContract({ client, actor, payload }) {
   const from = jalali(payload.effectiveFromJalali, 'INVALID_EFFECTIVE_DATE');
   const to = jalali(payload.expiryDateJalali, 'INVALID_EXPIRY_DATE');
   if (to < from) fail('CONTRACT_EXPIRY_BEFORE_START');
+  const fromGregorian = jalaliToGregorianIsoDate(from);
+  const toGregorian = jalaliToGregorianIsoDate(to);
   const notes = text(payload.notes, 'INVALID_CONTRACT_NOTES', 4000, false);
   const id = randomUUID();
   const result = await client.query(
-    "INSERT INTO dr.insurance_contracts (id, insurer_id, contract_number, effective_from_jalali, expiry_date_jalali, notes, created_by_user_id) SELECT $1::uuid, i.id, $3, $4::dr.jalali_date, $5::dr.jalali_date, $6, $7::uuid FROM dr.insurers i WHERE i.id = $2::uuid AND i.status = 'active' RETURNING id::text AS id",
-    [id, insurerId, contractNumber, from, to, notes, actor.userId],
+    "INSERT INTO dr.insurance_contracts (id, insurer_id, contract_number, effective_from_jalali, expiry_date_jalali, effective_from_gregorian, expiry_date_gregorian, notes, created_by_user_id) SELECT $1::uuid, i.id, $3, $4::dr.jalali_date, $5::dr.jalali_date, $6::date, $7::date, $8, $9::uuid FROM dr.insurers i WHERE i.id = $2::uuid AND i.status = 'active' RETURNING id::text AS id",
+    [id, insurerId, contractNumber, from, to, fromGregorian, toGregorian, notes, actor.userId],
   );
   if (result.rowCount !== 1) fail('ACTIVE_INSURER_NOT_FOUND', 404);
   return { entityId: id, insurerId, status: 'active' };
@@ -89,11 +91,13 @@ async function createTariffVersion({ client, actor, payload }) {
   const from = jalali(payload.effectiveFromJalali, 'INVALID_EFFECTIVE_DATE', true);
   const to = jalali(payload.effectiveToJalali, 'INVALID_EXPIRY_DATE', true);
   if (from && to && to < from) fail('TARIFF_EXPIRY_BEFORE_START');
+  const fromGregorian = from === null ? null : jalaliToGregorianIsoDate(from);
+  const toGregorian = to === null ? null : jalaliToGregorianIsoDate(to);
   const id = randomUUID();
   try {
     const result = await client.query(
-      "INSERT INTO dr.tariff_versions (id, insurer_id, contract_id, version_label, version_order, effective_from_jalali, effective_to_jalali, created_by_user_id) SELECT $1::uuid, i.id, c.id, $4, $5, $6::dr.jalali_date, $7::dr.jalali_date, $8::uuid FROM dr.insurers i LEFT JOIN dr.insurance_contracts c ON c.id = $3::uuid AND c.insurer_id = i.id AND c.status = 'active' WHERE i.id = $2::uuid AND i.status = 'active' AND ($3::uuid IS NULL OR c.id IS NOT NULL) RETURNING id::text AS id",
-      [id, insurerId, contractId, label, payload.versionOrder, from, to, actor.userId],
+      "INSERT INTO dr.tariff_versions (id, insurer_id, contract_id, version_label, version_order, effective_from_jalali, effective_to_jalali, effective_from_gregorian, effective_to_gregorian, created_by_user_id) SELECT $1::uuid, i.id, c.id, $4, $5, $6::dr.jalali_date, $7::dr.jalali_date, $8::date, $9::date, $10::uuid FROM dr.insurers i LEFT JOIN dr.insurance_contracts c ON c.id = $3::uuid AND c.insurer_id = i.id AND c.status = 'active' WHERE i.id = $2::uuid AND i.status = 'active' AND ($3::uuid IS NULL OR c.id IS NOT NULL) RETURNING id::text AS id",
+      [id, insurerId, contractId, label, payload.versionOrder, from, to, fromGregorian, toGregorian, actor.userId],
     );
     if (result.rowCount !== 1) fail('ACTIVE_INSURER_OR_CONTRACT_NOT_FOUND', 404);
   } catch (e) {
@@ -156,12 +160,14 @@ async function createPatientReferral({ client, actor, payload }) {
   const issued = jalali(payload.issuedDateJalali, 'INVALID_ISSUED_DATE');
   const expiry = jalali(payload.expiryDateJalali, 'INVALID_EXPIRY_DATE');
   if (expiry < issued) fail('REFERRAL_EXPIRY_BEFORE_ISSUE');
+  const issuedGregorian = jalaliToGregorianIsoDate(issued);
+  const expiryGregorian = jalaliToGregorianIsoDate(expiry);
   const notes = text(payload.notes, 'INVALID_REFERRAL_NOTES', 2000, false);
   const id = randomUUID();
   try {
     const result = await client.query(
-      "INSERT INTO dr.patient_insurance_referrals (id, patient_id, insurer_id, contract_id, referral_number, policy_number, issued_date_jalali, expiry_date_jalali, notes, created_by_user_id) SELECT $1::uuid, p.id, i.id, c.id, $5, $6, $7::dr.jalali_date, $8::dr.jalali_date, $9, $10::uuid FROM dr.patients p JOIN dr.insurers i ON i.id = $3::uuid AND i.status = 'active' LEFT JOIN dr.insurance_contracts c ON c.id = $4::uuid AND c.insurer_id = i.id AND c.status = 'active' WHERE p.id = $2::uuid AND p.is_active = TRUE AND ($4::uuid IS NULL OR c.id IS NOT NULL) RETURNING id::text AS id",
-      [id, patientId, insurerId, contractId, referralNumber, policyNumber, issued, expiry, notes, actor.userId],
+      "INSERT INTO dr.patient_insurance_referrals (id, patient_id, insurer_id, contract_id, referral_number, policy_number, issued_date_jalali, expiry_date_jalali, issued_date_gregorian, expiry_date_gregorian, notes, created_by_user_id) SELECT $1::uuid, p.id, i.id, c.id, $5, $6, $7::dr.jalali_date, $8::dr.jalali_date, $9::date, $10::date, $11, $12::uuid FROM dr.patients p JOIN dr.insurers i ON i.id = $3::uuid AND i.status = 'active' LEFT JOIN dr.insurance_contracts c ON c.id = $4::uuid AND c.insurer_id = i.id AND c.status = 'active' WHERE p.id = $2::uuid AND p.is_active = TRUE AND ($4::uuid IS NULL OR c.id IS NOT NULL) RETURNING id::text AS id",
+      [id, patientId, insurerId, contractId, referralNumber, policyNumber, issued, expiry, issuedGregorian, expiryGregorian, notes, actor.userId],
     );
     if (result.rowCount !== 1) fail('ACTIVE_PATIENT_INSURER_OR_CONTRACT_NOT_FOUND', 404);
   } catch (e) {
