@@ -23,3 +23,8 @@ For the insurance bucket, the manager selects an effective-dated policy:
 This policy changes only the doctor's commission basis. It never changes the insurer's actual financial state. Reports must always show insurer claimed/receivable, actually collected, and outstanding amounts separately. The default for new rate records is `collected_only`; changing the policy affects only treatment periods covered by that rate-history record and must not rewrite existing accruals or payments.
 
 The existing `insurance_basis` field remains the basis selector for the legacy/older calculation mode; `insurance_payout_basis` is the explicit manager choice for whether insurance commission waits for actual insurer collection or is calculated on the full claim. They are not interchangeable.
+
+
+## Treatment financial source snapshots
+
+Migration `0049_treatment_financial_snapshots.sql` adds one immutable, append-only financial snapshot per posted treatment. It preserves gross service value, patient share before and after treatment discount, insurer share, discount amount/category/reason, full-discount status and IRR currency. Database checks enforce gross = patient share before discount + insurer share, and patient share after discount = patient share before discount - treatment discount. Ordinary treatment posting now requires these source values and derives the net patient receivable; a full-discount treatment stores its gross commission basis without creating a patient receivable. Mode D continues to derive its split only from its immutable insurer tariff snapshot and stores a zero-discount financial snapshot. Conflicting caller-supplied net amounts are rejected. This is the required source layer; automatic accrual generation remains a separate next step.
