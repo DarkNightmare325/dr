@@ -283,3 +283,17 @@ A candidate Host-owned Borkowski implementation and PostgreSQL validator have be
 - Unit and disposable integration tests compare JavaScript month-boundary decisions with PostgreSQL over boundary years and validate malformed/noncanonical dates, type checks, runtime access and rejection paths.
 
 **Status: implementation committed; owner Windows/PostgreSQL verification pending.** The selected algorithm remains a candidate until the complete date-by-date conformance process against archived official annual calendar publications for 1405 and 1406 is completed. No annual holiday dataset, official PDF byte archive or source SHA-256 is claimed as verified by this code increment. No production application code or clinic data is changed.
+
+
+## 12. Disposable Host POC implementation update — 2026-11-27
+
+A candidate Host-owned Borkowski implementation and PostgreSQL validator are now committed on the isolated POC branch:
+
+- `host/src/calendar/jalali-date.mjs` implements canonical positive Jalali dates in the product range 0001..3177, conversion via Julian Day numbers, leap/month-length validation, day arithmetic, month arithmetic with the documented clamp rule, and clinic-time-zone date acquisition. `Intl` is used only to obtain the clinic-local Gregorian civil date; it is not used as a Persian-calendar calculation authority.
+- `host/migrations/0007_jalali_date_domain.sql` adds the corresponding Borkowski leap-year calculation and a PostgreSQL `dr.jalali_date` domain. Runtime has only the execute/type privileges needed to validate dates; no patient table is created in this increment.
+- The PostgreSQL domain uses `TEXT COLLATE "C"` and exact ASCII/byte-length checks so that overlong input cannot be silently truncated by an explicit cast to `VARCHAR(10)`.
+- Unit tests include every-day Jalali/Gregorian round trips across selected algorithm-cycle and range-boundary years. The disposable PostgreSQL integration test compares Host and database month-boundary results and exercises malformed date/domain/runtime permission cases.
+
+**Verification status:** the owner's 2026-11-27 run passed syntax/configuration, Windows service-source compilation, and all 76 unit tests (77 discovered, one expected integration skip). The PostgreSQL integration phase initially stopped while parsing migration 0007 with SQLSTATE 42601 near `THEN`. The migration was rewritten cleanly in commit `cf3a088d1976256665eb9593b134dd6a23245456`; this repair has not yet been rerun by the owner.
+
+The engine remains a candidate until complete day-by-day conformance against archived official annual calendar publications for 1405 and 1406 is completed. No official PDF byte archive, source SHA-256 or holiday dataset is claimed as verified. No production application code or clinic data is changed.

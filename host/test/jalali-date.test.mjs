@@ -21,7 +21,7 @@ test('canonical Jalali dates accept only real positive-year calendar days', () =
   assert.equal(isValidJalaliDate('3177-12-29'), true);
   for (const invalid of [
     '0000-01-01', '3178-01-01', '1405-00-01', '1405-13-01',
-    '1404-12-30', '1404-12-30', '1405-01-00', '1405-07-31', '1405-12-30', '۱۴۰۵-۰۱-۰۱',
+    '1404-12-30', '1405-01-00', '1405-07-31', '1405-12-30', '۱۴۰۵-۰۱-۰۱',
     '1405/01/01', '1405-1-01', ' 1405-01-01',
   ]) assert.equal(isValidJalaliDate(invalid), false, invalid);
   assert.throws(() => parseJalaliDate('1405-12-30'), RangeError);

@@ -662,3 +662,26 @@ The integration test verified the 159-entry command catalogue (151 assignable, e
 - No clinic business rows, patient data, or production database are accessed by this increment.
 - The persistent `dr_host_poc` database must not be reset; only `dr_host_integration_poc` is disposable.
 - LAN remains disabled. No existing Electron/SQLite storage path has been changed.
+
+
+## 25. Canonical Jalali engine and PostgreSQL date domain — first Windows run and SQL correction
+
+### 25.1 Owner-supplied Windows verification — 2026-11-27
+
+The owner updated the isolated worktree through commit `3a3ae26a2045cadd7454bcec7502ae509796af6a` and ran `npm run test:postgres:local`.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Syntax/configuration | PASS | `npm run check` completed. |
+| Windows service wrapper source | PASS | `WINDOWS_HOST_SERVICE_SOURCE_CHECKS_PASSED`; no service installation was performed by this check. |
+| Unit suite | PASS | 77 discovered; 76 passed, 0 failed, 1 expected PostgreSQL integration skip in the unit-only phase. |
+| PostgreSQL 18 integration | FAIL — corrected, retest pending | Migration 0007 failed to parse with SQLSTATE `42601` near `THEN`. |
+| Complete local validation | NOT PASSED | The script stopped in phase 4; do not mark this increment verified. |
+
+### 25.2 Correction
+
+The migration file contained malformed/duplicated text in the Jalali-date validation function. Commit `cf3a088d1976256665eb9593b134dd6a23245456` replaces the full migration with a clean definition, preserves the non-truncating TEXT-based domain, and removes duplicate malformed-input fixtures. The repair is source-committed but the PostgreSQL integration test has not yet been rerun.
+
+### 25.3 Boundary
+
+The persistent `dr_host_poc` database, production SQLite store, main application branch, installed Windows service identity and TLS trust files remain outside this test's destructive scope. Only the dedicated `dr_host_integration_poc` database is reset by the integration harness. The official 1405/1406 calendar-source archive and full-day conformance checks remain release gates.
