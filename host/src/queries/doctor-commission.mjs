@@ -48,7 +48,7 @@ export function registerDoctorCommissionQuery(registry) {
       const result = await client.query(
         'SELECT a.id::text AS accrual_id,a.doctor_staff_id::text AS doctor_staff_id,' +
         's.full_name AS doctor_name,a.bucket_code,a.period_key,a.basis_amount_rial::text AS basis_amount_rial,' +
-        'a.applied_rate::text AS applied_rate,a.calculated_amount_rial::text AS calculated_amount_rial,' +
+        'a.applied_rate::text AS applied_rate,a.calculated_amount_rial::text AS calculated_amount_rial,a.payout_cadence,' +
         'COALESCE(paid.amount_rial,0)::text AS paid_amount_rial,' +
         '(a.calculated_amount_rial-COALESCE(paid.amount_rial,0))::text AS outstanding_amount_rial,' +
         'a.source_version,a.created_at_utc ' +
@@ -93,7 +93,7 @@ export function registerDoctorCommissionQuery(registry) {
         items:visible.map((r)=>({
           accrualId:r.accrual_id,doctorStaffId:r.doctor_staff_id,doctorName:r.doctor_name,
           bucketCode:r.bucket_code,periodKey:r.period_key,basisAmountRial:r.basis_amount_rial,
-          appliedRate:r.applied_rate,calculatedAmountRial:r.calculated_amount_rial,
+          appliedRate:r.applied_rate,calculatedAmountRial:r.calculated_amount_rial,payoutCadence:r.payout_cadence,
           paidAmountRial:r.paid_amount_rial,outstandingAmountRial:r.outstanding_amount_rial,
           state:BigInt(r.paid_amount_rial)===0n?'accrued':
             BigInt(r.paid_amount_rial)>=BigInt(r.calculated_amount_rial)?'paid':'partially_paid',
