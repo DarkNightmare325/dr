@@ -90,6 +90,7 @@ async function postTreatment({ client, actor, payload }) {
     if (discount > patientBefore) fail('TREATMENT_DISCOUNT_EXCEEDS_PATIENT_SHARE');
     if (BigInt(value.grossAmount) !== patientBefore) fail('GROSS_AMOUNT_MUST_MATCH_PATIENT_SHARE_FOR_NON_INSURANCE');
     const patientAfter = patientBefore - discount;
+    if (value.patientAmount !== null && value.patientAmount !== patientAfter.toString()) fail('PATIENT_AMOUNT_MISMATCH');
     const isFullDiscount = value.isFullDiscount;
     if (isFullDiscount !== (patientAfter === 0n && discount === BigInt(value.grossAmount))) fail('FULL_DISCOUNT_FLAG_MISMATCH');
     if (discount > 0n && !value.discountReason) fail('TREATMENT_DISCOUNT_REASON_REQUIRED');
