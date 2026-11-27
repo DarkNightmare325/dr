@@ -31,13 +31,15 @@ test('commission accrual generation validates period before database access', as
 test('commission accruals are calculated independently per bucket with exact Rial rounding', async () => {
   const command = setup();
   const inserts = [];
+  let candidateSql = '';
   const client = { query: async (sql, params) => {
-    if (sql.includes('WITH candidates AS')) return { rowCount: candidates.length, rows: candidates };
+    if (sql.includes('WITH candidates AS')) { candidateSql = sql; return { rowCount: candidates.length, rows: candidates }; }
     if (sql.includes('INSERT INTO dr.doctor_commission_accruals')) { inserts.push(params); return { rowCount: 1, rows: [] }; }
     throw new Error('unexpected SQL');
   } };
   const result = await command.operation({ client, actor: { isManager: true }, payload: { periodKey: '1405-02' } });
   assert.equal(result.candidateCount, 3);
+  assert.match(candidateSql, /insurer_settlement_date_reconciliations/);
   assert.equal(result.insertedCount, 3);
   assert.equal(result.alreadyGeneratedCount, 0);
   assert.deepEqual(result.totalsRial, { free: '10000', franchise: '17000', insurance: '7875' });
