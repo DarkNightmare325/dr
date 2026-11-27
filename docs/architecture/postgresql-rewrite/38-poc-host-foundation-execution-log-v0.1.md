@@ -283,4 +283,42 @@ The next POC-2 transport/security increment adds request-level device possession
 
 Request signatures add device authenticity, integrity and replay protection; they do not encrypt the network connection. The Host remains bound to loopback and plain HTTP. HTTPS, pinned Host certificate trust, certificate provisioning/rotation, protected Host service identity, Windows service supervision and Electron Client wiring remain mandatory open work. Do not enable LAN binding.
 
-**Status:** implementation is committed; the new crypto/API/migration/integration changes have not yet been run on the owner's Windows/PostgreSQL environment. Do not mark this increment verified until `npm run test:postgres:local` passes.
+**Status:** **VERIFIED LOCALLY on Windows/PostgreSQL 18 (2026-11-27).** The owner ran `npm run test:postgres:local` after fast-forwarding to commit `58f664936c99e14aa26bc4d4d8fe88e2224ecf1e`. Detailed evidence is recorded in section 14 below.
+
+
+## 14. Per-request signed device proof and replay protection — Windows local verification update 2026-11-27
+
+The owner ran `npm run test:postgres:local` from `D:\\dr-sales-host-poc-20261127\\host` after fast-forwarding the implementation branch from `35591c4` to `58f6649`.
+
+### 14.1 Results
+
+| Check | Result | Evidence |
+|---|---|---|
+| Syntax/configuration | PASS | `npm run check` completed successfully |
+| Unit suite | PASS | 41 discovered; 40 passed, 0 failed, 1 expected PostgreSQL integration skip during the unit phase |
+| Windows DPAPI CurrentUser | PASS | Real protect/unprotect round-trip test passed |
+| PostgreSQL 18 integration | PASS | 1 passed, 0 failed, 0 skipped |
+| Full local validation | PASS | Script ended with `SUCCESS: all local Host checks and PostgreSQL integration tests passed.` |
+
+### 14.2 Signed-request evidence
+
+The complete integration run exercised the identity API using the actual `dr_host_runtime` database role and verified:
+- Valid Ed25519 request signatures for enrolled devices.
+- Required signature headers and rejection of missing request proof.
+- Signature binding to the HTTP method, exact path, device ID, timestamp, nonce and exact raw body bytes.
+- Rejection of a modified request body, stale timestamp and replayed nonce.
+- Atomic nonce consumption through the restricted PostgreSQL function.
+- Runtime-role denial of direct read/delete access to the replay ledger.
+- The enrollment-completion exception remains protected by the candidate device's one-time challenge signature.
+
+The earlier test-fixture issue that sent the tampering probe as `text/plain` was corrected by explicitly declaring `Content-Type: application/json`; the expected API result remains HTTP 401 for signature/body mismatch.
+
+### 14.3 Updated phase boundary
+
+- **POC-1 exercised database/Host foundation:** verified in the disposable local Windows/PostgreSQL 18 environment; clean-machine service supervision, installer lifecycle and backup/restore remain open.
+- **POC-2 identity, Manager bootstrap, Windows DPAPI CurrentUser storage, signed requests and replay protection:** locally verified for the exercised test scope.
+- **POC-2 transport trust:** still incomplete. HTTPS listener, Host certificate provisioning and protected storage, certificate pinning/trust bootstrap and rotation, Windows service identity/supervision and Electron Client integration remain open.
+- **LAN exposure:** prohibited until TLS and client trust, device authentication, authorization and deployment-profile tests are complete.
+- **POC-3/4/5:** not started. Broad patient/business schema work remains gated on the POC-2 transport and Host-trust evidence.
+
+The integration target was only `dr_host_integration_poc` on PostgreSQL loopback. No clinic SQLite data, production branch, installer or live database was accessed.
