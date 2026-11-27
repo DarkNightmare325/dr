@@ -4,7 +4,7 @@ import { defaultHostTlsIdentityFilePath, provisionHostTlsIdentity } from './src/
 import { createHostTrustBundle } from './src/security/host-trust.mjs';
 
 const identityPath = process.env.DR_HOST_TLS_IDENTITY_FILE || defaultHostTlsIdentityFilePath();
-const dnsNames = (process.env.DR_HOST_TLS_DNS_NAMES || 'localhost,127.0.0.1')
+const dnsNames = (process.env.DR_HOST_TLS_DNS_NAMES || 'localhost,127.0.0.1,::1')
   .split(',')
   .map((value) => value.trim())
   .filter(Boolean);
