@@ -905,6 +905,6 @@ The next owner run confirmed migration 0008 applied and the Runtime role could e
 
 That expectation was wrong: this privilege check runs after the integration harness's first deliberate truncate (line 384) and before it reseeds the canonical \`user.directory.view\` permission for the signed HTTPS query later in the scenario. At this stage the permission and grant tables are intentionally empty. The successful SELECT itself proves the new read privilege; the test should assert the intentional empty state, not require seeded production data before the fixture has created it.
 
-Commit \`FIX_COMMIT_PENDING\` changes the assertion to expect zero rows and documents the phase ordering. The later HTTPS PostgreSQL integration remains the real proof that the Runtime role can read the seeded canonical permission and execute the authorized query.
+Commit \`698015b66c45395a4727a05832698ab5f0ac1a57\` changes the assertion to expect zero rows and documents the phase ordering. The later HTTPS PostgreSQL integration remains the real proof that the Runtime role can read the seeded canonical permission and execute the authorized query.
 
 **Status:** test expectation corrected; owner Windows/PostgreSQL rerun pending. No schema privilege change beyond migration 0008 is needed.
