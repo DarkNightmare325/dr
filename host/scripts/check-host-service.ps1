@@ -1,0 +1,51 @@
+$ErrorActionPreference = 'Stop'
+$hostDirectory = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$serviceSource = Join-Path $hostDirectory 'service\DRClinicHostService.cs'
+$scriptFiles = @(
+  (Join-Path $PSScriptRoot 'install-host-service.ps1'),
+  (Join-Path $PSScriptRoot 'uninstall-host-service.ps1')
+)
+
+foreach ($path in $scriptFiles) {
+  $tokens = $null
+  $parseErrors = $null
+  [void][System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$parseErrors)
+  if ($parseErrors.Count -gt 0) {
+    $details = ($parseErrors | ForEach-Object { $_.Message + ' (line ' + $_.Extent.StartLineNumber + ')' }) -join '; '
+    throw "PowerShell service script syntax failed for $path : $details"
+  }
+}
+
+$frameworkCandidates = @(
+  (Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'),
+  (Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319')
+)
+$frameworkDirectory = $frameworkCandidates | Where-Object { Test-Path -LiteralPath (Join-Path $_ 'csc.exe') } | Select-Object -First 1
+if (-not $frameworkDirectory) {
+  throw 'The .NET Framework C# compiler was not found; the Windows Host service cannot be built on this machine.'
+}
+
+$outputDirectory = Join-Path $env:TEMP ('DR-Host-Service-Check-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
+$outputPath = Join-Path $outputDirectory 'DRClinicHostService.exe'
+$compiler = Join-Path $frameworkDirectory 'csc.exe'
+$arguments = @(
+  '/nologo',
+  '/target:exe',
+  "/out:$outputPath",
+  "/reference:$(Join-Path $frameworkDirectory 'System.dll')",
+  "/reference:$(Join-Path $frameworkDirectory 'System.ServiceProcess.dll')",
+  "/reference:$(Join-Path $frameworkDirectory 'System.Security.dll')",
+  $serviceSource
+)
+
+try {
+  & $compiler @arguments
+  if ($LASTEXITCODE -ne 0) { throw "Windows Host service C# compilation failed with exit code $LASTEXITCODE." }
+  $hash = (Get-FileHash -LiteralPath $outputPath -Algorithm SHA256).Hash.ToLowerInvariant()
+  Write-Host 'WINDOWS_HOST_SERVICE_SOURCE_CHECKS_PASSED'
+  Write-Host "Compiled temporary service wrapper SHA-256: $hash"
+}
+finally {
+  Remove-Item -LiteralPath $outputDirectory -Recurse -Force -ErrorAction SilentlyContinue
+}
