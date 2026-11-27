@@ -18,7 +18,7 @@ export function registerInsuranceDirectoryQuery(registry) {
         'c.id::text AS contract_id, c.contract_number, c.effective_from_jalali::text AS effective_from_jalali, ' +
         'c.expiry_date_jalali::text AS expiry_date_jalali, c.status AS contract_status, ' +
         'v.id::text AS tariff_version_id, v.version_label, v.version_order, v.status AS tariff_status, ' +
-        'v.effective_from_jalali::text AS tariff_effective_from_jalali, ' +
+        'v.effective_from_jalali::text AS tariff_effective_from_jalali, v.effective_to_jalali::text AS tariff_effective_to_jalali, ' +
         'l.id::text AS tariff_line_id, l.tariff_type, l.service_code, l.service_name, ' +
         'l.free_price_rial::text AS free_price_rial, l.contract_price_rial::text AS contract_price_rial, ' +
         'l.insurer_share_rial::text AS insurer_share_rial, l.insurer_share_percent::text AS insurer_share_percent, ' +
@@ -33,7 +33,7 @@ export function registerInsuranceDirectoryQuery(registry) {
       return { items: result.rows.map((r) => ({
         insurerId: r.insurer_id, name: r.name, notes: r.notes, status: r.status,
         contract: r.contract_id ? { contractId: r.contract_id, contractNumber: r.contract_number, effectiveFromJalali: r.effective_from_jalali, expiryDateJalali: r.expiry_date_jalali, status: r.contract_status } : null,
-        tariffVersion: r.tariff_version_id ? { tariffVersionId: r.tariff_version_id, label: r.version_label, order: r.version_order, status: r.tariff_status, effectiveFromJalali: r.tariff_effective_from_jalali } : null,
+        tariffVersion: r.tariff_version_id ? { tariffVersionId: r.tariff_version_id, label: r.version_label, order: r.version_order, status: r.tariff_status, effectiveFromJalali: r.tariff_effective_from_jalali, effectiveToJalali: r.tariff_effective_to_jalali } : null,
         tariffLine: r.tariff_line_id ? { tariffLineId: r.tariff_line_id, tariffType: r.tariff_type, serviceCode: r.service_code, serviceName: r.service_name,
           freePriceRial: r.free_price_rial, contractPriceRial: r.contract_price_rial, insurerShareRial: r.insurer_share_rial,
           insurerSharePercent: r.insurer_share_percent, patientShareRial: r.patient_share_rial, patientSharePercent: r.patient_share_percent } : null,
