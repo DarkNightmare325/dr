@@ -15,7 +15,7 @@
 
 ## 2. Default role access
 
-Manager = all 159 operations and all approved scopes, subject to independent recovery/device proofs for restore/transfer/recovery. Eight account-security commands are fixed Manager-only and cannot be added to ordinary users. The six role presets below are defaults only; Manager may add/remove any assignable business permission per account regardless of role label (D-016). No role inherits permissions dynamically.
+Manager = all 160 operations and all approved scopes, subject to independent recovery/device proofs for restore/transfer/recovery. Eight account-security commands are fixed Manager-only and cannot be added to ordinary users. The six role presets below are defaults only; Manager may add/remove any assignable business permission per account regardless of role label (D-016). No role inherits permissions dynamically.
 
 | Role preset | Default access |
 |---|---|
@@ -42,10 +42,10 @@ Manager = all 159 operations and all approved scopes, subject to independent rec
 ### Extra security conditions
 
 - `backup.restore`, `clinic.transfer.import` and `clinic.recovery.rotate` require the appropriate Manager/clinic identity/recovery/device/integrity checks in addition to the operation grant. A normal permission cannot bypass them.
-- Manager password recovery and temporary support recovery are separate trust workflows, not among the 159 permissions.
+- Manager password recovery and temporary support recovery are separate trust workflows, not among the 160 permissions.
 - `dr_host_runtime` is the only application runtime database role and receives required SQL privileges only. `dr_host_migrator` is used only by installer/upgrade. Neither is a person/role permission. Ordinary clinic accounts never connect directly to PostgreSQL.
 
-## 3. Full 159-operation access map
+## 3. Full 160-operation access map
 
 Table lists are the minimum relations read for preflight/query and the intended relations changed by the operation. Every mutation additionally writes `audit_events` and `idempotency_records`; financial mutations also write `financial_source_events` and the listed ledger/projection relations where required. Internal counter/permission/audit/ledger rows do not get independent permissions.
 
@@ -262,7 +262,7 @@ Table lists are the minimum relations read for preflight/query and the intended 
 
 ## 7. Status and implementation mapping
 
-- The 159 rows above are the complete target contract, not 159 implemented Host handlers.
+- The 160 rows above are the complete target contract, not 160 implemented Host handlers.
 - Current implementation/owner-tested scope is migrations 0001–0010 and the first patient directory/create slice. Every other table/operation remains pending executable migration, handler, SQL least-privilege grant, tests and UI integration.
 - Do not create permission IDs for internal counters, audit insertion, projection refreshes, linked receipts, inventory movements or generated expenses. They are atomic side effects of the operation listed above.
 - Role presets are starting grants. Manager can customize every assignable command per account; role label does not become a security ceiling.
