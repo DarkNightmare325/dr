@@ -145,8 +145,35 @@ async function activateTariffVersion({ client, actor, payload }) {
   await client.query("UPDATE dr.tariff_versions SET status = 'active', activated_by_user_id = $2::uuid, activated_at_utc = clock_timestamp() WHERE id = $1::uuid", [id, actor.userId]);
   return { entityId: id, status: 'active' };
 }
+async function createPatientReferral({ client, actor, payload }) {
+  object(payload);
+  for (const key of Object.keys(payload)) if (!['patientId','insurerId','contractId','referralNumber','policyNumber','issuedDateJalali','expiryDateJalali','notes'].includes(key)) fail('UNEXPECTED_REFERRAL_FIELD');
+  const patientId = uuid(payload.patientId, 'INVALID_PATIENT_ID');
+  const insurerId = uuid(payload.insurerId, 'INVALID_INSURER_ID');
+  const contractId = uuid(payload.contractId, 'INVALID_CONTRACT_ID', true);
+  const referralNumber = text(payload.referralNumber, 'INVALID_REFERRAL_NUMBER', 120);
+  const policyNumber = text(payload.policyNumber, 'INVALID_POLICY_NUMBER', 120);
+  const issued = jalali(payload.issuedDateJalali, 'INVALID_ISSUED_DATE');
+  const expiry = jalali(payload.expiryDateJalali, 'INVALID_EXPIRY_DATE');
+  if (expiry < issued) fail('REFERRAL_EXPIRY_BEFORE_ISSUE');
+  const notes = text(payload.notes, 'INVALID_REFERRAL_NOTES', 2000, false);
+  const id = randomUUID();
+  try {
+    const result = await client.query(
+      "INSERT INTO dr.patient_insurance_referrals (id, patient_id, insurer_id, contract_id, referral_number, policy_number, issued_date_jalali, expiry_date_jalali, notes, created_by_user_id) SELECT $1::uuid, p.id, i.id, c.id, $4, $5, $6::dr.jalali_date, $7::dr.jalali_date, $8, $9::uuid FROM dr.patients p JOIN dr.insurers i ON i.id = $3::uuid AND i.status = 'active' LEFT JOIN dr.insurance_contracts c ON c.id = $4::uuid AND c.insurer_id = i.id AND c.status = 'active' WHERE p.id = $2::uuid AND p.is_active = TRUE AND ($4::uuid IS NULL OR c.id IS NOT NULL) RETURNING id::text AS id",
+      [id, patientId, insurerId, contractId, referralNumber, policyNumber, issued, expiry, notes, actor.userId],
+    );
+    if (result.rowCount !== 1) fail('ACTIVE_PATIENT_INSURER_OR_CONTRACT_NOT_FOUND', 404);
+  } catch (e) {
+    if (e?.code === '23505') fail('REFERRAL_NUMBER_EXISTS', 409);
+    throw e;
+  }
+  return { entityId: id, patientId, insurerId, referralNumber, expiryDateJalali: expiry, status: 'active' };
+}
+
 export function registerInsuranceCatalogCommands(registry) {
   register(registry, 'insurance.insurer.create', createInsurer);
+  register(registry, 'insurance.referral.create', createPatientReferral);
   register(registry, 'insurance.contract.create', createContract);
   register(registry, 'insurance.tariff_version.create', createTariffVersion);
   register(registry, 'insurance.tariff_line.create', createTariffLine);

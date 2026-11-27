@@ -18,13 +18,13 @@ function normalize(payload) {
     || Object.getPrototypeOf(payload) !== Object.prototype) fail('INVALID_TREATMENT_PAYLOAD');
   const allowed = ['patientId', 'doctorStaffId', 'assistantStaffId', 'serviceCode',
     'serviceName', 'serviceDateJalali', 'localTime', 'mode', 'clinicalNotes', 'surfaces',
-    'insurerId', 'tariffLineId', 'insurerNameSnapshot', 'referralNumberSnapshot',
+    'insurerId', 'tariffLineId', 'referralId', 'insurerNameSnapshot', 'referralNumberSnapshot',
     'policyNumberSnapshot', 'referralExpirySnapshot'];
   if (Object.keys(payload).some((key) => !allowed.includes(key))) fail('UNEXPECTED_TREATMENT_FIELD');
   for (const key of ['patientId', 'doctorStaffId']) {
     if (typeof payload[key] !== 'string' || !UUID.test(payload[key])) fail('INVALID_' + key.replace(/[A-Z]/g, (x) => '_' + x).toUpperCase());
   }
-  for (const key of ['assistantStaffId', 'insurerId', 'tariffLineId']) {
+  for (const key of ['assistantStaffId', 'insurerId', 'tariffLineId', 'referralId']) {
     if (payload[key] !== undefined && payload[key] !== null && (typeof payload[key] !== 'string' || !UUID.test(payload[key]))) fail('INVALID_' + key.replace(/[A-Z]/g, (x) => '_' + x).toUpperCase());
   }
   if (typeof payload.serviceCode !== 'string' || payload.serviceCode.trim().length < 1 || payload.serviceCode.trim().length > 80) fail('INVALID_SERVICE_CODE');
@@ -56,7 +56,7 @@ function normalize(payload) {
     serviceCode: payload.serviceCode.trim(), serviceName: payload.serviceName.trim(),
     serviceDateJalali: payload.serviceDateJalali, localTime: payload.localTime ?? null,
     mode: payload.mode, clinicalNotes: payload.clinicalNotes?.trim() || null, surfaces: cleanSurfaces,
-    insurerId: payload.insurerId ?? null, tariffLineId: payload.tariffLineId ?? null,
+    insurerId: payload.insurerId ?? null, tariffLineId: payload.tariffLineId ?? null, referralId: payload.referralId ?? null,
     insurerNameSnapshot: payload.insurerNameSnapshot, referralNumberSnapshot: payload.referralNumberSnapshot,
     policyNumberSnapshot: payload.policyNumberSnapshot, referralExpirySnapshot: payload.referralExpirySnapshot,
   };
@@ -69,7 +69,7 @@ async function persistTreatment({ client, actor, payload, insuranceOnly = false 
       if (typeof valueText !== 'string' || valueText.trim().length < 1 || valueText.trim().length > 160) fail('INSURANCE_SNAPSHOT_REQUIRED');
     }
     if (value.mode !== 'D') fail('INSURANCE_ONLY_MODE_REQUIRED');
-    if (!value.insurerId || !value.tariffLineId) fail('MODE_D_INSURER_AND_TARIFF_REQUIRED');
+    if (!value.insurerId || !value.tariffLineId || !value.referralId) fail('MODE_D_INSURER_TARIFF_AND_REFERRAL_REQUIRED');
     if (value.referralExpirySnapshot !== undefined && value.referralExpirySnapshot !== null
       && (typeof value.referralExpirySnapshot !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.referralExpirySnapshot))) fail('INVALID_REFERRAL_EXPIRY');
   } else if (value.mode === 'D') fail('MODE_D_REQUIRES_DEDICATED_COMMAND');
@@ -90,21 +90,30 @@ async function persistTreatment({ client, actor, payload, insuranceOnly = false 
     if (selected.rowCount !== 1) fail('ACTIVE_INSURER_TARIFF_LINE_NOT_FOUND', 404);
     tariff = selected.rows[0];
   } else if (insuranceOnly) fail('MODE_D_TARIFF_REQUIRED');
-  if (insuranceOnly && value.insurerNameSnapshot.trim() !== tariff.insurer_name) fail('INSURER_SNAPSHOT_MISMATCH');
+  let referral = null;
+  if (insuranceOnly) {
+    const selectedReferral = await client.query(
+      "SELECT r.id::text AS referral_id, r.referral_number, r.policy_number, r.expiry_date_jalali::text AS expiry_date_jalali, r.patient_id::text AS patient_id, r.insurer_id::text AS insurer_id, i.name AS insurer_name FROM dr.patient_insurance_referrals r JOIN dr.insurers i ON i.id = r.insurer_id WHERE r.id = $1::uuid AND r.patient_id = $2::uuid AND r.insurer_id = $3::uuid AND r.status = 'active' AND r.expiry_date_jalali >= $4::dr.jalali_date FOR SHARE OF r, i",
+      [value.referralId, value.patientId, value.insurerId, value.serviceDateJalali],
+    );
+    if (selectedReferral.rowCount !== 1) fail('ACTIVE_PATIENT_REFERRAL_NOT_FOUND', 404);
+    referral = selectedReferral.rows[0];
+    if (referral.insurer_name !== tariff.insurer_name) fail('REFERRAL_INSURER_MISMATCH');
+  }
   const treatmentId = randomUUID();
   const created = await client.query(
     'INSERT INTO dr.treatment_events (' +
     'id, patient_id, doctor_staff_id, assistant_staff_id, performed_service_code, performed_service_name_snapshot, ' +
     'service_date_jalali, local_time, treatment_mode, clinical_notes, hidden_from_reception, created_by_user_id, creator_label_snapshot, status, ' +
-    'insurer_id, insurer_name_snapshot, referral_number_snapshot, policy_number_snapshot, referral_expiry_snapshot, ' +
+    'insurer_id, referral_id, insurer_name_snapshot, referral_number_snapshot, policy_number_snapshot, referral_expiry_snapshot, ' +
     'tariff_version_id, tariff_line_id, tariff_version_label_snapshot, tariff_type_snapshot, tariff_service_code_snapshot, tariff_service_name_snapshot, ' +
     'tariff_free_price_rial_snapshot, tariff_contract_price_rial_snapshot, tariff_insurer_share_rial_snapshot, tariff_insurer_share_percent_snapshot, tariff_patient_share_rial_snapshot, tariff_patient_share_percent_snapshot' +
-    ') VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::dr.jalali_date, $8::time, $9, $10, $11, $12::uuid, $13, \'performed\', $14::uuid, $15, $16, $17, $18::dr.jalali_date, $19::uuid, $20::uuid, $21, $22, $23, $24, $25::bigint, $26::bigint, $27::bigint, $28::numeric(5,2), $29::bigint, $30::numeric(5,2)) RETURNING id::text AS id',
-    [treatmentId, value.patientId, value.doctorStaffId, value.assistantStaffId, value.serviceCode, value.serviceName,
+    ') VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::dr.jalali_date, $8::time, $9, $10, $11, $12::uuid, $13, \'performed\', $14::uuid, $15, $16, $17, $18::dr.jalali_date, $19::uuid, $21::uuid, $22, $23, $24, $25, $26::bigint, $27::bigint, $28::bigint, $29::numeric(5,2), $30::bigint, $31::numeric(5,2)) RETURNING id::text AS id',
+    [treatmentId, value.patientId, value.doctorStaffId, value.assistantStaffId, insuranceOnly ? tariff.service_code : value.serviceCode, insuranceOnly ? tariff.service_name : value.serviceName,
       value.serviceDateJalali, value.localTime, value.mode, value.clinicalNotes, insuranceOnly, actor.userId, actor.displayName,
-      tariff?.insurer_id ?? null, tariff?.insurer_name ?? null,
-      insuranceOnly ? value.referralNumberSnapshot.trim() : null, insuranceOnly ? value.policyNumberSnapshot.trim() : null,
-      insuranceOnly ? (value.referralExpirySnapshot ?? null) : null,
+      tariff?.insurer_id ?? null, referral?.referral_id ?? null, tariff?.insurer_name ?? null,
+      referral?.referral_number ?? null, referral?.policy_number ?? null,
+      referral?.expiry_date_jalali ?? null,
       tariff?.tariff_version_id ?? null, tariff?.tariff_line_id ?? null, tariff?.version_label ?? null, tariff?.tariff_type ?? null,
       tariff?.service_code ?? null, tariff?.service_name ?? null, tariff?.free_price_rial ?? null, tariff?.contract_price_rial ?? null,
       tariff?.insurer_share_rial ?? null, tariff?.insurer_share_percent ?? null, tariff?.patient_share_rial ?? null, tariff?.patient_share_percent ?? null],
