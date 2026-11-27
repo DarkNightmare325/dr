@@ -49,6 +49,7 @@ export async function provisionDisposableRoles(pool, database, passwords) {
   for (const role of ROLE_NAMES) {
     await pool.query(`GRANT CONNECT ON DATABASE ${databaseIdentifier} TO ${role}`);
   }
+  await pool.query(`REVOKE CREATE ON DATABASE ${databaseIdentifier} FROM dr_host_runtime`);
   await pool.query(`GRANT CREATE ON DATABASE ${databaseIdentifier} TO dr_host_migrator`);
   await pool.query('CREATE SCHEMA IF NOT EXISTS dr_meta AUTHORIZATION dr_host_migrator');
   await pool.query('ALTER SCHEMA dr_meta OWNER TO dr_host_migrator');
