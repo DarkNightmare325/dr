@@ -1,4 +1,5 @@
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
+import { normalizeJalaliDateInput } from '../calendar/jalali-date.mjs';
 
 const COMMAND_ID = 'patient.profile.edit';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -51,9 +52,8 @@ export function normalizePatientEditPayload(payload) {
       if (value !== null && (typeof value !== 'string' || !UUID_PATTERN.test(value))) fail('INVALID_PRIMARY_DOCTOR');
     } else if (key === 'birthDateJalali') {
       if (value !== null && value !== '') {
-        if (typeof value !== 'string' || !/^1[0-4][0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/.test(value)) {
-          fail('INVALID_BIRTH_DATE');
-        }
+        if (typeof value !== 'string' || value.length > 24) fail('INVALID_BIRTH_DATE');
+        try { value = normalizeJalaliDateInput(value); } catch { fail('INVALID_BIRTH_DATE'); }
       } else value = null;
     } else {
       if (value !== null && typeof value !== 'string') fail('INVALID_' + key.toUpperCase());
@@ -64,7 +64,10 @@ export function normalizePatientEditPayload(payload) {
         if (value.length === 0 && !required) value = null;
       } else if (required) fail('INVALID_' + key.toUpperCase());
     }
-    if (key === 'gender' && !['مرد', 'زن', ''].includes(value ?? '')) fail('INVALID_GENDER');
+    if (key === 'gender') {
+      if (value === null) value = '';
+      if (!['مرد', 'زن', ''].includes(value)) fail('INVALID_GENDER');
+    }
     values[column] = value;
   }
   return values;
