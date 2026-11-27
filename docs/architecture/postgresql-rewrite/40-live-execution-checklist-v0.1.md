@@ -101,7 +101,7 @@ A check mark is never awarded for a document alone where the item requires worki
 - [ ] **52.** Host-owned daily backup runs independently of UI lifetime with the approved seven-day retention and integrity verification.
 - [ ] **53.** Restore to an isolated replacement Host, recovery-key handling, attachment recovery and rollback are successfully rehearsed.
 - [ ] **54.** Representative 100k/1m-row synthetic performance and query-plan tests meet agreed response/lock/memory budgets.
-- [ ] **55.** All 159 command/query IDs have allow/deny, role/scope, projection and permission-revocation coverage.
+- [ ] **55.** All 162 command/query operation IDs have allow/deny, role/scope, projection and permission-revocation coverage.
 - [ ] **56.** Failure-injection and concurrency suites cover business writes, counters, ledger allocation, claims, installments, stock, retries and lost API responses.
 
 ## H. Packaging and sale acceptance

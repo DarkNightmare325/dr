@@ -1,6 +1,6 @@
 # 42 — Canonical Host Query/Command and Access Matrix v0.1
 
-**Status:** complete logical authorization map for the 160 user-invokable Host operations; implementation is partial. Source: permission catalogue 22-v0.3, command matrix 23-v0.2, role presets 24-v0.1, and schema 41-v0.2.
+**Status:** complete logical authorization map for the 162 user-invokable Host operations; implementation is partial. Source: permission catalogue 22-v0.3, command matrix 23-v0.2, role presets 24-v0.1, and schema 41-v0.2.
 
 ## 1. Non-negotiable authorization model
 
@@ -15,7 +15,7 @@
 
 ## 2. Default role access
 
-Manager = all 160 operations and all approved scopes, subject to independent recovery/device proofs for restore/transfer/recovery. Eight account-security commands are fixed Manager-only and cannot be added to ordinary users. The six role presets below are defaults only; Manager may add/remove any assignable business permission per account regardless of role label (D-016). No role inherits permissions dynamically.
+Manager = all 162 operations and all approved scopes, subject to independent recovery/device proofs for restore/transfer/recovery. Eight account-security commands are fixed Manager-only and cannot be added to ordinary users. The six role presets below are defaults only; Manager may add/remove any assignable business permission per account regardless of role label (D-016). No role inherits permissions dynamically.
 
 | Role preset | Default access |
 |---|---|

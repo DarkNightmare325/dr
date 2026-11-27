@@ -121,6 +121,24 @@ test('Manager command commits operation, audit and idempotency in one transactio
   assert.ok(mock.statements.some((entry) => entry.sql.includes('INSERT INTO dr.idempotency_records')));
 });
 
+test('ordinary account locks its exact permission grant until the mutation transaction finishes', async () => {
+  const mock = mockPool({ manager: false, grant: true });
+  let operationReached = false;
+  await executeAuthorizedCommand(mock.pool, input({
+    operation: async () => {
+      operationReached = true;
+      const grantQuery = mock.statements.find((entry) =>
+        entry.sql.includes('FROM dr.user_permission_grants WHERE user_id = $1'));
+      assert.ok(grantQuery, 'the exact permission grant must be checked');
+      assert.equal(grantQuery.sql.endsWith('FOR SHARE'), true);
+      return { entityId: ENTITY_ID, fileNumber: '1' };
+    },
+  }));
+  assert.equal(operationReached, true);
+  assert.equal(mock.committed, true);
+  assert.equal(mock.rolledBack, false);
+});
+
 test('ordinary account without grant is denied before its handler runs', async () => {
   const mock = mockPool({ manager: false, grant: false });
   let called = false;

@@ -166,7 +166,7 @@ export async function executeAuthorizedCommand(pool, input = {}) {
         throw new CommandAuthorizationError('PERMISSION_DENIED', 403);
       }
       const grant = await client.query(
-        'SELECT 1 FROM dr.user_permission_grants WHERE user_id = $1 AND permission_id = $2',
+        'SELECT 1 FROM dr.user_permission_grants WHERE user_id = $1 AND permission_id = $2 FOR SHARE',
         [user.user_id, permissionId],
       );
       if (grant.rowCount !== 1) {
