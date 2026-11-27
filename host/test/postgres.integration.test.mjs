@@ -934,6 +934,23 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         'SELECT user_id, username_normalized, password_hash, is_active, is_manager, auth_version FROM dr.users LIMIT 1',
       );
       assert.equal(runtimeIdentityRead.rowCount, 1);
+      const runtimePatientProjection = await runtimePool.query(
+        'SELECT id, file_number, national_id_normalized, first_name, last_name, phone, mobile, ' +
+        'registration_date_jalali, is_active, first_name_normalized, last_name_normalized, mobile_search, phone_search ' +
+        'FROM dr.patients LIMIT 0',
+      );
+      assert.equal(runtimePatientProjection.rowCount, 0);
+      await assert.rejects(
+        () => runtimePool.query('SELECT address FROM dr.patients LIMIT 1'),
+        (error) => error.code === '42501',
+      );
+      await assert.rejects(
+        () => runtimePool.query(
+          'INSERT INTO dr.patients (id, file_number, first_name, last_name, registration_date_jalali) ' +
+          "VALUES ('00000000-0000-4000-8000-000000000091', 991, 'Denied', 'Runtime', '1405-01-01')",
+        ),
+        (error) => error.code === '42501',
+      );
       const hostServer = createHostServer({ pool: runtimePool, allowPlainHttpForTests: true });
       await new Promise((resolve, reject) => {
         hostServer.once('error', reject);
@@ -1179,6 +1196,39 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       'VALUES ($1, $2, TRUE, $3)',
       ['user.directory.view', 'View the account directory projection', 'v0.3'],
     );
+    await pool.query(
+      'INSERT INTO dr.permission_catalogue (permission_id, description, assignable, catalogue_version) ' +
+      'VALUES ($1, $2, TRUE, $3)',
+      ['patient.directory.search', 'Search the safe patient directory projection', 'v0.3'],
+    );
+    const firstPatientId = randomUUID();
+    const secondPatientId = randomUUID();
+    await pool.query(
+      'INSERT INTO dr.patients ' +
+      '(id, file_number, national_id_normalized, first_name, last_name, phone, mobile, registration_date_jalali) ' +
+      'VALUES ($1, 101, $2, $3, $4, $5, $6, $7::dr.jalali_date), ' +
+      '($8, 202, $9, $10, $11, $12, $13, $14::dr.jalali_date)',
+      [
+        firstPatientId, '0123456789', 'علی', 'رضایی', '۰۲۱-۱۲۳۴۵۶۷۸', '۰۹۱۲۱۲۳۴۵۶۷', '1405-01-01',
+        secondPatientId, '9876543210', 'مینا', 'محمدی', '021-12345679', '09121234568', '1405-01-02',
+      ],
+    );
+    await assert.rejects(
+      () => pool.query(
+        'INSERT INTO dr.patients (id, file_number, national_id_normalized, first_name, last_name, mobile, registration_date_jalali) ' +
+        "VALUES ($1, '303', '0123456789', 'تکراری', 'کدملی', '09000000000', '1405-01-03'::dr.jalali_date)",
+        [randomUUID()],
+      ),
+      (error) => error.code === '23505',
+    );
+    await assert.rejects(
+      () => pool.query(
+        'INSERT INTO dr.patients (id, file_number, national_id_normalized, first_name, last_name, mobile, registration_date_jalali) ' +
+        "VALUES ($1, 304, '123', 'نام', 'نام خانوادگی', '09000000001', '1405-01-03'::dr.jalali_date)",
+        [randomUUID()],
+      ),
+      (error) => error.code === '23514',
+    );
 
     // Exercise the pinned HTTPS Client adapter against the real Host HTTP stack
     // and PostgreSQL using the actual least-privilege Runtime role.
@@ -1288,6 +1338,48 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         assert.equal(Object.hasOwn(accountDirectory.items[0], 'passwordHash'), false);
         assert.equal(Object.hasOwn(accountDirectory.items[0], 'username_normalized'), false);
         assert.equal(accountDirectory.page.nextCursor, null);
+
+        const patientByNationalId = await runtimeClient.query('patient.directory.search', {
+          criteria: { search: '۰۱۲۳۴۵۶۷۸۹' },
+          page: { limit: 5 },
+        });
+        assert.equal(patientByNationalId.queryId, 'patient.directory.search');
+        assert.equal(patientByNationalId.items.length, 1);
+        assert.equal(patientByNationalId.items[0].patientId, firstPatientId);
+        assert.equal(patientByNationalId.items[0].fileNumber, '101');
+        assert.equal(patientByNationalId.items[0].firstName, 'علی');
+        assert.equal(Object.hasOwn(patientByNationalId.items[0], 'nationalId'), false);
+        assert.equal(Object.hasOwn(patientByNationalId.items[0], 'address'), false);
+        assert.equal(Object.hasOwn(patientByNationalId.items[0], 'balance'), false);
+
+        const patientByArabicName = await runtimeClient.query('patient.directory.search', {
+          criteria: { search: 'علي رضايي' },
+          page: { limit: 5 },
+        });
+        assert.equal(patientByArabicName.items.length, 1);
+        assert.equal(patientByArabicName.items[0].patientId, firstPatientId);
+
+        const patientByLandline = await runtimeClient.query('patient.directory.search', {
+          criteria: { search: '۱۲۳۴۵۶۷۸' },
+          page: { limit: 5 },
+        });
+        assert.equal(patientByLandline.items.length, 1);
+        assert.equal(patientByLandline.items[0].patientId, firstPatientId);
+
+        const firstPatientPage = await runtimeClient.query('patient.directory.search', {
+          criteria: {},
+          page: { limit: 1 },
+        });
+        assert.equal(firstPatientPage.items.length, 1);
+        assert.equal(firstPatientPage.items[0].fileNumber, '101');
+        assert.equal(typeof firstPatientPage.page.nextCursor, 'string');
+        const secondPatientPage = await runtimeClient.query('patient.directory.search', {
+          criteria: {},
+          page: { limit: 1, cursor: firstPatientPage.page.nextCursor },
+        });
+        assert.equal(secondPatientPage.items.length, 1);
+        assert.equal(secondPatientPage.items[0].fileNumber, '202');
+        assert.equal(secondPatientPage.page.nextCursor, null);
 
         const sessionRefresh = await runtimeClient.getSession();
         assert.equal(sessionRefresh.sessionId, runtimeSession.sessionId);
