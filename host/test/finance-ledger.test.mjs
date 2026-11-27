@@ -244,3 +244,42 @@ test('treatment financial posting rejects a discount larger than patient share',
       : sql.includes('FROM dr.patients') ? { rowCount: 1, rows: [{ id: patientId }] } : { rowCount: 0, rows: [] },
   }), (error) => error.code === 'TREATMENT_DISCOUNT_EXCEEDS_PATIENT_SHARE');
 });
+
+test('insurer settlement business date reconciliation is manager-only and append-only',async()=>{
+  const registry=registerFinanceCommands(new Map());
+  const command=registry.get('finance.insurer_payment.date.reconcile');
+  const settlementId='423e4567-e89b-12d3-a456-426614174000';
+  assert.equal(await command.assertScope({actor:{isManager:true}}),true);
+  assert.equal(await command.assertScope({actor:{isManager:false}}),false);
+  const calls=[];
+  const client={query:async(sql,params)=>{
+    calls.push({sql,params});
+    if(sql.includes('FROM dr.insurer_settlements')) return {rowCount:1,rows:[{id:settlementId,original_date:null}]};
+    if(sql.includes('FROM dr.insurer_settlement_date_reconciliations')) return {rowCount:0,rows:[]};
+    return {rowCount:1,rows:[]};
+  }};
+  const result=await command.operation({client,actor:{userId:actorId,displayName:'مدیر'},payload:{
+    settlementId,paymentDateJalali:'۱۴۰۵/۰۲/۲۰',reason:'تطبیق با رسید بانکی',
+  }});
+  assert.equal(result.status,'reconciled');
+  assert.equal(result.previousDateJalali,null);
+  assert.equal(result.paymentDateJalali,'1405-02-20');
+  const insert=calls.find(x=>x.sql.includes('INSERT INTO dr.insurer_settlement_date_reconciliations'));
+  assert.equal(insert.params[2],'1405-02-20');
+  assert.equal(insert.params[3],'2026-05-10');
+});
+
+test('insurer settlement date reconciliation rejects unchanged dates and malformed reasons',async()=>{
+  const registry=registerFinanceCommands(new Map());
+  const command=registry.get('finance.insurer_payment.date.reconcile');
+  const settlementId='423e4567-e89b-12d3-a456-426614174000';
+  const client={query:async(sql)=>sql.includes('FROM dr.insurer_settlements')
+    ? {rowCount:1,rows:[{id:settlementId,original_date:'1405-02-20'}]}
+    : {rowCount:0,rows:[]}};
+  await assert.rejects(command.operation({client,actor:{userId:actorId,displayName:'مدیر'},payload:{
+    settlementId,paymentDateJalali:'1405-02-20',reason:'همان تاریخ',
+  }}),{code:'INSURER_SETTLEMENT_DATE_UNCHANGED'});
+  await assert.rejects(command.operation({client,actor:{userId:actorId,displayName:'مدیر'},payload:{
+    settlementId,paymentDateJalali:'1405-02-21',reason:'bad\\nreason',
+  }}),{code:'INVALID_INSURER_SETTLEMENT_DATE_REASON'});
+});
