@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $hostDirectory = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $serviceSource = Join-Path $hostDirectory 'service\DRClinicHostService.cs'
+$serviceInstallerSource = Join-Path $hostDirectory 'service\HostServiceInstaller.cs'
 $scriptFiles = @(
   (Join-Path $PSScriptRoot 'install-host-service.ps1'),
   (Join-Path $PSScriptRoot 'uninstall-host-service.ps1')
@@ -36,7 +37,8 @@ $arguments = @(
   "/reference:$(Join-Path $frameworkDirectory 'System.dll')",
   "/reference:$(Join-Path $frameworkDirectory 'System.ServiceProcess.dll')",
   "/reference:$(Join-Path $frameworkDirectory 'System.Security.dll')",
-  $serviceSource
+  $serviceSource,
+  $serviceInstallerSource
 )
 
 try {
