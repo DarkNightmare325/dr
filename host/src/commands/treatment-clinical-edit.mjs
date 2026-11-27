@@ -66,7 +66,7 @@ export async function editTreatmentClinical({ client, actor, payload }) {
     serviceCode: value.fields.serviceCode ?? old.performed_service_code,
     serviceName: value.fields.serviceName ?? old.performed_service_name_snapshot,
     serviceDateJalali: value.fields.serviceDateJalali ?? old.service_date_jalali,
-    serviceDateGregorian: value.fields.serviceDateGregorian ?? old.service_date_gregorian,
+    serviceDateGregorian: value.fields.serviceDateGregorian ?? old.service_date_gregorian ?? jalaliToGregorianIsoDate(old.service_date_jalali),
     localTime: Object.hasOwn(value.fields, 'localTime') ? value.fields.localTime : old.local_time,
     clinicalNotes: Object.hasOwn(value.fields, 'clinicalNotes') ? value.fields.clinicalNotes : old.clinical_notes,
   };
