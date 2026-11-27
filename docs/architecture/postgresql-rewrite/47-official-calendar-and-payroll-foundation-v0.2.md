@@ -122,3 +122,8 @@ The new Host ledger currently lacks the old treatment-level discount field and t
 ## Insurer balance projection clarification — 2026-11-27
 
 The `finance.insurer_receivables.view` projection now exposes three separate exact-Rial aggregates per insurer: `claimedRial` (sum of posted insurer receivables), `collectedRial` (sum of settlement allocations applied to those receivables), and `outstandingRial` (claimed less collected). The legacy `receivableRial` output remains as an alias of outstanding for compatibility. Unapplied insurer settlement credit remains a separate field and is not incorrectly counted as collection against a claim. This is a read-model increment only; settlement business-date capture and automatic commission accrual generation remain open. Tests are added but not executed.
+
+
+## Insurer remittance business-date source — 2026-11-27
+
+Migration `0048_insurer_settlement_business_date.sql` adds a paired Jalali business date and Gregorian equivalent to each insurer remittance. New `finance.insurer_payment.record` calls must supply `paymentDateJalali`; the Host normalizes it and derives the Gregorian value. Existing remittances retain NULL dates intentionally because UTC creation timestamps are not a reliable substitute for the clinic-local receipt date. Historical remittances must be reconciled before they can contribute to Jalali-quarter commission accruals. The date pair is database-constrained and indexed by insurer/date. Unit coverage is added but not run.
