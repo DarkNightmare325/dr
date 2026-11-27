@@ -171,3 +171,87 @@ test('payroll period issuance is manager-only and is registered under its own pe
   assert.equal(await command.assertScope({ actor: { isManager: false } }), false);
   assert.equal(await command.assertScope({ actor }), true);
 });
+
+
+test('compensation term creation validates ranges and blocks overlapping terms', async () => {
+  const calls = [];
+  const client = { query: async (sql, params) => {
+    calls.push({ sql, params });
+    if (sql.startsWith('SELECT id FROM dr.staff_members')) return { rowCount: 1, rows: [{ id: actor.userId }] };
+    if (sql.startsWith('SELECT 1 FROM dr.staff_compensation_terms')) return { rowCount: 0, rows: [] };
+    return { rowCount: 1, rows: [] };
+  } };
+  const command = registry().get('payroll.compensation.manage');
+  const result = await command.operation({
+    client, actor,
+    payload: {
+      staffId: actor.userId, effectiveFromJalali: '1405-01-01',
+      effectiveToJalali: '1405-01-31', compensationModel: 'hourly',
+      baseAmountRial: '0', hourlyAmountRial: '250000', perShiftAmountRial: '0',
+      overtimeMultiplier: '1.4', reason: 'قرارداد ساعتی ماهانه',
+    },
+  });
+  assert.equal(result.compensationModel, 'hourly');
+  assert.equal(calls.at(-1).params[8], '1.400');
+  const overlapping = { query: async (sql) => sql.startsWith('SELECT id FROM dr.staff_members')
+    ? { rowCount: 1, rows: [{ id: actor.userId }] }
+    : { rowCount: 1, rows: [{}] } };
+  await assert.rejects(command.operation({
+    client: overlapping, actor,
+    payload: {
+      staffId: actor.userId, effectiveFromJalali: '1405-01-15',
+      compensationModel: 'monthly', baseAmountRial: '1000000', reason: 'قرارداد جدید',
+    },
+  }), { code: 'COMPENSATION_TERM_DATE_OVERLAP' });
+});
+
+test('payroll adjustment creation stores positive Rial values and rejects invalid directions', async () => {
+  const client = { query: async (sql) => sql.startsWith('SELECT id FROM dr.staff_members')
+    ? { rowCount: 1, rows: [{ id: actor.userId }] }
+    : { rowCount: 1, rows: [] } };
+  const command = registry().get('payroll.adjustment.manage');
+  const result = await command.operation({
+    client, actor,
+    payload: {
+      staffId: actor.userId, periodKey: '1405-01', direction: 'addition',
+      amountRial: '500000', categoryCode: 'bonus', reason: 'پاداش عملکرد',
+    },
+  });
+  assert.equal(result.amountRial, '500000');
+  await assert.rejects(command.operation({
+    client, actor,
+    payload: {
+      staffId: actor.userId, periodKey: '1405-01', direction: 'credit',
+      amountRial: '500000', categoryCode: 'bonus', reason: 'پاداش',
+    },
+  }), { code: 'INVALID_PAYROLL_ADJUSTMENT_DIRECTION' });
+});
+
+test('staff shift creation snapshots employee and two doctor assignments', async () => {
+  const calls = [];
+  const staffId = '88888888-8888-4888-8888-888888888888';
+  const doctorA = '99999999-9999-4999-8999-999999999999';
+  const doctorB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const client = { query: async (sql, params) => {
+    calls.push({ sql, params });
+    if (sql.includes('WHERE id=$1::uuid AND status=\'active\'')) {
+      return { rowCount: 1, rows: [{ id: staffId, full_name: 'دستیار' }] };
+    }
+    if (sql.includes('id = ANY($1::uuid[])')) return {
+      rowCount: 2, rows: [{ id: doctorA, full_name: 'پزشک اول' }, { id: doctorB, full_name: 'پزشک دوم' }],
+    };
+    return { rowCount: 1, rows: [] };
+  } };
+  const command = registry().get('staff.shift.manage');
+  const result = await command.operation({
+    client, actor,
+    payload: {
+      staffId, workDateJalali: '۱۴۰۵/۰۱/۰۱', startTimeLocal: '08:00',
+      endTimeLocal: '16:00', attendanceState: 'present', overtimeMinutes: 30,
+      doctorStaffIds: [doctorA, doctorB],
+    },
+  });
+  assert.equal(result.assignedDoctorCount, 2);
+  assert.equal(calls.filter((call) => call.sql.includes('INSERT INTO dr.shift_doctor_assignments')).length, 2);
+  assert.equal(calls.find((call) => call.sql.includes('INSERT INTO dr.staff_shifts')).params[4], '2026-03-21');
+});
