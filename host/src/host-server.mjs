@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { createIdentityApi } from './identity-api.mjs';
 import { createCoreQueryRegistry } from './queries/user-directory.mjs';
+import { createCoreCommandRegistry } from './commands/registry.mjs';
 
 const HEALTH_PATHS = new Set(['/health/live', '/health/ready']);
 
@@ -67,7 +68,12 @@ export function createHostServer({
   }
 
   const identityApi = typeof pool.connect === 'function'
-    ? createIdentityApi({ pool, queries: createCoreQueryRegistry(), onError: onIdentityError })
+    ? createIdentityApi({
+      pool,
+      queries: createCoreQueryRegistry(),
+      commands: createCoreCommandRegistry(),
+      onError: onIdentityError,
+    })
     : null;
   const handler = async (request, response) => {
     let pathname;
