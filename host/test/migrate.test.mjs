@@ -92,6 +92,23 @@ test('loads the complete numbered migration directory in contiguous version orde
     '0008_runtime_query_authorization_read.sql');
   assert.equal(loaded.find((migration) => migration.version === 9)?.name,
     '0009_patient_directory_foundation.sql');
+  const patientDirectoryMigration = loaded.find((migration) => migration.version === 9);
+  assert.ok(patientDirectoryMigration);
+  assert.equal(
+    (patientDirectoryMigration.sql.match(/CONSTRAINT patients_national_id_unique\\b/g) ?? []).length,
+    1,
+    'the patient national-ID uniqueness constraint must be declared exactly once',
+  );
+  assert.doesNotMatch(
+    patientDirectoryMigration.sql,
+    /\\n\\),\\n\\s*CONSTRAINT patients_national_id_unique/,
+    'no orphaned table-constraint fragment may follow the migration terminator',
+  );
+  assert.match(
+    patientDirectoryMigration.sql,
+    /ON CONFLICT \\(counter_key\\) DO NOTHING;\\s*$/,
+    'patient file-number seed must be the final complete statement',
+  );
   for (const migration of loaded) {
     assert.match(migration.checksum, /^[0-9a-f]{64}$/);
     assert.ok(migration.sql.trim().length > 0);
