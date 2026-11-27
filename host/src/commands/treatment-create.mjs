@@ -93,8 +93,8 @@ async function persistTreatment({ client, actor, payload, insuranceOnly = false 
   let referral = null;
   if (insuranceOnly) {
     const selectedReferral = await client.query(
-      "SELECT r.id::text AS referral_id, r.referral_number, r.policy_number, r.expiry_date_jalali::text AS expiry_date_jalali, r.patient_id::text AS patient_id, r.insurer_id::text AS insurer_id, i.name AS insurer_name FROM dr.patient_insurance_referrals r JOIN dr.insurers i ON i.id = r.insurer_id WHERE r.id = $1::uuid AND r.patient_id = $2::uuid AND r.insurer_id = $3::uuid AND r.status = 'active' AND r.expiry_date_jalali >= $4::dr.jalali_date FOR SHARE OF r, i",
-      [value.referralId, value.patientId, value.insurerId, value.serviceDateJalali],
+      "SELECT r.id::text AS referral_id, r.referral_number, r.policy_number, r.expiry_date_jalali::text AS expiry_date_jalali, r.expiry_date_gregorian::text AS expiry_date_gregorian, r.patient_id::text AS patient_id, r.insurer_id::text AS insurer_id, i.name AS insurer_name FROM dr.patient_insurance_referrals r JOIN dr.insurers i ON i.id = r.insurer_id WHERE r.id = $1::uuid AND r.patient_id = $2::uuid AND r.insurer_id = $3::uuid AND r.status = 'active' AND r.expiry_date_gregorian >= $4::date FOR SHARE OF r, i",
+      [value.referralId, value.patientId, value.insurerId, value.serviceDateGregorian],
     );
     if (selectedReferral.rowCount !== 1) fail('ACTIVE_PATIENT_REFERRAL_NOT_FOUND', 404);
     referral = selectedReferral.rows[0];
