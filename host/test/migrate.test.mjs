@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runMigrations } from '../src/migrate.mjs';
+import { loadMigrations, runMigrations } from '../src/migrate.mjs';
 
 function fakePool({ initialRows = [], failOnSql = '' } = {}) {
   const statements = [];
@@ -78,4 +78,22 @@ test('refuses non-contiguous already-applied migration history', async () => {
   }] });
   await assert.rejects(() => runMigrations(fake.pool, migrations), /Applied migration history is not contiguous/);
   assert.equal(fake.statements.at(-1).sql, 'ROLLBACK');
+});
+
+
+test('loads the complete numbered migration directory in contiguous version order', async () => {
+  const loaded = await loadMigrations();
+  assert.ok(loaded.length >= 9, 'the patient directory schema migration must be included');
+  assert.deepEqual(
+    loaded.map((migration) => migration.version),
+    loaded.map((_migration, index) => index + 1),
+  );
+  assert.equal(loaded.find((migration) => migration.version === 8)?.name,
+    '0008_runtime_query_authorization_read.sql');
+  assert.equal(loaded.find((migration) => migration.version === 9)?.name,
+    '0009_patient_directory_foundation.sql');
+  for (const migration of loaded) {
+    assert.match(migration.checksum, /^[0-9a-f]{64}$/);
+    assert.ok(migration.sql.trim().length > 0);
+  }
 });

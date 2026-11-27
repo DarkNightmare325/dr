@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { loadConfig } from '../src/config.mjs';
-import { runMigrations } from '../src/migrate.mjs';
+import { loadMigrations, runMigrations } from '../src/migrate.mjs';
 import { createHostServer } from '../src/host-server.mjs';
 import { executeAuthorizedCommand } from '../src/security/command-authorization.mjs';
 import { createHostTrustBundle, createPinnedHttpsAgent } from '../src/security/host-trust.mjs';
@@ -328,6 +328,28 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         && jalaliDateMigrationRun.applied[0] === jalaliDateMigrationName));
     const jalaliDateMigrationRepeat = await runMigrations(pool, migrationsThroughJalaliDate);
     assert.deepEqual(jalaliDateMigrationRepeat.applied, []);
+
+    // Continue with every real migration from disk, rather than a duplicated
+    // hard-coded list that can silently stop before newly added schema files.
+    const completeMigrationSet = await loadMigrations();
+    assert.deepEqual(
+      completeMigrationSet.map((migration) => migration.version),
+      completeMigrationSet.map((_migration, index) => index + 1),
+    );
+    assert.equal(completeMigrationSet.find((migration) => migration.version === 8)?.name,
+      '0008_runtime_query_authorization_read.sql');
+    assert.equal(completeMigrationSet.find((migration) => migration.version === 9)?.name,
+      '0009_patient_directory_foundation.sql');
+    const remainingMigrations = completeMigrationSet.filter((migration) => migration.version > 7);
+    const completeMigrationRun = await runMigrations(pool, completeMigrationSet);
+    assert.deepEqual(completeMigrationRun.applied, remainingMigrations.map((migration) => migration.name));
+    const completeMigrationRepeat = await runMigrations(pool, completeMigrationSet);
+    assert.deepEqual(completeMigrationRepeat.applied, []);
+    const schemaReadiness = await pool.query(
+      "SELECT to_regclass('dr.patients') AS patients, to_regclass('dr.staff_members') AS staff_members",
+    );
+    assert.notEqual(schemaReadiness.rows[0].patients, null);
+    assert.notEqual(schemaReadiness.rows[0].staff_members, null);
 
     const jalaliProbeYears = [1, 2, 4, 1399, 1400, 1403, 1404, 1405, 1406, 1407, 1408, 1634, 1635, 1636, 3176, 3177];
     const jalaliProbes = [];
@@ -892,22 +914,22 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     assert.deepEqual(allocated, ['1', '2']);
     await pool.query('DELETE FROM dr.business_number_counters WHERE counter_key = $1', [counterKey]);
 
-    const migrationEightSql = 'CREATE TABLE dr.poc_should_rollback (id INTEGER); SELECT dr.poc_missing_function();';
-    const migrationEight = {
-      version: 8,
-      name: '0008_failure_injection_test.sql',
-      sql: migrationEightSql,
-      checksum: createHash('sha256').update(migrationEightSql, 'utf8').digest('hex'),
+    const failureMigrationSql = 'CREATE TABLE dr.poc_should_rollback (id INTEGER); SELECT dr.poc_missing_function();';
+    const failureMigrationVersion = completeMigrationSet.at(-1).version + 1;
+    const failureMigration = {
+      version: failureMigrationVersion,
+      name: String(failureMigrationVersion).padStart(4, '0') + '_failure_injection_test.sql',
+      sql: failureMigrationSql,
+      checksum: createHash('sha256').update(failureMigrationSql, 'utf8').digest('hex'),
     };
-    await assert.rejects(() => runMigrations(pool, [
-      ...migrationsThroughJalaliDate, migrationEight,
-    ]));
-    const rollbackCheck = await pool.query(`
-      SELECT to_regclass('dr.poc_should_rollback') AS table_name,
-             (SELECT count(*) FROM dr_meta.dr_schema_migrations WHERE version = 8) AS version_eight_count
-    `);
+    await assert.rejects(() => runMigrations(pool, [...completeMigrationSet, failureMigration]));
+    const rollbackCheck = await pool.query(
+      `SELECT to_regclass('dr.poc_should_rollback') AS table_name, ` +
+      '(SELECT count(*) FROM dr_meta.dr_schema_migrations WHERE version = $1) AS failed_migration_count',
+      [failureMigrationVersion],
+    );
     assert.equal(rollbackCheck.rows[0].table_name, null);
-    assert.equal(rollbackCheck.rows[0].version_eight_count, '0');
+    assert.equal(rollbackCheck.rows[0].failed_migration_count, '0');
 
     const runtimeConfig = loadConfig({
       ...process.env,

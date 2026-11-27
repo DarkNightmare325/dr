@@ -8,7 +8,7 @@ const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations/', import.meta.url))
 const MIGRATION_TABLE = 'dr_meta.dr_schema_migrations';
 const LOCK_KEY = 7_341_902_611;
 
-async function loadMigrations() {
+export async function loadMigrations() {
   const names = (await readdir(MIGRATIONS_DIR))
     .filter((name) => /^\d{4}_[a-z0-9_]+\.sql$/.test(name))
     .sort();

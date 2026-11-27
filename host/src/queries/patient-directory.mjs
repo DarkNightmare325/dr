@@ -91,7 +91,7 @@ export function registerPatientDirectoryQuery(registry) {
     permissionId: QUERY_ID,
     resource: 'patient_directory',
     maxExecutionMs: 3000,
-    assertScope: async ({ actor }) => actor?.isManager === true,
+    assertScope: async () => true,
     query: async ({ client, criteria, page }) => {
       const normalized = normalizeCriteria(criteria);
       const cursor = decodeCursor(page.cursor);

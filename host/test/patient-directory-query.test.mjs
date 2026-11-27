@@ -25,14 +25,14 @@ test('patient search normalizes Persian/Arabic digits and common Arabic letter v
   assert.equal(normalizePatientSearchTerm('   '), null);
 });
 
-test('patient-directory query is registered with canonical permission and fails closed outside Manager scope', async () => {
+test('patient-directory query uses its own exact permission without an extra Manager-only restriction', async () => {
   const registry = createCoreQueryRegistry();
   const query = registry.get('patient.directory.search');
   assert.ok(query);
   assert.equal(query.permissionId, 'patient.directory.search');
   assert.equal(query.resource, 'patient_directory');
   assert.equal(await query.assertScope({ actor: { isManager: true } }), true);
-  assert.equal(await query.assertScope({ actor: { isManager: false } }), false);
+  assert.equal(await query.assertScope({ actor: { isManager: false, userId: SECOND_ID } }), true);
 });
 
 test('patient directory uses bounded keyset paging and a minimal non-clinical projection', async () => {

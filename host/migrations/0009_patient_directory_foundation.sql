@@ -51,7 +51,7 @@ REVOKE ALL PRIVILEGES ON TABLE dr.staff_members FROM PUBLIC, dr_host_runtime;
 CREATE TABLE dr.patients (
   id UUID PRIMARY KEY,
   file_number BIGINT NOT NULL UNIQUE CHECK (file_number > 0),
-  national_id_normalized VARCHAR(10),
+  national_id_normalized VARCHAR(10) NOT NULL,
   first_name TEXT NOT NULL CHECK (length(btrim(first_name)) BETWEEN 1 AND 120),
   last_name TEXT NOT NULL CHECK (length(btrim(last_name)) BETWEEN 1 AND 120),
   father_name TEXT,
@@ -85,9 +85,39 @@ CREATE TABLE dr.patients (
   ) STORED,
   created_at_utc TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
   updated_at_utc TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
-  CONSTRAINT patient_national_id_format CHECK (
-    national_id_normalized IS NULL OR national_id_normalized ~ '^[0-9]{10}$'
-  )
+  CONSTRAINT patient_national_id_format CHECK (national_id_normalized ~ '^[0-9]{10}
+);
+
+CREATE INDEX patients_directory_name_idx
+  ON dr.patients (last_name_normalized, first_name_normalized, id);
+CREATE INDEX patients_directory_name_reverse_idx
+  ON dr.patients (first_name_normalized, last_name_normalized, id);
+CREATE INDEX patients_directory_mobile_idx ON dr.patients (mobile_search);
+CREATE INDEX patients_directory_phone_idx ON dr.patients (phone_search);
+
+REVOKE ALL PRIVILEGES ON TABLE dr.patients FROM PUBLIC, dr_host_runtime;
+GRANT SELECT (
+  id,
+  file_number,
+  national_id_normalized,
+  first_name,
+  last_name,
+  phone,
+  mobile,
+  registration_date_jalali,
+  is_active,
+  first_name_normalized,
+  last_name_normalized,
+  mobile_search,
+  phone_search
+) ON TABLE dr.patients TO dr_host_runtime;
+
+-- The first file number is 1. Allocation will be transactional, never MAX + 1.
+INSERT INTO dr.business_number_counters (counter_key, next_value)
+VALUES ('patient_file_number', 1)
+ON CONFLICT (counter_key) DO NOTHING;
+),
+  CONSTRAINT patients_national_id_unique UNIQUE (national_id_normalized)
 );
 
 CREATE UNIQUE INDEX patients_national_id_unique_idx
