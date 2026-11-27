@@ -112,6 +112,7 @@ test('pre-existing advance credit is allocated automatically when a treatment is
 
 test('insurer receivables are grouped by insurer and returned as IRR strings', async () => {
   const query = registerInsurerReceivablesQuery(new Map()).get('finance.insurer_receivables.view');
+  let aggregateSql='';
   const result = await query.query({
     criteria: {}, page: { limit: 25 },
     client: { query: async (_sql, params) => {
@@ -124,9 +125,11 @@ test('insurer receivables are grouped by insurer and returned as IRR strings', a
         reconciled_by:'مدیر',reconciled_at_utc:'2026-05-10T10:00:00Z',
         allocated_rial:'750000',unapplied_credit_rial:'50000',
       }] };
+      aggregateSql=_sql;
       return { rows: [{ insurer_id: '523e4567-e89b-12d3-a456-426614174000', insurer_name: 'بیمه نمونه', treatment_count: 3, claimed_rial: '2000000', collected_rial: '800000', allocated_to_claims_rial: '750000', outstanding_rial: '1250000', receivable_rial: '1250000', unapplied_credit_rial: '50000' }] };
     } },
   });
+  assert.match(aggregateSql,/FROM dr\.insurers i LEFT JOIN dr\.treatment_events/);
   assert.equal(result.items[0].claimedRial, '2000000');
   assert.equal(result.items[0].collectedRial, '800000');
   assert.equal(result.items[0].allocatedToClaimsRial, '750000');
