@@ -48,7 +48,7 @@ test('pinned HTTPS client connects only to the expected Host certificate', async
   try {
     const response = await request('https://127.0.0.1:' + server.address().port + '/health/live', agent);
     assert.equal(response.statusCode, 200);
-    assert.equal(response.headers['strict-transport-security'], 'max-age=3153600');
+    assert.equal(response.headers['strict-transport-security'], 'max-age=31536000');
     assert.deepEqual(JSON.parse(response.body), { status: 'ok', service: 'dr-clinic-host-poc', apiVersion: 1 });
   } finally {
     agent.destroy();
