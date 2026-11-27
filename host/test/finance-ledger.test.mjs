@@ -110,9 +110,12 @@ test('insurer receivables are grouped by insurer and returned as IRR strings', a
     criteria: {}, page: { limit: 25 },
     client: { query: async (_sql, params) => {
       assert.equal(params[0], null);
-      return { rows: [{ insurer_id: '523e4567-e89b-12d3-a456-426614174000', insurer_name: 'بیمه نمونه', treatment_count: 3, receivable_rial: '1250000' }] };
+      return { rows: [{ insurer_id: '523e4567-e89b-12d3-a456-426614174000', insurer_name: 'بیمه نمونه', treatment_count: 3, claimed_rial: '2000000', collected_rial: '750000', outstanding_rial: '1250000', receivable_rial: '1250000', unapplied_credit_rial: '0' }] };
     } },
   });
+  assert.equal(result.items[0].claimedRial, '2000000');
+  assert.equal(result.items[0].collectedRial, '750000');
+  assert.equal(result.items[0].outstandingRial, '1250000');
   assert.equal(result.items[0].receivableRial, '1250000');
   assert.equal(result.items[0].treatmentCount, 3);
 });
