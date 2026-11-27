@@ -96,7 +96,7 @@ test('signed device request creation rejects ambiguous or malformed canonical fi
     body: Buffer.alloc(0),
   };
   assert.throws(() => signDeviceRequest(device.privateKeyPem, { ...base, method: 'post' }), /uppercase HTTP method/);
-  assert.throws(() => signDeviceRequest(device.privateKeyPem, { ...base, path: '/api/v1/auth/login\\nGET /' }), /path is invalid/);
+  assert.throws(() => signDeviceRequest(device.privateKeyPem, { ...base, path: '/api/v1/auth/login\nGET /' }), /path is invalid/);
   assert.throws(() => signDeviceRequest(device.privateKeyPem, { ...base, nonce: 'not-a-nonce' }), /128-bit base64url/);
   assert.throws(() => signDeviceRequest(device.privateKeyPem, { ...base, timestamp: '1' }), /Unix milliseconds/);
 });
