@@ -42,7 +42,7 @@ export function registerClinicExpenseQuery(registry) {
         'SELECT COALESCE(sum(amount_rial),0)::text AS total_rial,count(*)::integer AS entry_count FROM dr.clinic_expenses WHERE ($1::date IS NULL OR expense_date_gregorian >= $1::date) AND ($2::date IS NULL OR expense_date_gregorian <= $2::date) AND ($3::text IS NULL OR category_label=$3) AND ($4::text IS NULL OR payment_method=$4)',
         [f.from?toGregorian(f.from):null,f.to?toGregorian(f.to):null,f.category,f.method],
       );
-      return {items:visible.map(r=>({expenseId:r.id,expenseDateJalali:r.expense_date_jalali,category:r.category_label,payee:r.payee_label,description:r.description,amountRial:r.amount_rial,method:r.payment_method,reference:r.payment_reference,recordedBy:r.creator_label_snapshot,createdAtUtc:r.created_at_utc,totalFilteredRial:totals.rows[0].total_rial,filteredEntryCount:totals.rows[0].entry_count})),nextCursor:result.rows.length>page.limit&&visible.length?encodeCursor(visible[visible.length-1]):null};
+      return {items:[{entries:visible.map(r=>({expenseId:r.id,expenseDateJalali:r.expense_date_jalali,category:r.category_label,payee:r.payee_label,description:r.description,amountRial:r.amount_rial,method:r.payment_method,reference:r.payment_reference,recordedBy:r.creator_label_snapshot,createdAtUtc:r.created_at_utc})),totalFilteredRial:totals.rows[0].total_rial,filteredEntryCount:totals.rows[0].entry_count}],nextCursor:result.rows.length>page.limit&&visible.length?encodeCursor(visible[visible.length-1]):null};
     },
   }));
   return registry;
