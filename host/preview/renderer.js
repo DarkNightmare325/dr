@@ -5,7 +5,8 @@ const workspace = byId('workspace');
 const indicator = byId('connection-indicator');
 const connectionText = byId('connection-text');
 let pendingCreateKey = null;
-byId('calendar-year').value = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', { year: 'numeric' }).format(new Date());
+byId('calendar-year').value = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', { year: 'numeric' })
+  .formatToParts(new Date()).find((part) => part.type === 'year')?.value || '1405';
 
 const ERROR_MESSAGES = {
   HOST_DEVICE_NOT_CONFIGURED: 'کلید این دستگاه آماده نیست. راه‌اندازی اولیه را بررسی کنید.',
