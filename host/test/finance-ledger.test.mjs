@@ -31,8 +31,10 @@ test('treatment posting derives Mode D split from immutable tariff snapshots', a
   assert.equal(result.patientAmountRial, '300');
   assert.equal(result.insurerAmountRial, '700');
   assert.equal(calls.filter((x) => x.sql.includes('INSERT INTO dr.finance_ledger_entries')).length, 2);
-  assert.equal(calls[4].params[2], '300');
-  assert.equal(calls[6].params[2], '700');
+  assert.ok(calls.some((x) => x.sql.includes('INSERT INTO dr.treatment_financial_snapshots')));
+  assert.equal(calls.find((x) => x.sql.includes('INSERT INTO dr.treatment_financial_snapshots')).params[2], '1000');
+  assert.equal(calls.find((x) => x.sql.includes("'patient_receivable', 'treatment_charge'")).params[2], '300');
+  assert.equal(calls.find((x) => x.sql.includes("'insurer_receivable', 'treatment_charge'")).params[2], '700');
 });
 
 test('Mode D refuses an incomplete split rather than inventing a price', async () => {
@@ -45,12 +47,12 @@ test('Mode D refuses an incomplete split rather than inventing a price', async (
   }), (e) => e.code === 'MODE_D_SHARE_SPLIT_INCOMPLETE_OR_MISMATCHED');
 });
 
-test('non-insurance treatment requires explicit positive IRR patient amount', async () => {
+test('non-insurance treatment requires immutable financial inputs before posting', async () => {
   const registry = registerFinanceCommands(new Map());
   await assert.rejects(() => registry.get('finance.treatment.post').operation({
     actor: { userId: actorId }, payload: { treatmentId },
     client: { query: async (sql) => sql.includes('FROM dr.treatment_events') ? ({ rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'A', status: 'performed', performed_service_name_snapshot: 'درمان' }] }) : sql.includes('FROM dr.patients') ? ({ rowCount: 1, rows: [{ id: patientId }] }) : ({ rowCount: 0, rows: [] }) },
-  }), (e) => e.code === 'PATIENT_AMOUNT_REQUIRED');
+  }), (e) => e.code === 'TREATMENT_FINANCIAL_SNAPSHOT_REQUIRED');
 });
 
 test('patient payment allocates FIFO and preserves excess as advance credit', async () => {
@@ -186,4 +188,59 @@ test('insurer settlement requires a valid Jalali business date', async () => {
     payload: { insurerId: patientId, amountRial: '100', method: 'transfer', paymentDateJalali: '1405-13-01' },
     client: { query: async () => ({ rowCount: 1, rows: [{ id: patientId }] }) },
   }), (error) => error.code === 'INVALID_INSURER_PAYMENT_DATE');
+});
+
+
+test('ordinary treatment stores gross, patient discount and net patient receivable separately', async () => {
+  const registry = registerFinanceCommands(new Map());
+  const inserts = [];
+  const result = await registry.get('finance.treatment.post').operation({
+    actor: { userId: actorId },
+    payload: { treatmentId, grossAmountRial: '100000', patientShareBeforeDiscountRial: '100000', treatmentDiscountRial: '15000', discountCategory: 'manager_discount', discountReason: 'تخفیف تأییدشده' },
+    client: { query: async (sql, params) => {
+      if (sql.includes('FROM dr.treatment_events')) return { rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'A', status: 'performed', performed_service_name_snapshot: 'درمان' }] };
+      if (sql.includes('FROM dr.patients')) return { rowCount: 1, rows: [{ id: patientId }] };
+      if (sql.includes('SELECT 1 FROM dr.finance_ledger_entries')) return { rowCount: 0, rows: [] };
+      if (sql.includes('INSERT INTO dr.treatment_financial_snapshots')) { inserts.push({ sql, params }); return { rowCount: 1, rows: [] }; }
+      if (sql.includes('INSERT INTO dr.finance_ledger_entries')) { inserts.push({ sql, params }); return { rowCount: 1, rows: [] }; }
+      return { rowCount: 1, rows: [] };
+    } },
+  });
+  assert.equal(result.grossAmountRial, '100000');
+  assert.equal(result.patientAmountRial, '85000');
+  assert.equal(result.treatmentDiscountRial, '15000');
+  assert.equal(inserts.find((x) => x.sql.includes('treatment_financial_snapshots')).params[4], '85000');
+  assert.equal(inserts.find((x) => x.sql.includes('patient_receivable')).params[2], '85000');
+});
+
+test('full-discount treatment records gross basis without creating a patient receivable', async () => {
+  const registry = registerFinanceCommands(new Map());
+  const inserts = [];
+  const result = await registry.get('finance.treatment.post').operation({
+    actor: { userId: actorId },
+    payload: { treatmentId, grossAmountRial: '50000', patientShareBeforeDiscountRial: '50000', treatmentDiscountRial: '50000', isFullDiscount: true, discountCategory: 'free_service', discountReason: 'خدمت رایگان' },
+    client: { query: async (sql, params) => {
+      if (sql.includes('FROM dr.treatment_events')) return { rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'A', status: 'performed', performed_service_name_snapshot: 'درمان' }] };
+      if (sql.includes('FROM dr.patients')) return { rowCount: 1, rows: [{ id: patientId }] };
+      if (sql.includes('SELECT 1 FROM dr.finance_ledger_entries')) return { rowCount: 0, rows: [] };
+      if (sql.includes('INSERT INTO dr.treatment_financial_snapshots')) inserts.push(sql);
+      if (sql.includes('INSERT INTO dr.finance_ledger_entries')) inserts.push(sql);
+      return { rowCount: 1, rows: [] };
+    } },
+  });
+  assert.equal(result.isFullDiscount, true);
+  assert.equal(result.patientAmountRial, '0');
+  assert.equal(inserts.filter((sql) => sql.includes('treatment_financial_snapshots')).length, 1);
+  assert.equal(inserts.filter((sql) => sql.includes('finance_ledger_entries')).length, 0);
+});
+
+test('treatment financial posting rejects a discount larger than patient share', async () => {
+  const registry = registerFinanceCommands(new Map());
+  await assert.rejects(registry.get('finance.treatment.post').operation({
+    actor: { userId: actorId },
+    payload: { treatmentId, grossAmountRial: '100', patientShareBeforeDiscountRial: '100', treatmentDiscountRial: '101', discountReason: 'invalid' },
+    client: { query: async (sql) => sql.includes('FROM dr.treatment_events')
+      ? { rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'A', status: 'performed', performed_service_name_snapshot: 'درمان' }] }
+      : sql.includes('FROM dr.patients') ? { rowCount: 1, rows: [{ id: patientId }] } : { rowCount: 0, rows: [] },
+  }), (error) => error.code === 'TREATMENT_DISCOUNT_EXCEEDS_PATIENT_SHARE');
 });
