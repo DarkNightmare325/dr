@@ -1106,7 +1106,10 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         const hostDirectory = fileURLToPath(new URL('../', import.meta.url));
         processHost = spawn(process.execPath, [
           '--import',
-          fileURLToPath(new URL('../src/load-env.mjs', import.meta.url)),
+          // Node interprets a raw Windows drive path as a URL scheme. Pass
+          // the preload module as an explicit file URL so child startup works
+          // consistently on Windows and POSIX.
+          new URL('../src/load-env.mjs', import.meta.url).href,
           fileURLToPath(new URL('../src/main.mjs', import.meta.url)),
         ], {
           cwd: hostDirectory,
