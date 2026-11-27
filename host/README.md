@@ -60,6 +60,21 @@ Every request from an already-enrolled device to the identity API must carry a s
 
 **This remains a disposable POC, not production clinic software.** There is no patient/business API, no completed Electron Client integration, no service supervision, no certificate rotation or secure LAN trust ceremony. Do not use it with clinic data or production credentials.
 
+
+## Main-process HTTPS Client adapter
+
+The disposable POC now includes `src/client/identity-client.mjs`. It is intended to run only in the Electron main process (or another trusted Node.js process), never in a renderer:
+
+- Validates that the configured Host URL is HTTPS and that its DNS/IP name exactly matches the out-of-band trust bundle.
+- Uses the pinned HTTPS Agent for normal TLS validation, hostname/SAN checks, leaf-certificate fingerprint and SPKI pin.
+- Signs every enrolled-device request with Ed25519 over the exact body bytes, method, path, device ID, timestamp and fresh nonce.
+- Performs the device-challenge + password login sequence, holds the opaque access token only in the Client object's private main-process memory, retrieves the authoritative session and logs out.
+- Provides Manager-only API calls for enrollment challenge creation and device revocation.
+- Exposes a separate `completeDeviceEnrollment()` helper for the new device's one-time Manager-approved challenge proof. It does not add enrolled-device request headers to that one exception route.
+- Bounds request/response sizes and request timeout, rejects redirects, and returns typed API/transport errors without logging credentials.
+
+The Client adapter is tested against a local pinned HTTPS fixture, including complete challenge/password/session/logout flow and new-device enrollment proof. It is not yet wired into the existing Electron application's current SQLite IPC/storage path; that path remains unchanged and must not be mixed with this POC. A later migration step will replace the UI data adapter with typed Host commands after the command/permission contract is implemented and verified.
+
 ## First-run Manager/device bootstrap
 
 After creating an empty disposable database and applying the Host migrations, run `npm run bootstrap:poc` from an interactive Windows PowerShell terminal with `PGDATABASE` set to a new empty disposable database name ending in `_poc` or `_test`, and `PGUSER=dr_host_migrator` with its local migration password. The command prompts for the initial Manager account and a password without terminal echo. It creates the clinic identity, first Manager and first device in one PostgreSQL transaction.

@@ -1,0 +1,175 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:https';
+import { readFile } from 'node:fs/promises';
+import {
+  createDeviceKeyPair,
+  signDeviceChallenge,
+  verifyDeviceChallenge,
+  verifyDeviceRequest,
+} from '../src/security/identity-crypto.mjs';
+import { createHostTrustBundle } from '../src/security/host-trust.mjs';
+import {
+  completeDeviceEnrollment,
+  HostApiError,
+  HostIdentityClient,
+} from '../src/client/identity-client.mjs';
+
+const certificatePem = await readFile(new URL('./fixtures/host-test-cert.pem', import.meta.url), 'utf8');
+const privateKeyPem = await readFile(new URL('./fixtures/host-test-key.pem', import.meta.url), 'utf8');
+const deviceId = '98a8d8c4-a62a-4f4e-9b63-4cc2e4c1fb35';
+
+async function readBody(request) {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  return Buffer.concat(chunks);
+}
+
+async function listen(server) {
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  return 'https://127.0.0.1:' + server.address().port;
+}
+
+async function close(server) {
+  await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+}
+
+function verifyRequest(request, body, publicKeyPem) {
+  const headers = request.headers;
+  assert.equal(headers['x-dr-device-id'], deviceId);
+  assert.equal(verifyDeviceRequest(publicKeyPem, {
+    deviceId: headers['x-dr-device-id'],
+    method: request.method,
+    path: request.url,
+    timestamp: headers['x-dr-device-timestamp'],
+    nonce: headers['x-dr-device-nonce'],
+    body,
+  }, headers['x-dr-device-signature']), true);
+}
+
+test('main-process Host Client pins HTTPS and completes signed login, session and logout', async () => {
+  const keyPair = createDeviceKeyPair();
+  const calls = [];
+  const serverErrors = [];
+  const sessionToken = Buffer.alloc(32, 91).toString('base64url');
+  const server = createServer({ key: privateKeyPem, cert: certificatePem }, async (request, response) => {
+    try {
+      const bodyBytes = await readBody(request);
+      verifyRequest(request, bodyBytes, keyPair.publicKeyPem);
+      const body = bodyBytes.length ? JSON.parse(bodyBytes.toString('utf8')) : {};
+      calls.push({ path: request.url, method: request.method, body, authorization: request.headers.authorization });
+      response.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      if (request.url === '/api/v1/auth/device-challenge') {
+        assert.deepEqual(body, {});
+        assert.equal(request.headers.authorization, undefined);
+        response.end(JSON.stringify({ challenge: 'test-device-challenge-2026' }));
+      } else if (request.url === '/api/v1/auth/login') {
+        assert.equal(body.username, 'manager');
+        assert.equal(body.password, 'test-password-only');
+        assert.equal(verifyDeviceChallenge(keyPair.publicKeyPem, body.challenge, body.signature), true);
+        response.end(JSON.stringify({ accessToken: sessionToken }));
+      } else if (request.url === '/api/v1/auth/session') {
+        assert.equal(request.headers.authorization, 'Bearer ' + sessionToken);
+        response.end(JSON.stringify({
+          sessionId: 'session-1',
+          userId: 'manager-1',
+          deviceId,
+          username: 'manager',
+          displayName: 'Manager',
+          isManager: true,
+        }));
+      } else if (request.url === '/api/v1/auth/logout') {
+        assert.equal(request.headers.authorization, 'Bearer ' + sessionToken);
+        assert.deepEqual(body, {});
+        response.end(JSON.stringify({ loggedOut: true }));
+      } else {
+        response.writeHead(404, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ error: 'NOT_FOUND' }));
+      }
+    } catch (error) {
+      serverErrors.push(error);
+      if (!response.headersSent) response.writeHead(500, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ error: 'TEST_FAILURE' }));
+    }
+  });
+  const baseUrl = await listen(server);
+  const trustBundle = createHostTrustBundle({ certificatePem, serverName: '127.0.0.1' });
+  const client = new HostIdentityClient({
+    baseUrl,
+    trustBundle,
+    deviceIdentity: { deviceId, privateKeyPem: keyPair.privateKeyPem },
+  });
+  try {
+    const session = await client.login({ username: 'manager', password: 'test-password-only' });
+    assert.deepEqual(session, {
+      sessionId: 'session-1',
+      userId: 'manager-1',
+      deviceId,
+      username: 'manager',
+      displayName: 'Manager',
+      isManager: true,
+    });
+    assert.equal(await client.logout(), true);
+    await assert.rejects(() => client.getSession(), (error) => error instanceof HostApiError && error.code === 'AUTHENTICATION_REQUIRED');
+    assert.deepEqual(calls.map((call) => call.path), [
+      '/api/v1/auth/device-challenge',
+      '/api/v1/auth/login',
+      '/api/v1/auth/session',
+      '/api/v1/auth/logout',
+    ]);
+    assert.deepEqual(serverErrors, []);
+  } finally {
+    client.close();
+    await close(server);
+  }
+});
+
+test('Host Client rejects plain HTTP and a URL name that differs from the trust bundle', () => {
+  const keyPair = createDeviceKeyPair();
+  const trustBundle = createHostTrustBundle({ certificatePem, serverName: '127.0.0.1' });
+  const deviceIdentity = { deviceId, privateKeyPem: keyPair.privateKeyPem };
+  assert.throws(() => new HostIdentityClient({
+    baseUrl: 'http://127.0.0.1:48321',
+    trustBundle,
+    deviceIdentity,
+  }), /HTTPS origin/);
+  assert.throws(() => new HostIdentityClient({
+    baseUrl: 'https://localhost:48321',
+    trustBundle,
+    deviceIdentity,
+  }), /does not match/);
+});
+
+test('new device completes only the Manager-approved Ed25519 challenge over pinned HTTPS', async () => {
+  const candidate = createDeviceKeyPair();
+  const challenge = 'manager-approved-enrollment-challenge';
+  let seenProofHeaders = false;
+  const server = createServer({ key: privateKeyPem, cert: certificatePem }, async (request, response) => {
+    const bodyBytes = await readBody(request);
+    const body = JSON.parse(bodyBytes.toString('utf8'));
+    seenProofHeaders = Boolean(request.headers['x-dr-device-signature'] || request.headers['x-dr-device-nonce']);
+    assert.equal(request.method, 'POST');
+    assert.equal(request.url, '/api/v1/devices/enroll');
+    assert.equal(body.challenge, challenge);
+    assert.equal(verifyDeviceChallenge(candidate.publicKeyPem, body.challenge, body.signature), true);
+    response.writeHead(201, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ deviceId }));
+  });
+  const baseUrl = await listen(server);
+  const trustBundle = createHostTrustBundle({ certificatePem, serverName: '127.0.0.1' });
+  try {
+    const result = await completeDeviceEnrollment({
+      baseUrl,
+      trustBundle,
+      challenge,
+      candidatePrivateKeyPem: candidate.privateKeyPem,
+    });
+    assert.deepEqual(result, { deviceId });
+    assert.equal(seenProofHeaders, false);
+  } finally {
+    await close(server);
+  }
+});

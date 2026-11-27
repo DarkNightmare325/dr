@@ -355,3 +355,59 @@ The isolated development workspace ran the focused TLS/config/server tests under
 - **POC-3/4/5 remain gated:** do not start the broad patient/business domain schema until the full POC-2 HTTPS/device/Host-trust and Client integration gates have evidence.
 
 No live clinic data, production database, existing SQLite store, installer or production application branch was accessed by this increment.
+
+
+## 16. HTTPS Host and pinned trust — Windows local verification update 2026-11-27
+
+The owner ran `npm run test:postgres:local` from `D:\\dr-sales-host-poc-20261127\\host` after fast-forwarding to commit `5536b99f157b29f870d13892f5455429dc10e81e`.
+
+### 16.1 Results
+
+| Check | Result | Evidence |
+|---|---|---|
+| Syntax/configuration | PASS | `npm run check` completed successfully, including the TLS identity and trust modules |
+| Unit suite | PASS | 48 discovered; 47 passed, 0 failed, 1 expected PostgreSQL integration skip during the unit phase |
+| Windows DPAPI CurrentUser | PASS | Real device-key protect/unprotect round trip passed |
+| Windows DPAPI LocalMachine | PASS | Real Host TLS identity provisioning/load and protected-PFX round trip passed; overwrite refusal passed |
+| Pinned HTTPS transport | PASS | Local TLS handshake, certificate name validation, exact leaf fingerprint and SPKI pin test passed |
+| PostgreSQL 18 integration | PASS | 1 passed, 0 failed, 0 skipped |
+| Full local validation | PASS | Script ended with `SUCCESS: all local Host checks and PostgreSQL integration tests passed.` |
+
+The single unit-phase skip is intentional: the PostgreSQL integration test is run separately in phase 3, where it passed with zero skips. The integration target was only `dr_host_integration_poc` on loopback.
+
+### 16.2 Corrections found during owner validation
+
+- The pinned HTTPS test expected a one-month HSTS max-age while the Host intentionally emits a one-year policy. The test expectation was aligned to `max-age=31536000`; the Host security header was not weakened.
+- The PostgreSQL integration harness still constructed a plain-HTTP test server without the explicit test-only opt-in after the Host default was changed to HTTPS-only. The harness now passes `allowPlainHttpForTests: true` on that in-process test server only. The real Host entry point does not enable this option.
+
+### 16.3 Updated phase boundary
+
+- **POC-1 exercised database/Host foundation:** verified in the disposable local Windows/PostgreSQL 18 environment. Clean-machine service installation/supervision, installer lifecycle, backup/restore and three-profile deployment remain open.
+- **POC-2 identity/bootstrap/request proof:** verified for the exercised Windows/PostgreSQL test scope.
+- **POC-2 HTTPS identity and pinned transport:** Windows LocalMachine DPAPI provisioning/load, protected PFX, HTTPS handshake and pinning tests are now verified.
+- **Not yet verified operationally:** running the provisioned real Host process using a generated local identity, transferring its trust bundle to a separate Client process and completing login against that running Host. Dedicated Windows service identity/supervision, certificate rotation and LAN trust bootstrap remain open.
+- **LAN exposure remains prohibited.** The Host and PostgreSQL listeners remain loopback-only; the existing Electron app remains on its current SQLite adapter.
+- **POC-3/4/5 remain gated** until the POC-2 Client integration and transport/authorization boundaries have evidence.
+
+No live clinic data, production database, current SQLite store, installer or production branch was accessed by this validation.
+
+## 17. Main-process HTTPS Client adapter — implementation committed, owner verification pending
+
+### 17.1 Implementation added
+
+- `host/src/client/identity-client.mjs` adds a Node.js/Electron-main-process-only Client adapter. It refuses plain HTTP, URL credentials, query/fragment/path components, or a Host name that differs from the provisioned trust bundle.
+- Every enrolled-device API request uses the pinned HTTPS Agent and a fresh Ed25519 request signature binding device ID, method, path, timestamp, nonce and exact serialized JSON bytes.
+- The adapter performs device challenge + password login, holds the opaque access token only in private process memory, fetches the authoritative session, and logs out.
+- Manager operations are exposed for issuing device-enrollment challenges and revoking devices. The separate new-device enrollment helper signs the one-time Manager-approved challenge and uses the pinned Host certificate without inventing an enrolled-device request signature for that exception.
+- Request bodies and responses are bounded; requests have a finite timeout; redirects are rejected; API errors are typed and no credentials are logged.
+- Unit tests exercise a complete pinned HTTPS login/session/logout flow and the new-device enrollment exception against a local test certificate fixture.
+- The existing Electron application's SQLite IPC/storage code is intentionally untouched. This is the isolated POC adapter; it does not yet migrate UI commands or activate LAN access.
+
+### 17.2 Verification status
+
+**Implementation committed; owner Windows/PostgreSQL verification pending.** Run the full `npm run test:postgres:local` after syncing this commit. The expected one skipped test in the unit phase is the separate PostgreSQL integration test; phase 3 must report one passed and zero skipped.
+
+### 17.3 Remaining boundary
+
+The adapter is not yet integrated into Electron's main process or the renderer's typed UI command interface. No patient/business API exists yet. Do not start broad patient schema work or enable LAN until Host lifecycle, secure trust transfer, Client identity persistence/enrollment, API authorization and typed command contracts are implemented and verified.
+
