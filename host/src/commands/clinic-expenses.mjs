@@ -40,7 +40,7 @@ export function registerClinicExpenseCommand(registry) {
       }
       const idValue=randomUUID();
       await client.query(
-        'INSERT INTO dr.expenses (id,expense_date_jalali,expense_date_gregorian,category_label,payee_label,description,amount_rial,payment_method,payment_reference,created_by_user_id,creator_label_snapshot) VALUES ($1::uuid,$2::dr.jalali_date,$3::date,$4,$5,$6,$7::bigint,$8,$9,$10::uuid,$11)',
+        'INSERT INTO dr.expenses (id,expense_date_jalali,expense_date_gregorian,category_label,payee_label,description,amount_rial,method_code,payment_reference,created_by_user_id,creator_label_snapshot) VALUES ($1::uuid,$2::dr.jalali_date,$3::date,$4,$5,$6,$7::bigint,$8,$9,$10::uuid,$11)',
         [idValue,expenseDate,jalaliToGregorianIsoDate(expenseDate),category,payee,description,amountRial,payload.method,reference,actor.userId,actor.displayName],
       );
       return {entityId:idValue,expenseDateJalali:expenseDate,category,amountRial,method:payload.method,status:'recorded'};
