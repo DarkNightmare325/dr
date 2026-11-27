@@ -85,6 +85,16 @@ test('main-process Host Client pins HTTPS and completes signed login, session an
           displayName: 'Manager',
           isManager: true,
         }));
+      } else if (request.url === '/api/v1/commands/patient.profile.create') {
+        assert.equal(request.headers.authorization, 'Bearer ' + sessionToken);
+        assert.equal(body.version, 1);
+        assert.equal(body.idempotencyKey, '10000000-0000-4000-8000-000000000099');
+        assert.deepEqual(body.payload, { firstName: 'Test', lastName: 'Patient', nationalId: '1234567890' });
+        response.end(JSON.stringify({
+          version: 1,
+          commandId: 'patient.profile.create',
+          result: { entityId: '10000000-0000-4000-8000-000000000011', fileNumber: '1' },
+        }));
       } else if (request.url === '/api/v1/auth/logout') {
         assert.equal(request.headers.authorization, 'Bearer ' + sessionToken);
         assert.deepEqual(body, {});
@@ -108,6 +118,15 @@ test('main-process Host Client pins HTTPS and completes signed login, session an
   });
   try {
     const session = await client.login({ username: 'manager', password: 'test-password-only' });
+    const commandResult = await client.command('patient.profile.create', {
+      idempotencyKey: '10000000-0000-4000-8000-000000000099',
+      payload: { firstName: 'Test', lastName: 'Patient', nationalId: '1234567890' },
+    });
+    assert.deepEqual(commandResult, {
+      version: 1,
+      commandId: 'patient.profile.create',
+      result: { entityId: '10000000-0000-4000-8000-000000000011', fileNumber: '1' },
+    });
     assert.deepEqual(session, {
       sessionId: 'session-1',
       userId: 'manager-1',
@@ -122,6 +141,7 @@ test('main-process Host Client pins HTTPS and completes signed login, session an
       '/api/v1/auth/device-challenge',
       '/api/v1/auth/login',
       '/api/v1/auth/session',
+      '/api/v1/commands/patient.profile.create',
       '/api/v1/auth/logout',
     ]);
     assert.deepEqual(serverErrors, []);
