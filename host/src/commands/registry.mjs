@@ -13,6 +13,7 @@ import { registerAppointmentCommands } from './appointments.mjs';
 import { registerPayrollCommands } from './payroll.mjs';
 import { registerDoctorCommissionCommands } from './doctor-commission.mjs';
 import { registerStaffDirectoryCommand } from './staff-directory.mjs';
+import { registerClinicExpenseCommand } from './clinic-expenses.mjs';
 
 export function createCoreCommandRegistry() {
   const registry = new Map();
@@ -31,5 +32,6 @@ export function createCoreCommandRegistry() {
   registerPayrollCommands(registry);
   registerDoctorCommissionCommands(registry);
   registerStaffDirectoryCommand(registry);
+  registerClinicExpenseCommand(registry);
   return registry;
 }
