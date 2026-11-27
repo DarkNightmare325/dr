@@ -6,7 +6,7 @@ const setupScriptUrl = new URL('../scripts/setup-host-tls.mjs', import.meta.url)
 
 test('Host TLS setup entry point resolves every local module import', async () => {
   const source = await readFile(setupScriptUrl, 'utf8');
-  const specifiers = [...source.matchAll(/from\\s+['"]([^'"]+)['"]/g)]
+  const specifiers = [...source.matchAll(/from\s+['"]([^'"]+)['"]/g)]
     .map((match) => match[1]);
   const localSpecifiers = specifiers.filter((specifier) => specifier.startsWith('.'));
 
