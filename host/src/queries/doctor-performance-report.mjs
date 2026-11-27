@@ -55,8 +55,8 @@ export function registerDoctorPerformanceReportQuery(registry) {
         "SELECT count(*)::text AS treatment_count, " +
         "COALESCE((SELECT sum(amount_rial) FROM charges WHERE account_type='patient_receivable'),0)::text AS patient_charged, " +
         "COALESCE((SELECT sum(amount_rial) FROM charges WHERE account_type='insurer_receivable'),0)::text AS insurer_charged, " +
-        "COALESCE((SELECT sum(a.amount_rial) FROM dr.finance_payment_allocations a JOIN charges c ON c.treatment_id=(SELECT e.treatment_id FROM dr.finance_ledger_entries e WHERE e.id=a.charge_entry_id) WHERE c.account_type='patient_receivable'),0)::text AS patient_received, " +
-        "COALESCE((SELECT sum(a.amount_rial) FROM dr.insurer_settlement_allocations a JOIN charges c ON c.treatment_id=(SELECT e.treatment_id FROM dr.finance_ledger_entries e WHERE e.id=a.receivable_entry_id) WHERE c.account_type='insurer_receivable'),0)::text AS insurer_received, " +
+        "COALESCE((SELECT sum(a.amount_rial) FROM dr.finance_payment_allocations a JOIN dr.finance_ledger_entries charge ON charge.id=a.charge_entry_id JOIN selected selected_treatment ON selected_treatment.id=charge.treatment_id WHERE charge.account_type='patient_receivable'),0)::text AS patient_received, " +
+        "COALESCE((SELECT sum(a.amount_rial) FROM dr.insurer_settlement_allocations a JOIN dr.finance_ledger_entries charge ON charge.id=a.receivable_entry_id JOIN selected selected_treatment ON selected_treatment.id=charge.treatment_id WHERE charge.account_type='insurer_receivable'),0)::text AS insurer_received, " +
         "(SELECT COALESCE(json_agg(x ORDER BY x.service_name),'[]'::json) FROM (SELECT service_name,count(*)::text AS treatment_count FROM selected GROUP BY service_name) x) AS service_breakdown " +
         "FROM selected",
         params,
