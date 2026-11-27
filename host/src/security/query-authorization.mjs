@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { hashOpaqueToken } from './identity-crypto.mjs';
+import {
+  acquireUserPermissionSetSharedSessionLock,
+  releaseUserPermissionSetSharedSessionLock,
+} from './permission-set-lock.mjs';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ACCESS_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -199,7 +203,30 @@ export async function executeAuthorizedQuery(pool, input = {}) {
   const requestId = randomUUID();
   const client = await pool.connect();
   let transactionOpen = false;
+  let permissionLockIdentity = null;
+  let priorStatementTimeout = null;
+  let releaseError = null;
   try {
+    // Resolve the account key before the repeatable-read snapshot, then hold a
+    // session-level shared lock until the read transaction has completed.
+    const timeoutSetting = await client.query(
+      "SELECT current_setting('statement_timeout') AS statement_timeout",
+    );
+    if (timeoutSetting.rowCount !== 1 || typeof timeoutSetting.rows[0].statement_timeout !== 'string') {
+      throw new QueryAuthorizationError('DATABASE_TIMEOUT_CONFIGURATION_UNAVAILABLE', 500);
+    }
+    priorStatementTimeout = timeoutSetting.rows[0].statement_timeout;
+    await client.query("SELECT set_config('statement_timeout', $1, false)", [maxExecutionMs + 'ms']);
+    const candidateHint = await client.query(
+      'SELECT session_id, user_id FROM dr.user_sessions ' +
+      'WHERE access_token_hash = $1 AND device_id = $2',
+      [tokenHash, deviceId],
+    );
+    if (candidateHint.rowCount !== 1) {
+      throw new QueryAuthorizationError('AUTHENTICATION_REQUIRED', 401);
+    }
+    permissionLockIdentity = await acquireUserPermissionSetSharedSessionLock(client, candidateHint.rows[0].user_id);
+
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     transactionOpen = true;
     await client.query(
@@ -212,7 +239,7 @@ export async function executeAuthorizedQuery(pool, input = {}) {
       'WHERE access_token_hash = $1 AND device_id = $2',
       [tokenHash, deviceId],
     );
-    if (candidate.rowCount !== 1) {
+    if (candidate.rowCount !== 1 || candidate.rows[0].user_id !== candidateHint.rows[0].user_id) {
       throw new QueryAuthorizationError('AUTHENTICATION_REQUIRED', 401);
     }
 
@@ -305,6 +332,21 @@ export async function executeAuthorizedQuery(pool, input = {}) {
     }
     throw error;
   } finally {
-    client.release();
+    if (permissionLockIdentity !== null) {
+      try {
+        await releaseUserPermissionSetSharedSessionLock(client, permissionLockIdentity);
+      } catch (error) {
+        // Never return a pooled connection that may still hold a session lock.
+        releaseError = error;
+      }
+    }
+    if (priorStatementTimeout !== null) {
+      try {
+        await client.query("SELECT set_config('statement_timeout', $1, false)", [priorStatementTimeout]);
+      } catch (error) {
+        releaseError = releaseError || error;
+      }
+    }
+    client.release(releaseError || undefined);
   }
 }

@@ -19,14 +19,14 @@ const VALID_PAYLOAD = Object.freeze({
   address: 'تهران',
 });
 
-test('patient create registry binds exact permission and Manager scope', async () => {
+test('patient create uses its exact assignable permission without a hidden Manager-only ceiling', async () => {
   const registry = createCoreCommandRegistry();
   const command = registry.get('patient.profile.create');
   assert.ok(command);
   assert.equal(command.permissionId, 'patient.profile.create');
   assert.equal(command.entityType, 'patient');
   assert.equal(await command.assertScope({ actor: { isManager: true } }), true);
-  assert.equal(await command.assertScope({ actor: { isManager: false } }), false);
+  assert.equal(await command.assertScope({ actor: { isManager: false } }), true);
 });
 
 test('patient create normalizes Persian digits and canonical Jalali birth date', () => {

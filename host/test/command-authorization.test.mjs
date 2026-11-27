@@ -121,15 +121,19 @@ test('Manager command commits operation, audit and idempotency in one transactio
   assert.ok(mock.statements.some((entry) => entry.sql.includes('INSERT INTO dr.idempotency_records')));
 });
 
-test('ordinary account locks its exact permission grant until the mutation transaction finishes', async () => {
+test('ordinary command holds its shared permission-set lock before checking the exact grant', async () => {
   const mock = mockPool({ manager: false, grant: true });
   let operationReached = false;
   await executeAuthorizedCommand(mock.pool, input({
     operation: async () => {
       operationReached = true;
+      const lockQuery = mock.statements.find((entry) =>
+        entry.sql.includes('pg_advisory_xact_lock_shared(hashtextextended'));
       const grantQuery = mock.statements.find((entry) =>
         entry.sql.includes('FROM dr.user_permission_grants WHERE user_id = $1'));
+      assert.ok(lockQuery, 'the shared permission-set lock must be held');
       assert.ok(grantQuery, 'the exact permission grant must be checked');
+      assert.ok(mock.statements.indexOf(lockQuery) < mock.statements.indexOf(grantQuery));
       assert.equal(grantQuery.sql.endsWith('FOR SHARE'), true);
       return { entityId: ENTITY_ID, fileNumber: '1' };
     },

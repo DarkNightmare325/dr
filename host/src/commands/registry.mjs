@@ -15,6 +15,7 @@ import { registerDoctorCommissionCommands } from './doctor-commission.mjs';
 import { registerDoctorCommissionAccrualCommand } from './doctor-commission-accruals.mjs';
 import { registerStaffDirectoryCommand } from './staff-directory.mjs';
 import { registerClinicExpenseCommand } from './clinic-expenses.mjs';
+import { registerUserPermissionEditCommand } from './user-permissions.mjs';
 
 export function createCoreCommandRegistry() {
   const registry = new Map();
@@ -35,5 +36,6 @@ export function createCoreCommandRegistry() {
   registerDoctorCommissionAccrualCommand(registry);
   registerStaffDirectoryCommand(registry);
   registerClinicExpenseCommand(registry);
+  registerUserPermissionEditCommand(registry);
   return registry;
 }

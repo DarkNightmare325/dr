@@ -280,3 +280,13 @@ Each generated accrual stores the effective cadence. Monthly/manual payouts are 
 ### Insurer settlement date reconciliation
 
 `finance.insurer_payment.date.reconcile` is Manager-only. It appends a reasoned date event for a settlement; later corrections append another event rather than mutating history. Commission accrual generation uses the latest event's Jalali business month, falling back to the original settlement date only when no reconciliation exists.
+
+### Permission-set locking and Manager-controlled grant edits
+
+Ordinary-account commands hold a shared transaction advisory lock for the actor's permission set until commit/rollback. Read-only queries acquire the matching shared session-level lock before opening the repeatable-read snapshot, revalidate the session inside that transaction, and release the lock in a finally path. A connection whose session lock cannot be released is destroyed rather than returned to the pool.
+
+The Manager-only `user.permissions.edit` command locks the target account row and then the matching exclusive transaction advisory lock before checking the grant-set version or changing rows. Grant changes are explicit add/remove diffs, require the version read from `user.permissions.view`, reject stale versions and non-assignable catalogue entries, and require a reason. Database triggers independently validate assignability, ordinary-account targets and the active-Manager issuer snapshot. Runtime receives insert/delete but not update rights on grant rows.
+
+The Manager-only `user.permissions.view` query returns the canonical permission catalogue in bounded pages, including assignability, current grant state, grant actor/time and monotonic grant-set version. Role labels/presets do not override exact grants and are not security ceilings.
+
+Focused unit tests are authored. PostgreSQL lock interleavings and the complete 162-operation allow/deny matrix remain open.

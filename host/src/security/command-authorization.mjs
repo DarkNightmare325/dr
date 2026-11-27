@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { hashOpaqueToken } from './identity-crypto.mjs';
+import { acquireUserPermissionSetSharedTransactionLock } from './permission-set-lock.mjs';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ACCESS_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -151,6 +152,12 @@ export async function executeAuthorizedCommand(pool, input = {}) {
       || sessionResult.rows[0].device_id !== deviceId
       || sessionResult.rows[0].auth_version_snapshot !== user.auth_version) {
       throw new CommandAuthorizationError('AUTHENTICATION_REQUIRED', 401);
+    }
+
+    // Shared lock spans permission evaluation and the complete mutation. The
+    // Manager grant editor takes the matching exclusive lock for its target.
+    if (!user.is_manager) {
+      await acquireUserPermissionSetSharedTransactionLock(client, user.user_id);
     }
 
     const permission = await client.query(

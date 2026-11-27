@@ -20,8 +20,8 @@ A check mark is never awarded for a document alone where the item requires worki
 - Last owner-verified test baseline: `17527e9b100d9b1520595ec516a389bde9aaf9e6` (Windows + PostgreSQL 18 owner run PASSED on 2026-11-27)
 - Current implementation increment: doctor commission cadence enforcement, append-only payment reversals, and insurer settlement business-date reconciliation; UI and owner acceptance pending
 - Checklist closure: **23 / 60 items verified (38%)**
-- In progress: **10 items** (02, 09, 24, 25, 26, 34, 41, 42, 44, 57)
-- Not started: **27 items**
+- In progress: **11 items** (02, 09, 24, 25, 26, 34, 41, 42, 44, 55, 57)
+- Not started: **26 items**
 - The latest payroll implementation increment moved items 41 and 42 from NOT STARTED to IN PROGRESS. Item 26 is now IN PROGRESS after adding the separate Host Preview enrollment/trust-transfer workflow; it remains unverified until Windows packaging and owner acceptance. Neither item is closed: staff directory/profile workflows remain incomplete; doctor commission now has source-basis accrual generation, cadence enforcement and append-only payment reversals; insurer settlement date reconciliation is implemented, while the commission UI and broader financial reconciliation remain incomplete.
 - Item 34 now includes owner-validated patient creation, server-generated Jalali registration date, atomic file numbering, duplicate-NID rejection, and transactional audit/idempotency. Patient editing, ordinary-user resource scopes and the remaining patient workflows are open.
 - A separate Host Preview sample is being prepared for real owner feedback. It is not the current SQLite application, not a data cutover, and not a sales-ready product.
@@ -101,7 +101,7 @@ A check mark is never awarded for a document alone where the item requires worki
 - [ ] **52.** Host-owned daily backup runs independently of UI lifetime with the approved seven-day retention and integrity verification.
 - [ ] **53.** Restore to an isolated replacement Host, recovery-key handling, attachment recovery and rollback are successfully rehearsed.
 - [ ] **54.** Representative 100k/1m-row synthetic performance and query-plan tests meet agreed response/lock/memory budgets.
-- [ ] **55.** All 162 command/query operation IDs have allow/deny, role/scope, projection and permission-revocation coverage.
+- [~] **55.** Shared/exclusive permission-set locking, Manager-only grant view/edit, optimistic grant-set versioning, reasoned audit detail and database-side assignability/issuer guards are implemented with focused unit tests. Full 162-operation allow/deny, role/scope, projection, PostgreSQL interleaving and owner verification remain open.
 - [ ] **56.** Failure-injection and concurrency suites cover business writes, counters, ledger allocation, claims, installments, stock, retries and lost API responses.
 
 ## H. Packaging and sale acceptance

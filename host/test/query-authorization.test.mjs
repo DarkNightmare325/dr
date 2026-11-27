@@ -28,6 +28,9 @@ function mockPool({
     async query(sql, values = []) {
       const q = String(sql).replace(/\s+/g, ' ').trim();
       statements.push({ sql: q, values });
+      if (q.includes("current_setting('statement_timeout')")) return { rowCount: 1, rows: [{ statement_timeout: '0' }] };
+      if (q.includes('pg_advisory_lock_shared(hashtextextended')) return { rowCount: 1, rows: [] };
+      if (q.includes('pg_advisory_unlock_shared(hashtextextended')) return { rowCount: 1, rows: [{ released: true }] };
       if (q === 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY') return { rowCount: null, rows: [] };
       if (q.includes("set_config('statement_timeout'")) return { rowCount: 1, rows: [{ set_config: values[0] }] };
       if (q.includes('SELECT session_id, user_id FROM dr.user_sessions')) {
@@ -172,7 +175,12 @@ test('Manager query runs in a read-only transaction with trusted actor and bound
   assert.equal(mock.committed, true);
   assert.equal(mock.rolledBack, false);
   assert.equal(mock.released, true);
-  assert.ok(mock.statements.some((entry) => entry.sql === 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY'));
+  const permissionLockIndex = mock.statements.findIndex((entry) => entry.sql.includes('pg_advisory_lock_shared(hashtextextended'));
+  const beginIndex = mock.statements.findIndex((entry) => entry.sql === 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  const revalidatedCandidateIndex = mock.statements.findIndex((entry, index) => index > permissionLockIndex && entry.sql.includes('SELECT session_id, user_id FROM dr.user_sessions'));
+  assert.ok(permissionLockIndex >= 0 && permissionLockIndex < beginIndex, 'lock must precede the repeatable-read snapshot');
+  assert.ok(revalidatedCandidateIndex > beginIndex, 'the session must be revalidated inside the locked transaction');
+  assert.ok(mock.statements.some((entry) => entry.sql.includes('pg_advisory_unlock_shared(hashtextextended')));
   assert.ok(mock.statements.some((entry) => entry.sql.includes("set_config('statement_timeout'")));
   assert.equal(mock.statements.some((entry) => /\b(INSERT|UPDATE|DELETE|ALTER|DROP)\b/i.test(entry.sql)), false);
 });

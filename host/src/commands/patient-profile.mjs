@@ -225,7 +225,8 @@ export function registerPatientProfileCreateCommand(registry) {
     entityType: 'patient',
     resource: 'patient_collection',
     maxExecutionMs: 5000,
-    assertScope: async ({ actor }) => actor?.isManager === true,
+    // The exact assignable patient.profile.create permission is the authority boundary.
+    assertScope: async () => true,
     operation: createPatient,
   }));
   return registry;
