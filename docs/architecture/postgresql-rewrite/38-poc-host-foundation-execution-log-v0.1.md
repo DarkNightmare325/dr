@@ -225,3 +225,42 @@ Commit `cef300fea771e25ec711918b735010c1f878cdd7` renamed the first migration-ru
 - **POC-3/4/5:** not started; do not begin broad patient/business schema work until the POC-2 transport and Host trust gates have evidence.
 
 These results apply only to disposable synthetic POC databases. No clinic SQLite data, production branch, installer or live database was accessed.
+
+
+## 12. Restricted Runtime identity API — local verification update 2026-11-27
+
+The owner ran `npm run test:postgres:local` from the Windows PowerShell worktree after updating through commit `fa07d7e087ed128c62b0df01a6c4a4360a1508a0`.
+
+### 12.1 Results
+
+| Check | Result | Evidence |
+|---|---|---|
+| Syntax/configuration | PASS | `npm run check` completed successfully |
+| Unit suite | PASS | 39 discovered; 38 passed, 0 failed, 1 expected integration skip during the unit phase |
+| Windows DPAPI | PASS | Real CurrentUser protect/unprotect test passed |
+| PostgreSQL 18 integration | PASS | 1 passed, 0 failed, 0 skipped |
+| Full local validation | PASS | Script ended with `SUCCESS: all local Host checks and PostgreSQL integration tests passed.` |
+
+### 12.2 New Runtime-role evidence
+
+Migration `0004_runtime_identity_privileges.sql` grants the Host runtime role access only to the POC authentication/device/session/rate-limit tables and only the columns/actions needed by the identity API. The Runtime role still cannot perform DDL or read business-number tables.
+
+The integration suite now additionally proves, using a connection authenticated as `dr_host_runtime`:
+
+- The Runtime can read the limited identity columns needed for credential verification.
+- A live Host server using that Runtime pool serves readiness successfully.
+- It can issue a device challenge, authenticate the bootstrapped Manager using password plus Ed25519 device proof, and validate the resulting session.
+- It can create a Manager-approved enrollment challenge, complete enrollment with the candidate device's private-key proof, revoke the new device, and log out the Manager session.
+- The revoked/logged-out session is rejected on the following request.
+- The Runtime role is denied schema DDL, unrestricted `SELECT *` from users, and access to business-number counters.
+
+This closes the specific test gap where identity HTTP routes had previously been exercised only through the migration-role test pool. The integration harness still uses the migration role for schema setup and disposable fixture assertions; the additional API flow deliberately uses the real Runtime role.
+
+### 12.3 Current boundary
+
+- **POC-1 foundation and the exercised POC-2 identity slice:** locally verified in the disposable Windows/PostgreSQL environment.
+- **Runtime command authorization for the business domain:** not implemented; business tables remain unavailable to Runtime.
+- **Transport security:** still incomplete. Host API remains plain HTTP bound to loopback only. TLS certificate provisioning/storage/rotation, HTTPS trust/pinning, per-request device proof/mTLS, Windows service supervision and Electron Client integration remain open.
+- **Production readiness:** not established. This does not authorize LAN exposure, installer release, production clinic data, or live SQLite migration.
+
+No clinic SQLite data or live-clinic database was accessed.
