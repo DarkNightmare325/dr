@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadConfig } from '../src/config.mjs';
+import { defaultHostTlsIdentityFilePath } from '../src/security/host-tls-identity.mjs';
 
 const validEnv = {
   PGDATABASE: 'dr_host_poc',
@@ -8,10 +9,11 @@ const validEnv = {
   PGPASSWORD: 'test-only-not-a-real-secret',
 };
 
-test('defaults the HTTP listener and PostgreSQL to loopback', () => {
+test('defaults the HTTPS listener and PostgreSQL to loopback', () => {
   const config = loadConfig(validEnv);
   assert.equal(config.host.bindAddress, '127.0.0.1');
   assert.equal(config.host.port, 48321);
+  assert.equal(config.host.tlsIdentityFile, defaultHostTlsIdentityFilePath(validEnv));
   assert.equal(config.postgres.host, '127.0.0.1');
   assert.equal(config.postgres.port, 5432);
   assert.equal(config.postgres.sslMode, 'disable');
@@ -28,6 +30,15 @@ test('rejects a PostgreSQL endpoint outside loopback', () => {
   assert.throws(
     () => loadConfig({ ...validEnv, PGHOST: '192.0.2.10' }),
     /PostgreSQL must listen on the Host loopback/,
+  );
+});
+
+test('accepts an explicit Host TLS identity file path', () => {
+  const config = loadConfig({ ...validEnv, DR_HOST_TLS_IDENTITY_FILE: 'D:\\Clinic\host-identity.json' });
+  assert.equal(config.host.tlsIdentityFile, 'D:\\Clinic\host-identity.json');
+  assert.throws(
+    () => loadConfig({ ...validEnv, DR_HOST_TLS_IDENTITY_FILE: '  ' }),
+    /must be a non-empty path/,
   );
 });
 
