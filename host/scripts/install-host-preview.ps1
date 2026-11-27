@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
   [ValidatePattern('^[a-z][a-z0-9_]{2,47}$')]
   [string]$DatabaseName = 'dr_host_poc'
