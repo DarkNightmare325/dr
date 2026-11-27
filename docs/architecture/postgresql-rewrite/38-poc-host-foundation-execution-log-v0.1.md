@@ -405,9 +405,53 @@ No live clinic data, production database, current SQLite store, installer or pro
 
 ### 17.2 Verification status
 
-**Implementation committed; owner Windows/PostgreSQL verification pending.** Run the full `npm run test:postgres:local` after syncing this commit. The expected one skipped test in the unit phase is the separate PostgreSQL integration test; phase 3 must report one passed and zero skipped.
+**VERIFIED LOCALLY on Windows/PostgreSQL 18 (2026-11-27).** The owner ran `npm run test:postgres:local` after fast-forwarding through commit `fcf5d855943fb8e85a8f0ab8fecfc75a718e96d7`.
+
+### 17.2.1 Owner Windows verification evidence
+
+| Check | Result | Evidence |
+|---|---|---|
+| Syntax/configuration | PASS | `npm run check` completed, including the new Client adapter |
+| Unit suite | PASS | 51 discovered; 50 passed, 0 failed, 1 expected PostgreSQL integration skip in the unit phase |
+| Windows DPAPI CurrentUser | PASS | Real device-key protect/unprotect round trip passed |
+| Windows DPAPI LocalMachine | PASS | Protected Host TLS PFX provisioning/load round trip passed |
+| Client HTTPS/login/session/logout | PASS | Pinned TLS handshake, signed device challenge/login/session/logout passed |
+| New-device enrollment | PASS | Manager-approved challenge was signed by the candidate device over pinned HTTPS |
+| PostgreSQL 18 integration | PASS | 1 passed, 0 failed, 0 skipped |
+| Full local validation | PASS | Script ended with `SUCCESS: all local Host checks and PostgreSQL integration tests passed.` |
+
+The expected unit-phase skip is the separately executed PostgreSQL integration test; phase 3 passed with zero skips. Integration target was only `dr_host_integration_poc` on loopback.
 
 ### 17.3 Remaining boundary
 
 The adapter is not yet integrated into Electron's main process or the renderer's typed UI command interface. No patient/business API exists yet. Do not start broad patient schema work or enable LAN until Host lifecycle, secure trust transfer, Client identity persistence/enrollment, API authorization and typed command contracts are implemented and verified.
+
+
+
+## 18. Host + PostgreSQL + pinned HTTPS Client end-to-end — implementation committed, owner verification pending
+
+### 18.1 Added end-to-end integration coverage
+
+The PostgreSQL integration test now runs the HTTPS Host server with a separate pool connected as `dr_host_runtime`, not the migration role. It creates a pinned trust bundle for the test-only certificate and drives the production Client adapter through the complete end-to-end path:
+
+1. Client validates the HTTPS Host name and pinned certificate.
+2. Enrolled device signs the device challenge request.
+3. Manager logs in using password plus the challenge signature.
+4. Client retrieves the authoritative Host session over a separately signed HTTPS request.
+5. Manager approves a second device's public key.
+6. The new device completes the one-time enrollment challenge over the same pinned HTTPS Host.
+7. Manager revokes the newly enrolled device; the integration checks the persisted device state.
+8. Manager logs out; the integration checks the persisted session revocation state.
+
+This replaces the prior plain-HTTP manual-fetch Runtime API block with the actual pinned HTTPS Client adapter and Runtime-role Host stack. Existing negative signature/replay, migration, constraints, audit, bootstrap rollback and Runtime privilege tests remain in the integration suite.
+
+The certificate/key used by this integration path are the explicitly documented public test fixtures. They are not generated Host identity material and must never be used outside tests. Real Windows DPAPI LocalMachine provisioning remains separately verified in the Windows unit suite. The integration test does not access the clinic application or production data.
+
+### 18.2 Verification status
+
+**Implementation committed; owner Windows/PostgreSQL verification pending.** Run `npm run test:postgres:local` after syncing this commit. The unit phase should include the 3 Client tests; PostgreSQL phase must pass the new Runtime-role HTTPS round trip with one test passed and zero skips.
+
+### 18.3 Boundary
+
+This is an in-process integration test, not yet a clean separate OS process/service launch. Running `npm run setup:host-tls` for a disposable POC Host, starting the actual Host entry point, transferring its public trust bundle to a separate Client process and logging in against that process remain operational acceptance steps. No LAN listener, Electron UI wiring, Windows service identity or business CRUD API is enabled by this increment.
 

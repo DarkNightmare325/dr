@@ -7,6 +7,8 @@ import path from 'node:path';
 import { loadConfig } from '../src/config.mjs';
 import { runMigrations } from '../src/migrate.mjs';
 import { createHostServer } from '../src/host-server.mjs';
+import { createHostTrustBundle } from '../src/security/host-trust.mjs';
+import { completeDeviceEnrollment as completeClientDeviceEnrollment, HostIdentityClient } from '../src/client/identity-client.mjs';
 import { createDeviceKeyPair, createDeviceRequestNonce, signDeviceChallenge, signDeviceRequest, hashOpaqueToken, hashPassword } from '../src/security/identity-crypto.mjs';
 import {
   authenticateUserSession,
@@ -21,6 +23,8 @@ import {
 const enabled = process.env.DR_RUN_POSTGRES_TESTS === '1';
 
 const migrationsDirectory = fileURLToPath(new URL('../migrations/', import.meta.url));
+const hostTestCertificatePem = await readFile(new URL('./fixtures/host-test-cert.pem', import.meta.url), 'utf8');
+const hostTestPrivateKeyPem = await readFile(new URL('./fixtures/host-test-key.pem', import.meta.url), 'utf8');
 
 function signedDeviceRequestOptions({
   deviceId,
@@ -908,8 +912,8 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     const managerCountAfterRetry = await pool.query('SELECT count(*) AS count FROM dr.users');
     assert.equal(managerCountAfterRetry.rows[0].count, '1');
 
-    // Exercise the full identity API using the actual least-privilege runtime role,
-    // not the schema-migration role used by the test harness above.
+    // Exercise the pinned HTTPS Client adapter against the real Host HTTP stack
+    // and PostgreSQL using the actual least-privilege Runtime role.
     const runtimeIdentityConfig = loadConfig({
       ...process.env,
       PGUSER: 'dr_host_runtime',
@@ -917,91 +921,82 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     });
     const runtimeIdentityPool = createPostgresPool(runtimeIdentityConfig.postgres);
     try {
-      const runtimeIdentityServer = createHostServer({ pool: runtimeIdentityPool, allowPlainHttpForTests: true });
+      const runtimeIdentityServer = createHostServer({
+        pool: runtimeIdentityPool,
+        tlsOptions: { key: hostTestPrivateKeyPem, cert: hostTestCertificatePem },
+      });
       await new Promise((resolve, reject) => {
         runtimeIdentityServer.once('error', reject);
         runtimeIdentityServer.listen(0, '127.0.0.1', resolve);
       });
       const runtimeAddress = runtimeIdentityServer.address();
-      const runtimeBase = 'http://127.0.0.1:' + runtimeAddress.port;
+      const runtimeBase = 'https://127.0.0.1:' + runtimeAddress.port;
+      const runtimeTrustBundle = createHostTrustBundle({
+        certificatePem: hostTestCertificatePem,
+        serverName: '127.0.0.1',
+      });
+      const runtimeClient = new HostIdentityClient({
+        baseUrl: runtimeBase,
+        trustBundle: runtimeTrustBundle,
+        deviceIdentity: {
+          deviceId: initialDeviceId,
+          privateKeyPem: initialDeviceKeyPair.privateKeyPem,
+        },
+      });
       try {
-        const runtimeDeviceChallengeResponse = await fetchSignedDeviceRequest(runtimeBase + '/api/v1/auth/device-challenge', {
-          deviceId: initialDeviceId, keyPair: initialDeviceKeyPair, method: 'POST',
+        const runtimeSession = await runtimeClient.login({
+          username: 'ClinicOwner',
+          password: initialManagerPassword,
         });
-        assert.equal(runtimeDeviceChallengeResponse.status, 200);
-        const runtimeDeviceChallenge = await runtimeDeviceChallengeResponse.json();
+        assert.equal(runtimeSession.userId, firstRun.managerUserId);
+        assert.equal(runtimeSession.deviceId, initialDeviceId);
+        assert.equal(runtimeSession.username, 'ClinicOwner');
+        assert.equal(runtimeSession.isManager, true);
 
-        const runtimeLoginResponse = await fetchSignedDeviceRequest(runtimeBase + '/api/v1/auth/login', {
-          deviceId: initialDeviceId, keyPair: initialDeviceKeyPair, method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            username: 'ClinicOwner',
-            password: initialManagerPassword,
-            challenge: runtimeDeviceChallenge.challenge,
-            signature: signDeviceChallenge(initialDeviceKeyPair.privateKeyPem, runtimeDeviceChallenge.challenge),
-          }),
-        });
-        assert.equal(runtimeLoginResponse.status, 200);
-        const runtimeSession = await runtimeLoginResponse.json();
-        assert.match(runtimeSession.accessToken, /^[A-Za-z0-9_-]{43}$/);
-
-        const runtimeSessionResponse = await fetchSignedDeviceRequest(runtimeBase + '/api/v1/auth/session', {
-          deviceId: initialDeviceId, keyPair: initialDeviceKeyPair,
-          headers: { authorization: 'Bearer ' + runtimeSession.accessToken },
-        });
-        assert.equal(runtimeSessionResponse.status, 200);
-        const runtimeSessionView = await runtimeSessionResponse.json();
-        assert.equal(runtimeSessionView.userId, firstRun.managerUserId);
-        assert.equal(runtimeSessionView.isManager, true);
+        const sessionRefresh = await runtimeClient.getSession();
+        assert.equal(sessionRefresh.sessionId, runtimeSession.sessionId);
+        assert.equal(sessionRefresh.isManager, true);
 
         const runtimeNewDeviceKey = createDeviceKeyPair();
-        const runtimeEnrollmentChallengeResponse = await fetchSignedDeviceRequest(
-          runtimeBase + '/api/v1/devices/enrollment-challenges',
-          {
-            deviceId: initialDeviceId, keyPair: initialDeviceKeyPair, method: 'POST',
-            headers: { 'content-type': 'application/json', authorization: 'Bearer ' + runtimeSession.accessToken },
-            body: JSON.stringify({
-              deviceName: 'Runtime API Test Device',
-              publicKeyPem: runtimeNewDeviceKey.publicKeyPem,
-            }),
-          },
+        const runtimeEnrollmentChallenge = await runtimeClient.createEnrollmentChallenge({
+          deviceName: 'Pinned HTTPS Client Integration Device',
+          publicKeyPem: runtimeNewDeviceKey.publicKeyPem,
+        });
+        assert.equal(runtimeEnrollmentChallenge.deviceName, 'Pinned HTTPS Client Integration Device');
+        assert.match(runtimeEnrollmentChallenge.challenge, /^[A-Za-z0-9_-]{43}$/);
+
+        const runtimeEnrolledDevice = await completeClientDeviceEnrollment({
+          baseUrl: runtimeBase,
+          trustBundle: runtimeTrustBundle,
+          challenge: runtimeEnrollmentChallenge.challenge,
+          candidatePrivateKeyPem: runtimeNewDeviceKey.privateKeyPem,
+        });
+        assert.match(runtimeEnrolledDevice.deviceId, /^[0-9a-f-]{36}$/i);
+        assert.equal(runtimeEnrolledDevice.deviceName, 'Pinned HTTPS Client Integration Device');
+
+        const revoked = await runtimeClient.revokeDevice(
+          runtimeEnrolledDevice.deviceId,
+          'Client API integration test',
         );
-        assert.equal(runtimeEnrollmentChallengeResponse.status, 200);
-        const runtimeEnrollmentChallenge = await runtimeEnrollmentChallengeResponse.json();
-
-        const runtimeEnrollmentResponse = await fetch(runtimeBase + '/api/v1/devices/enroll', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            challenge: runtimeEnrollmentChallenge.challenge,
-            signature: signDeviceChallenge(runtimeNewDeviceKey.privateKeyPem, runtimeEnrollmentChallenge.challenge),
-          }),
-        });
-        assert.equal(runtimeEnrollmentResponse.status, 201);
-        const runtimeEnrolledDevice = await runtimeEnrollmentResponse.json();
-
-        const runtimeRevokeResponse = await fetchSignedDeviceRequest(
-          runtimeBase + '/api/v1/devices/' + runtimeEnrolledDevice.deviceId + '/revoke',
-          {
-            deviceId: initialDeviceId, keyPair: initialDeviceKeyPair, method: 'POST',
-            headers: { 'content-type': 'application/json', authorization: 'Bearer ' + runtimeSession.accessToken },
-            body: JSON.stringify({ reason: 'Runtime role integration test' }),
-          },
+        assert.equal(revoked.revoked, true);
+        const storedRevokedDevice = await pool.query(
+          'SELECT status FROM dr.devices WHERE device_id = $1',
+          [runtimeEnrolledDevice.deviceId],
         );
-        assert.equal(runtimeRevokeResponse.status, 200);
+        assert.equal(storedRevokedDevice.rows[0].status, 'revoked');
 
-        const runtimeLogoutResponse = await fetchSignedDeviceRequest(runtimeBase + '/api/v1/auth/logout', {
-          deviceId: initialDeviceId, keyPair: initialDeviceKeyPair, method: 'POST',
-          headers: { authorization: 'Bearer ' + runtimeSession.accessToken },
-        });
-        assert.equal(runtimeLogoutResponse.status, 200);
-
-        const runtimeAfterLogout = await fetchSignedDeviceRequest(runtimeBase + '/api/v1/auth/session', {
-          deviceId: initialDeviceId, keyPair: initialDeviceKeyPair,
-          headers: { authorization: 'Bearer ' + runtimeSession.accessToken },
-        });
-        assert.equal(runtimeAfterLogout.status, 401);
+        assert.equal(await runtimeClient.logout(), true);
+        const storedRevokedSession = await pool.query(
+          'SELECT revoked_at IS NOT NULL AS revoked FROM dr.user_sessions WHERE session_id = $1',
+          [runtimeSession.sessionId],
+        );
+        assert.equal(storedRevokedSession.rows[0].revoked, true);
+        await assert.rejects(
+          () => runtimeClient.getSession(),
+          (error) => error.code === 'AUTHENTICATION_REQUIRED',
+        );
       } finally {
+        runtimeClient.close();
         await new Promise((resolve, reject) => runtimeIdentityServer.close(
           (error) => error ? reject(error) : resolve(),
         ));
