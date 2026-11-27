@@ -20,11 +20,13 @@ function mockPool({ manager = true, grant = true, known = true, assignable = tru
   let released = false;
   let committed = false;
   let rolledBack = false;
+  let connectCalls = 0;
   const client = {
     async query(sql, values = []) {
       const q = String(sql).replace(/\s+/g, ' ').trim();
       statements.push({ sql: q, values });
       if (q === 'BEGIN') return { rowCount: null, rows: [] };
+      if (q.includes("set_config('statement_timeout'")) return { rowCount: 1, rows: [{ set_config: values[0] }] };
       if (q === 'COMMIT') { committed = true; return { rowCount: null, rows: [] }; }
       if (q === 'ROLLBACK') { rolledBack = true; return { rowCount: null, rows: [] }; }
       if (q.includes('SELECT session_id, user_id FROM dr.user_sessions')) {
@@ -65,9 +67,10 @@ function mockPool({ manager = true, grant = true, known = true, assignable = tru
     release() { released = true; },
   };
   return {
-    pool: { async connect() { return client; } },
+    pool: { async connect() { connectCalls += 1; return client; } },
     statements,
     get released() { return released; },
+    get connectCalls() { return connectCalls; },
     get committed() { return committed; },
     get rolledBack() { return rolledBack; },
   };
@@ -84,6 +87,27 @@ function input(overrides = {}) {
     ...overrides,
   };
 }
+
+test('command applies a bounded PostgreSQL statement timeout inside its transaction', async () => {
+  const mock = mockPool({ manager: true, grant: false });
+  await executeAuthorizedCommand(mock.pool, input({ maxExecutionMs: 750 }));
+  const timeoutIndex = mock.statements.findIndex((entry) => entry.sql.includes("set_config('statement_timeout'"));
+  const userReadIndex = mock.statements.findIndex((entry) => entry.sql.includes('FROM dr.users WHERE user_id'));
+  assert.ok(timeoutIndex > mock.statements.findIndex((entry) => entry.sql === 'BEGIN'));
+  assert.ok(timeoutIndex < userReadIndex);
+  assert.deepEqual(mock.statements[timeoutIndex].values, ['750ms']);
+});
+
+test('invalid command timeout is rejected before acquiring a database connection', async () => {
+  for (const value of [99, 10_001, 1.5, Number.NaN]) {
+    const mock = mockPool();
+    await assert.rejects(
+      executeAuthorizedCommand(mock.pool, input({ maxExecutionMs: value })),
+      (error) => error instanceof CommandAuthorizationError && error.code === 'INVALID_COMMAND_TIMEOUT',
+    );
+    assert.equal(mock.connectCalls, 0);
+  }
+});
 
 test('Manager command commits operation, audit and idempotency in one transaction', async () => {
   const mock = mockPool({ manager: true, grant: false });
