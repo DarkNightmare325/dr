@@ -1003,7 +1003,10 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         '(SELECT count(*) FROM dr.permission_catalogue) AS permission_count, ' +
         '(SELECT count(*) FROM dr.user_permission_grants) AS grant_count',
       );
-      assert.ok(Number(runtimeAuthorizationMetadata.rows[0].permission_count) > 0);
+      // This role check intentionally runs after the first disposable-fixture
+      // truncate and before canonical permissions are reseeded for the live query.
+      // A zero row count is expected; successful SELECT proves the privilege exists.
+      assert.equal(runtimeAuthorizationMetadata.rows[0].permission_count, '0');
       assert.equal(runtimeAuthorizationMetadata.rows[0].grant_count, '0');
       await assert.rejects(
         () => runtimePool.query(

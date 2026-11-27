@@ -897,3 +897,14 @@ The read-query executor resolves permission assignability from \`dr.permission_c
 - Extended PostgreSQL integration assertions to prove Runtime can read both authorization metadata tables but cannot mutate the canonical catalogue or grants.
 
 **Status:** migration and tests committed; Windows/PostgreSQL owner rerun pending. Only disposable \`dr_host_integration_poc\` is used by the integration harness; persistent \`dr_host_poc\` is not reset.
+
+
+## 36. Runtime privilege fixture assertion corrected — implementation committed, owner rerun pending
+
+The next owner run confirmed migration 0008 applied and the Runtime role could execute SELECT against both authorization metadata tables. The test nevertheless failed on an assertion that expected the permission catalogue to contain rows.
+
+That expectation was wrong: this privilege check runs after the integration harness's first deliberate truncate (line 384) and before it reseeds the canonical \`user.directory.view\` permission for the signed HTTPS query later in the scenario. At this stage the permission and grant tables are intentionally empty. The successful SELECT itself proves the new read privilege; the test should assert the intentional empty state, not require seeded production data before the fixture has created it.
+
+Commit \`FIX_COMMIT_PENDING\` changes the assertion to expect zero rows and documents the phase ordering. The later HTTPS PostgreSQL integration remains the real proof that the Runtime role can read the seeded canonical permission and execute the authorized query.
+
+**Status:** test expectation corrected; owner Windows/PostgreSQL rerun pending. No schema privilege change beyond migration 0008 is needed.
