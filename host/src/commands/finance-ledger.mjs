@@ -225,9 +225,49 @@ async function recordInsurerSettlement({ client, actor, payload }) {
   return { entityId: id, insurerId: payload.insurerId, amountRial: amount, allocatedRial: allocatedTotal.toString(), unappliedCreditRial: remaining.toString(), status: 'recorded' };
 }
 
+
+function reconcileInsurerSettlementBusinessDate(registry) {
+  const id='finance.insurer_payment.date.reconcile';
+  if(!(registry instanceof Map) || registry.has(id)) throw new TypeError('Insurer settlement date reconciliation registry collision.');
+  registry.set(id,Object.freeze({
+    permissionId:id,entityType:'insurer_settlement_date_reconciliation',resource:'insurer_receivable',
+    maxExecutionMs:7000,
+    assertScope:async ({actor})=>actor?.isManager===true,
+    operation:async ({client,actor,payload})=>{
+      object(payload);
+      if(Object.keys(payload).some((key)=>!['settlementId','paymentDateJalali','reason'].includes(key))) fail('UNEXPECTED_INSURER_SETTLEMENT_DATE_FIELD');
+      if(typeof payload.settlementId!=='string' || !UUID.test(payload.settlementId)) fail('INVALID_INSURER_SETTLEMENT_ID');
+      if(typeof payload.paymentDateJalali!=='string') fail('INVALID_INSURER_SETTLEMENT_DATE');
+      let paymentDate;
+      try { paymentDate=normalizeJalaliDateInput(payload.paymentDateJalali); } catch { fail('INVALID_INSURER_SETTLEMENT_DATE'); }
+      if(typeof payload.reason!=='string' || !payload.reason.trim() || payload.reason.trim().length>500 || /[\\u0000-\\u001f\\u007f]/.test(payload.reason)) fail('INVALID_INSURER_SETTLEMENT_DATE_REASON');
+      const settlement=await client.query(
+        'SELECT id,payment_date_jalali::text AS original_date FROM dr.insurer_settlements WHERE id=$1::uuid FOR UPDATE',
+        [payload.settlementId],
+      );
+      if(settlement.rowCount!==1) fail('INSURER_SETTLEMENT_NOT_FOUND',404);
+      const latest=await client.query(
+        'SELECT payment_date_jalali::text AS reconciled_date FROM dr.insurer_settlement_date_reconciliations WHERE settlement_id=$1::uuid ORDER BY created_at_utc DESC,id DESC LIMIT 1',
+        [payload.settlementId],
+      );
+      const previousDate=latest.rows[0]?.reconciled_date ?? settlement.rows[0].original_date;
+      if(previousDate===paymentDate) fail('INSURER_SETTLEMENT_DATE_UNCHANGED',409);
+      const idValue=randomUUID();
+      await client.query(
+        'INSERT INTO dr.insurer_settlement_date_reconciliations (id,settlement_id,payment_date_jalali,payment_date_gregorian,reason,actor_user_id,actor_label_snapshot) VALUES ($1::uuid,$2::uuid,$3::dr.jalali_date,$4::date,$5,$6::uuid,$7)',
+        [idValue,payload.settlementId,paymentDate,jalaliToGregorianIsoDate(paymentDate),payload.reason.trim(),actor.userId,actor.displayName],
+      );
+      return {entityId:idValue,settlementId:payload.settlementId,previousDateJalali:previousDate,
+        paymentDateJalali:paymentDate,status:previousDate===null?'reconciled':'corrected'};
+    },
+  }));
+  return registry;
+}
+
 export function registerFinanceCommands(registry) {
   register(registry, 'finance.treatment.post', postTreatment);
   register(registry, 'finance.patient_payment.record', recordPatientPayment);
   register(registry, 'finance.insurer_payment.record', recordInsurerSettlement);
+  reconcileInsurerSettlementBusinessDate(registry);
   return registry;
 }
