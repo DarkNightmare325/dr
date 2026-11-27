@@ -37,7 +37,7 @@ Run once from Windows PowerShell in this directory:
 npm run setup:host-tls
 ```
 
-The command creates a 3072-bit RSA server certificate with SAN entries for `localhost` and `127.0.0.1`, valid for 12 months. It exports the PFX into a DPAPI `LocalMachine`-protected payload, then removes the temporary PFX and certificate-store entry. The Host identity folder receives an explicit ACL for the provisioning Windows user, SYSTEM and local Administrators. The unprotected PFX and random PFX password exist in memory only while the Host starts. The identity command refuses to overwrite an existing identity or reuse an existing directory with unknown ACLs.
+The command creates a 3072-bit RSA server certificate with SAN entries for `localhost`, `127.0.0.1` and `::1`, valid for 12 months. It exports the PFX into a DPAPI `LocalMachine`-protected payload, then removes the temporary PFX and certificate-store entry. The Host identity folder receives an explicit ACL for the provisioning Windows user, SYSTEM and local Administrators. The unprotected PFX and random PFX password exist in memory only while the Host starts. The identity command refuses to overwrite an existing identity or reuse an existing directory with unknown ACLs.
 
 The command also creates `host-trust.json`. This file is public trust material: it contains the server name, public certificate, full-certificate SHA-256 fingerprint and SPKI pin, but no private key. Transfer it to each Client through a trusted out-of-band path; do not fetch it from an untrusted network. A Node/Electron main-process Client must call `createPinnedHttpsAgent()` with this bundle and use the configured `serverName` as the HTTPS URL host.
 
