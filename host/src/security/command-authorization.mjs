@@ -191,7 +191,7 @@ export async function executeAuthorizedCommand(pool, input = {}) {
     );
     const previous = await client.query(
       'SELECT request_sha256, response_snapshot FROM dr.idempotency_records ' +
-      'WHERE actor_user_id = $1 AND command_id = $2 AND idempotency_key = $3 FOR UPDATE',
+      'WHERE actor_user_id = $1 AND command_id = $2 AND idempotency_key = $3',
       [actor.userId, commandId, idempotencyKey],
     );
     if (previous.rowCount === 1) {
