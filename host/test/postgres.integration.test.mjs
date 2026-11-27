@@ -542,7 +542,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       await new Promise((resolve, reject) => identityApiServer.close((error) => error ? reject(error) : resolve()));
     }
 
-    // Eight failed attempts lock the account centrally; a correct password a correct password
+    // Eight failed attempts lock the account centrally; a correct password
     // remains blocked until the lock expires.
     const operatorPassword = 'integration-only-operator-password';
     const operatorHash = await hashPassword(operatorPassword);

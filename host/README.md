@@ -14,7 +14,7 @@ These are POC pins and must be reviewed before a production release.
 
 - HTTP binds to `127.0.0.1` only. The config rejects LAN/wildcard binding until HTTPS, certificate trust and device enrollment are implemented.
 - PostgreSQL is also restricted to a loopback endpoint. No database credentials are exposed to Electron or a client.
-- The service currently exposes only `/health/live` and `/health/ready`. There are no patient endpoints, business commands, login endpoints or production data paths.
+- The service exposes `/health/live`, `/health/ready`, and the limited disposable identity routes documented below. It has no patient endpoints, business commands, clinic-data paths or production login ceremony.
 - Database migrations are a separate explicit command; the server never runs DDL at startup.
 - Use only disposable databases and synthetic data. Never point this POC at a clinic database.
 

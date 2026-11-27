@@ -182,6 +182,8 @@ export function createIdentityApi({ pool, onError = () => {} } = {}) {
       try {
         switch (route.key) {
           case 'deviceChallenge': {
+            const body = await readJsonBody(request);
+            assertAllowedKeys(body, []);
             const deviceId = requireDeviceId(request);
             const result = await issueDeviceAuthenticationChallenge(pool, { deviceId });
             if (!result) throw new HttpError(401, 'DEVICE_UNAVAILABLE');
@@ -210,6 +212,8 @@ export function createIdentityApi({ pool, onError = () => {} } = {}) {
             return true;
           }
           case 'logout': {
+            const body = await readJsonBody(request);
+            assertAllowedKeys(body, []);
             const { accessToken, session } = await requireSession(pool, request);
             const revoked = await revokeUserSession(pool, { accessToken, deviceId: session.deviceId });
             if (!revoked) throw new HttpError(401, 'AUTHENTICATION_REQUIRED');
