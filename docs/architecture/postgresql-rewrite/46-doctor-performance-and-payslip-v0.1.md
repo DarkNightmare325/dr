@@ -39,4 +39,8 @@ Migration `0049_treatment_financial_snapshots.sql` adds one immutable, append-on
 - **Insurance — full_claimed:** full posted insurer receivable in the treatment's Jalali month.
 - **Insurance — collected_only:** actual insurer settlement allocation in the settlement's Jalali business month. The rate is still selected from the treatment service date's effective rate record; receipt date controls only when the collected commission is recognized.
 
-Rates are converted to integer basis points and commissions are rounded to the nearest Rial using integer arithmetic. The accrual command writes separate immutable rows and returns totals by bucket. Payout cadence remains attached to the effective rate record; payment-period enforcement, reversals/corrections, and polished UI remain open work. Legacy insurer remittances with no reconciled business date are excluded from collected-only accruals until corrected.
+Rates are converted to integer basis points and commissions are rounded to the nearest Rial using integer arithmetic. The accrual command writes separate immutable rows and returns totals by bucket. Legacy insurer remittances with no reconciled business date are excluded from collected-only accruals until corrected.
+
+## Payout cadence enforcement
+
+Every generated accrual stores the cadence copied from the effective-dated rate record. Monthly and manual payouts allocate only accruals from the exact selected Jalali month; manual cadence removes the schedule restriction but does not permit payment against an unaccrued period. Quarterly payouts use the quarter's first month as `periodKey` (01, 04, 07 or 10), may allocate monthly accruals from all three months of that quarter, and are rejected until the first day of the following quarter. One payment batch cannot mix cadence types. Legacy accrual rows are conservatively marked `manual`; their historical cadence is not guessed.
