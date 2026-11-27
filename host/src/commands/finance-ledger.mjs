@@ -1,0 +1,119 @@
+import { randomUUID } from 'node:crypto';
+import { CommandAuthorizationError } from '../security/command-authorization.mjs';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MAX_RIAL = 9223372036854775807n;
+function fail(code, status = 400) { throw new CommandAuthorizationError(code, status); }
+function object(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) fail('INVALID_FINANCE_PAYLOAD');
+}
+function rial(value, code) {
+  const s = typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : value;
+  if (typeof s !== 'string' || !/^[1-9][0-9]{0,18}$/.test(s) || BigInt(s) > MAX_RIAL) fail(code);
+  return s;
+}
+function register(registry, id, operation) {
+  if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Finance command registry collision.');
+  registry.set(id, Object.freeze({ permissionId: id, entityType: 'finance', resource: 'patient_finance', maxExecutionMs: 7000, assertScope: async () => true, operation }));
+}
+function parseTreatmentPayload(payload) {
+  object(payload);
+  if (Object.keys(payload).some((k) => !['treatmentId','patientAmountRial','insurerAmountRial'].includes(k))) fail('UNEXPECTED_FINANCE_FIELD');
+  if (typeof payload.treatmentId !== 'string' || !UUID.test(payload.treatmentId)) fail('INVALID_TREATMENT_ID');
+  const patientAmount = payload.patientAmountRial == null ? null : rial(payload.patientAmountRial, 'INVALID_PATIENT_AMOUNT');
+  const insurerAmount = payload.insurerAmountRial == null ? null : rial(payload.insurerAmountRial, 'INVALID_INSURER_AMOUNT');
+  return { treatmentId: payload.treatmentId, patientAmount, insurerAmount };
+}
+function resolveModeDAmounts(treatment) {
+  const total = treatment.tariff_contract_price_rial_snapshot;
+  if (total === null) fail('MODE_D_CONTRACT_PRICE_MISSING');
+  const contract = BigInt(total);
+  let patient = treatment.tariff_patient_share_rial_snapshot === null ? null : BigInt(treatment.tariff_patient_share_rial_snapshot);
+  let insurer = treatment.tariff_insurer_share_rial_snapshot === null ? null : BigInt(treatment.tariff_insurer_share_rial_snapshot);
+  const patientPercent = treatment.tariff_patient_share_percent_snapshot === null ? null : Number(treatment.tariff_patient_share_percent_snapshot);
+  const insurerPercent = treatment.tariff_insurer_share_percent_snapshot === null ? null : Number(treatment.tariff_insurer_share_percent_snapshot);
+  if (patient === null && patientPercent !== null) patient = (contract * BigInt(Math.round(patientPercent * 100)) + 5000n) / 10000n;
+  if (insurer === null && insurerPercent !== null) insurer = (contract * BigInt(Math.round(insurerPercent * 100)) + 5000n) / 10000n;
+  if (patient === null && insurer !== null) patient = contract - insurer;
+  if (insurer === null && patient !== null) insurer = contract - patient;
+  if (patient === null || insurer === null || patient < 0n || insurer < 0n || patient + insurer !== contract) fail('MODE_D_SHARE_SPLIT_INCOMPLETE_OR_MISMATCHED');
+  return { patient: patient.toString(), insurer: insurer.toString() };
+}
+async function postTreatment({ client, actor, payload }) {
+  const value = parseTreatmentPayload(payload);
+  const treatmentResult = await client.query(
+    "SELECT id::text AS id, patient_id::text AS patient_id, treatment_mode, status, performed_service_name_snapshot, tariff_contract_price_rial_snapshot::text, tariff_patient_share_rial_snapshot::text, tariff_patient_share_percent_snapshot::text, tariff_insurer_share_rial_snapshot::text, tariff_insurer_share_percent_snapshot::text FROM dr.treatment_events WHERE id = $1::uuid FOR UPDATE",
+    [value.treatmentId],
+  );
+  if (treatmentResult.rowCount !== 1 || treatmentResult.rows[0].status !== 'performed') fail('PERFORMED_TREATMENT_NOT_FOUND', 404);
+  const treatment = treatmentResult.rows[0];
+  let amounts;
+  if (treatment.treatment_mode === 'D') {
+    if (value.patientAmount !== null || value.insurerAmount !== null) fail('MODE_D_AMOUNTS_ARE_SNAPSHOT_DERIVED');
+    amounts = resolveModeDAmounts(treatment);
+  } else {
+    if (value.patientAmount === null) fail('PATIENT_AMOUNT_REQUIRED');
+    if (value.insurerAmount !== null && value.insurerAmount !== '0') fail('INSURER_AMOUNT_ONLY_ALLOWED_FOR_MODE_D');
+    amounts = { patient: value.patientAmount, insurer: '0' };
+  }
+  const exists = await client.query("SELECT 1 FROM dr.finance_ledger_entries WHERE account_type = 'patient_receivable' AND source_key = $1", ['treatment:' + value.treatmentId]);
+  if (exists.rowCount) fail('TREATMENT_ALREADY_POSTED', 409);
+  const createdIds = [];
+  if (BigInt(amounts.patient) > 0n) {
+    const id = randomUUID();
+    await client.query(
+      "INSERT INTO dr.finance_ledger_entries (id, patient_id, account_type, entry_type, direction, amount_rial, treatment_id, source_key, description_snapshot, created_by_user_id) VALUES ($1::uuid, $2::uuid, 'patient_receivable', 'treatment_charge', 'debit', $3::bigint, $4::uuid, $5, $6, $7::uuid)",
+      [id, treatment.patient_id, amounts.patient, value.treatmentId, 'treatment:' + value.treatmentId, treatment.performed_service_name_snapshot, actor.userId],
+    );
+    createdIds.push(id);
+  }
+  if (BigInt(amounts.insurer) > 0n) {
+    const id = randomUUID();
+    await client.query(
+      "INSERT INTO dr.finance_ledger_entries (id, patient_id, account_type, entry_type, direction, amount_rial, treatment_id, source_key, description_snapshot, created_by_user_id) VALUES ($1::uuid, $2::uuid, 'insurer_receivable', 'treatment_charge', 'debit', $3::bigint, $4::uuid, $5, $6, $7::uuid)",
+      [id, treatment.patient_id, amounts.insurer, value.treatmentId, 'treatment-insurer:' + value.treatmentId, treatment.performed_service_name_snapshot, actor.userId],
+    );
+    createdIds.push(id);
+  }
+  if (!createdIds.length) fail('ZERO_VALUE_TREATMENT_NOT_POSTABLE');
+  return { entityId: createdIds[0], treatmentId: value.treatmentId, patientAmountRial: amounts.patient, insurerAmountRial: amounts.insurer, status: 'posted' };
+}
+async function recordPatientPayment({ client, actor, payload }) {
+  object(payload);
+  if (Object.keys(payload).some((k) => !['patientId','amountRial','method','reference'].includes(k))) fail('UNEXPECTED_PAYMENT_FIELD');
+  if (typeof payload.patientId !== 'string' || !UUID.test(payload.patientId)) fail('INVALID_PATIENT_ID');
+  const amount = rial(payload.amountRial, 'INVALID_PAYMENT_AMOUNT');
+  if (!['cash','card','transfer','other'].includes(payload.method)) fail('INVALID_PAYMENT_METHOD');
+  if (payload.reference !== undefined && payload.reference !== null
+    && (typeof payload.reference !== 'string' || payload.reference.trim().length > 120 || /[\u0000-\u001f\u007f]/.test(payload.reference))) fail('INVALID_PAYMENT_REFERENCE');
+  await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR UPDATE', [payload.patientId]);
+  const id = randomUUID();
+  const result = await client.query(
+    "INSERT INTO dr.finance_ledger_entries (id, patient_id, account_type, entry_type, direction, amount_rial, source_key, description_snapshot, created_by_user_id) SELECT $1::uuid, p.id, 'patient_receivable', 'patient_payment', 'credit', $2::bigint, $3, $4, $5::uuid FROM dr.patients p WHERE p.id = $6::uuid AND p.is_active = TRUE RETURNING id::text AS id",
+    [id, amount, 'payment:' + id, 'دریافت وجه (' + payload.method + ')' + (payload.reference ? ' - ' + payload.reference.trim() : ''), actor.userId, payload.patientId],
+  );
+  if (result.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
+  let remaining = BigInt(amount);
+  const charges = await client.query(
+    "SELECT e.id::text AS id, e.amount_rial::text AS amount_rial, COALESCE((SELECT sum(a.amount_rial) FROM dr.finance_payment_allocations a WHERE a.charge_entry_id = e.id),0)::text AS allocated FROM dr.finance_ledger_entries e WHERE e.patient_id = $1::uuid AND e.account_type = 'patient_receivable' AND e.entry_type = 'treatment_charge' ORDER BY e.created_at_utc, e.id FOR UPDATE",
+    [payload.patientId],
+  );
+  let allocatedTotal = 0n;
+  for (const charge of charges.rows) {
+    const due = BigInt(charge.amount_rial) - BigInt(charge.allocated);
+    if (due <= 0n || remaining <= 0n) continue;
+    const applied = due < remaining ? due : remaining;
+    await client.query(
+      'INSERT INTO dr.finance_payment_allocations (id, payment_entry_id, charge_entry_id, amount_rial) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::bigint)',
+      [randomUUID(), id, charge.id, applied.toString()],
+    );
+    remaining -= applied;
+    allocatedTotal += applied;
+  }
+  return { entityId: id, patientId: payload.patientId, amountRial: amount, allocatedRial: allocatedTotal.toString(), creditRial: remaining.toString(), status: 'recorded' };
+}
+export function registerFinanceCommands(registry) {
+  register(registry, 'finance.treatment.post', postTreatment);
+  register(registry, 'finance.patient_payment.record', recordPatientPayment);
+  return registry;
+}

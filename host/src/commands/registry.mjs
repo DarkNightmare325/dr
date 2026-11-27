@@ -7,6 +7,7 @@ import { registerTreatmentCreateCommand } from './treatment-create.mjs';
 import { registerTreatmentClinicalEditCommand } from './treatment-clinical-edit.mjs';
 import { registerInsuranceOnlyTreatmentCommand } from './treatment-create.mjs';
 import { registerInsuranceCatalogCommands } from './insurance-catalog.mjs';
+import { registerFinanceCommands } from './finance-ledger.mjs';
 
 export function createCoreCommandRegistry() {
   const registry = new Map();
@@ -19,5 +20,6 @@ export function createCoreCommandRegistry() {
   registerTreatmentClinicalEditCommand(registry);
   registerInsuranceOnlyTreatmentCommand(registry);
   registerInsuranceCatalogCommands(registry);
+  registerFinanceCommands(registry);
   return registry;
 }

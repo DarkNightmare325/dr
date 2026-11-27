@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { registerFinanceCommands } from '../src/commands/finance-ledger.mjs';
+import { registerPatientFinanceQuery } from '../src/queries/patient-finance.mjs';
+
+const patientId = '123e4567-e89b-12d3-a456-426614174000';
+const treatmentId = '223e4567-e89b-12d3-a456-426614174000';
+const actorId = '323e4567-e89b-12d3-a456-426614174000';
+
+test('finance commands register exact per-user permissions without manager-only scope', () => {
+  const registry = registerFinanceCommands(new Map());
+  for (const id of ['finance.treatment.post','finance.patient_payment.record']) {
+    assert.equal(registry.get(id).permissionId, id);
+    assert.equal(await registry.get(id).assertScope({ actor: { isManager: false } }), true);
+  }
+});
+
+test('treatment posting derives Mode D split from immutable tariff snapshots', async () => {
+  const registry = registerFinanceCommands(new Map());
+  const calls = [];
+  const result = await registry.get('finance.treatment.post').operation({
+    actor: { userId: actorId },
+    payload: { treatmentId },
+    client: { query: async (sql, params) => {
+      calls.push({ sql, params });
+      if (sql.includes('FROM dr.treatment_events')) return { rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'D', status: 'performed', performed_service_name_snapshot: 'درمان', tariff_contract_price_rial_snapshot: '1000', tariff_patient_share_rial_snapshot: '300', tariff_patient_share_percent_snapshot: null, tariff_insurer_share_rial_snapshot: '700', tariff_insurer_share_percent_snapshot: null }] };
+      if (sql.includes('SELECT 1 FROM dr.finance_ledger_entries')) return { rowCount: 0, rows: [] };
+      return { rowCount: 1, rows: [] };
+    } },
+  });
+  assert.equal(result.patientAmountRial, '300');
+  assert.equal(result.insurerAmountRial, '700');
+  assert.equal(calls.filter((x) => x.sql.includes('INSERT INTO dr.finance_ledger_entries')).length, 2);
+  assert.equal(calls[1].params[2], '300');
+  assert.equal(calls[2].params[2], '700');
+});
+
+test('Mode D refuses an incomplete split rather than inventing a price', async () => {
+  const registry = registerFinanceCommands(new Map());
+  await assert.rejects(() => registry.get('finance.treatment.post').operation({
+    actor: { userId: actorId }, payload: { treatmentId },
+    client: { query: async (sql) => sql.includes('FROM dr.treatment_events')
+      ? { rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'D', status: 'performed', performed_service_name_snapshot: 'درمان', tariff_contract_price_rial_snapshot: '1000', tariff_patient_share_rial_snapshot: null, tariff_patient_share_percent_snapshot: null, tariff_insurer_share_rial_snapshot: null, tariff_insurer_share_percent_snapshot: null }] }
+      : { rowCount: 0, rows: [] } },
+  }), (e) => e.code === 'MODE_D_SHARE_SPLIT_INCOMPLETE_OR_MISMATCHED');
+});
+
+test('non-insurance treatment requires explicit positive IRR patient amount', async () => {
+  const registry = registerFinanceCommands(new Map());
+  await assert.rejects(() => registry.get('finance.treatment.post').operation({
+    actor: { userId: actorId }, payload: { treatmentId },
+    client: { query: async (_sql) => ({ rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'A', status: 'performed', performed_service_name_snapshot: 'درمان' }] }) },
+  }), (e) => e.code === 'PATIENT_AMOUNT_REQUIRED');
+});
+
+test('patient payment allocates FIFO and preserves excess as advance credit', async () => {
+  const registry = registerFinanceCommands(new Map());
+  const inserts = [];
+  const result = await registry.get('finance.patient_payment.record').operation({
+    actor: { userId: actorId },
+    payload: { patientId, amountRial: '900', method: 'card', reference: 'POS-1' },
+    client: { query: async (sql, params) => {
+      if (sql.includes('SELECT id FROM dr.patients')) return { rowCount: 1, rows: [{ id: patientId }] };
+      if (sql.includes('INSERT INTO dr.finance_ledger_entries')) return { rowCount: 1, rows: [{ id: params[0] }] };
+      if (sql.includes('SELECT e.id::text AS id')) return { rowCount: 1, rows: [{ id: treatmentId, amount_rial: '500', allocated: '100' }] };
+      if (sql.includes('INSERT INTO dr.finance_payment_allocations')) inserts.push(params);
+      return { rowCount: 1, rows: [] };
+    } },
+  });
+  assert.equal(inserts.length, 1);
+  assert.equal(inserts[0][3], '400');
+  assert.equal(result.allocatedRial, '400');
+  assert.equal(result.creditRial, '500');
+});
+
+test('patient finance query returns balances as exact integer Rial strings', async () => {
+  const query = registerPatientFinanceQuery(new Map()).get('finance.patient_ledger.view');
+  const result = await query.query({
+    criteria: { patientId }, page: { limit: 25 },
+    client: { query: async (sql) => sql.includes('AS balance_rial')
+      ? { rows: [{ balance_rial: '-250' }] }
+      : { rows: [{ entry_id: treatmentId, account_type: 'patient_receivable', entry_type: 'patient_payment', direction: 'credit', amount_rial: '250', allocated_rial: '0', treatment_id: null, description_snapshot: 'پیش‌پرداخت', created_at_utc: '2026-11-27T00:00:00Z' }] } },
+  });
+  assert.equal(result.items[0].balanceRial, '-250');
+  assert.equal(result.items[0].entries[0].amountRial, '250');
+});
