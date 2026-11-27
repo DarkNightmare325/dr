@@ -10,6 +10,7 @@ import { createHostServer } from '../src/host-server.mjs';
 import { createDeviceKeyPair, signDeviceChallenge, hashOpaqueToken, hashPassword } from '../src/security/identity-crypto.mjs';
 import {
   authenticateUserSession,
+  bootstrapFirstManager,
   completeDeviceEnrollment,
   issueDeviceAuthenticationChallenge,
   issueDeviceEnrollmentChallenge,
@@ -659,9 +660,97 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         () => runtimePool.query('SELECT * FROM dr.users'),
         (error) => error.code === '42501',
       );
-    } finally {
+  } finally {
       await runtimePool.end();
     }
+
+    // First-run rehearsal on the disposable integration database after clearing all synthetic rows.
+    await pool.query(`
+    TRUNCATE TABLE
+      dr.idempotency_records,
+      dr.audit_events,
+      dr.user_permission_grants,
+      dr.user_sessions,
+      dr.device_auth_challenges,
+      dr.device_login_rate_limits,
+      dr.user_login_rate_limits,
+      dr.devices,
+      dr.device_enrollment_challenges,
+      dr.business_number_counters,
+      dr.users,
+      dr.permission_catalogue,
+      dr.clinic_instance,
+      dr.security_guard
+    RESTART IDENTITY CASCADE
+    `);
+    await pool.query('INSERT INTO dr.security_guard (singleton) VALUES (TRUE)');
+
+    const initialManagerPassword = 'first-manager-integration-password';
+    const initialDeviceKeyPair = createDeviceKeyPair();
+    const initialDeviceId = randomUUID();
+    const firstRun = await bootstrapFirstManager(pool, {
+    username: 'ClinicOwner',
+    displayName: 'Clinic Owner',
+    password: initialManagerPassword,
+    deviceName: 'Initial Host PC',
+    deviceId: initialDeviceId,
+    publicKeyPem: initialDeviceKeyPair.publicKeyPem,
+    privateKeyPem: initialDeviceKeyPair.privateKeyPem,
+    timeZone: 'Asia/Tehran',
+    });
+    assert.equal(firstRun.deviceId, initialDeviceId);
+    assert.equal(firstRun.username, 'clinicowner');
+    assert.match(firstRun.clinicInstanceId, /^[0-9a-f-]{36}$/i);
+    assert.match(firstRun.devicePublicKeyFingerprint, /^[a-f0-9]{64}$/);
+    const firstRunState = await pool.query(`
+    SELECT
+      (SELECT count(*) FROM dr.clinic_instance) AS clinic_count,
+      (SELECT count(*) FROM dr.users WHERE is_manager = TRUE AND is_active = TRUE) AS manager_count,
+      (SELECT count(*) FROM dr.devices WHERE status = 'active') AS active_device_count,
+      (SELECT count(*) FROM dr.audit_events WHERE command_id IN ('host.bootstrap.first_manager', 'host.bootstrap.first_device')) AS bootstrap_audit_count,
+      (SELECT time_zone FROM dr.clinic_instance WHERE singleton = TRUE) AS time_zone
+    `);
+    assert.deepEqual(firstRunState.rows[0], {
+    clinic_count: '1',
+    manager_count: '1',
+    active_device_count: '1',
+    bootstrap_audit_count: '2',
+    time_zone: 'Asia/Tehran',
+    });
+
+    const firstLoginChallenge = await issueDeviceAuthenticationChallenge(pool, { deviceId: initialDeviceId });
+    assert.ok(firstLoginChallenge);
+    const firstLoginSession = await loginWithPassword(pool, {
+    deviceId: initialDeviceId,
+    username: 'clinicowner',
+    password: initialManagerPassword,
+    challenge: firstLoginChallenge.challenge,
+    signature: signDeviceChallenge(initialDeviceKeyPair.privateKeyPem, firstLoginChallenge.challenge),
+    });
+    assert.ok(firstLoginSession);
+    const firstAuthenticated = await authenticateUserSession(pool, {
+    accessToken: firstLoginSession.accessToken,
+    deviceId: initialDeviceId,
+    });
+    assert.equal(firstAuthenticated.isManager, true);
+    assert.equal(firstAuthenticated.username, 'ClinicOwner');
+
+    const secondBootstrapDeviceKey = createDeviceKeyPair();
+    await assert.rejects(
+    () => bootstrapFirstManager(pool, {
+      username: 'second-owner',
+      displayName: 'Second Owner',
+      password: 'another-first-manager-password',
+      deviceName: 'Second Host',
+      deviceId: randomUUID(),
+      publicKeyPem: secondBootstrapDeviceKey.publicKeyPem,
+      privateKeyPem: secondBootstrapDeviceKey.privateKeyPem,
+    }),
+    (error) => error.code === 'BOOTSTRAP_ALREADY_COMPLETED',
+    );
+    const managerCountAfterRetry = await pool.query('SELECT count(*) AS count FROM dr.users');
+    assert.equal(managerCountAfterRetry.rows[0].count, '1');
+
   } finally {
     await pool.end();
   }

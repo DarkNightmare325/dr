@@ -3,6 +3,7 @@ import {
   createOpaqueToken,
   hashOpaqueToken,
   hashPassword,
+  signDeviceChallenge,
   verifyDeviceChallenge,
   verifyPassword,
 } from './identity-crypto.mjs';
@@ -102,6 +103,155 @@ function validateChallengeAndSignature(challenge, signature) {
   }
 }
 
+
+
+function normalizeDisplayName(value) {
+  if (typeof value !== 'string') throw new IdentityError('INVALID_INPUT', 'Display name is required.');
+  const name = value.trim().replace(/\s+/g, ' ');
+  if (name.length < 1 || name.length > 160) {
+    throw new IdentityError('INVALID_INPUT', 'Display name must contain 1 to 160 characters.');
+  }
+  return name;
+}
+
+function validateBootstrapPassword(value) {
+  if (typeof value !== 'string' || Array.from(value).length < 12 || value.length > 1024 || value.trim() === '') {
+    throw new IdentityError('INVALID_INPUT', 'Initial Manager password must contain at least 12 characters.');
+  }
+  return value;
+}
+
+/**
+ * First-run-only bootstrap. This operation is deliberately restricted to the
+ * disposable POC migration identity and an entirely empty clinic schema.
+ * It creates the clinic identity, the first Manager and the first enrolled
+ * device in one transaction. The private device key never enters PostgreSQL.
+ */
+export async function bootstrapFirstManager(pool, input) {
+  const usernameDisplay = typeof input?.username === 'string' ? input.username.trim() : input?.username;
+  const username = normalizeUsername(input?.username);
+  const displayName = normalizeDisplayName(input?.displayName);
+  const password = validateBootstrapPassword(input?.password);
+  const deviceId = requireUuid(input?.deviceId, 'deviceId');
+  const deviceName = normalizeDeviceName(input?.deviceName);
+  const publicKeyPem = input?.publicKeyPem;
+  const privateKeyPem = input?.privateKeyPem;
+  const fingerprint = inspectEd25519PublicKey(publicKeyPem);
+  const timeZone = input?.timeZone ?? 'Asia/Tehran';
+  if (typeof timeZone !== 'string' || timeZone.length < 1 || timeZone.length > 80) {
+    throw new IdentityError('INVALID_INPUT', 'Clinic time zone is invalid.');
+  }
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone }).format(new Date(0));
+  } catch {
+    throw new IdentityError('INVALID_INPUT', 'Clinic time zone is not supported.');
+  }
+
+  const bootstrapProof = createOpaqueToken();
+  let bootstrapSignature;
+  try {
+    bootstrapSignature = signDeviceChallenge(privateKeyPem, bootstrapProof);
+  } catch {
+    throw new IdentityError('INVALID_DEVICE_KEY', 'The supplied device private key is invalid.');
+  }
+  if (!verifyDeviceChallenge(publicKeyPem, bootstrapProof, bootstrapSignature)) {
+    throw new IdentityError('INVALID_DEVICE_KEY', 'The supplied device public and private keys do not match.');
+  }
+  const passwordHash = await hashPassword(password);
+  const userId = randomUUID();
+  const clinicInstanceId = randomUUID();
+  const challengeId = randomUUID();
+  const requestId = randomUUID();
+  const fingerprintValue = fingerprint;
+
+  return inTransaction(pool, async (client) => {
+    const dbIdentity = await client.query(
+      'SELECT current_database() AS database_name, current_user AS role_name',
+    );
+    if (!/(?:_poc|_test)$/.test(dbIdentity.rows[0].database_name)
+      || dbIdentity.rows[0].role_name !== 'dr_host_migrator') {
+      throw new IdentityError('BOOTSTRAP_ENVIRONMENT_REJECTED', 'First-run bootstrap requires the disposable POC database and migration role.');
+    }
+
+    const guard = await client.query(
+      'SELECT active_manager_count FROM dr.security_guard WHERE singleton = TRUE FOR UPDATE',
+    );
+    if (guard.rowCount !== 1) {
+      throw new IdentityError('BOOTSTRAP_STATE_INVALID', 'The Manager security guard is missing.');
+    }
+    const existing = await client.query(
+      'SELECT ' +
+      '(SELECT count(*) FROM dr.clinic_instance) AS clinic_count, ' +
+      '(SELECT count(*) FROM dr.users) AS user_count, ' +
+      '(SELECT count(*) FROM dr.devices) AS device_count, ' +
+      '(SELECT count(*) FROM dr.device_enrollment_challenges) AS enrollment_count, ' +
+      '(SELECT count(*) FROM dr.user_sessions) AS session_count',
+    );
+    const state = existing.rows[0];
+    if (
+      state.clinic_count !== '0'
+      || state.user_count !== '0'
+      || state.device_count !== '0'
+      || state.enrollment_count !== '0'
+      || state.session_count !== '0'
+      || guard.rows[0].active_manager_count !== '0'
+    ) {
+      throw new IdentityError('BOOTSTRAP_ALREADY_COMPLETED', 'First-run bootstrap is available only for a completely empty clinic database.');
+    }
+
+    await client.query(
+      'INSERT INTO dr.clinic_instance (singleton, clinic_instance_id, time_zone) VALUES (TRUE, $1, $2)',
+      [clinicInstanceId, timeZone],
+    );
+    await client.query(
+      'INSERT INTO dr.users (user_id, username, username_normalized, display_name, password_hash, is_manager, is_active) ' +
+      'VALUES ($1, $2, $3, $4, $5, TRUE, TRUE)',
+      [userId, usernameDisplay, username, displayName, passwordHash],
+    );
+
+    const enrollmentToken = createOpaqueToken();
+    await client.query(
+      "INSERT INTO dr.device_enrollment_challenges " +
+      "(challenge_id, challenge_token_hash, device_name, device_public_key_pem, " +
+      "device_public_key_fingerprint, approved_by_user_id, expires_at) " +
+      "VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp() + ($7 * INTERVAL '1 second'))",
+      [challengeId, hashOpaqueToken(enrollmentToken), deviceName, publicKeyPem, fingerprintValue, userId, ENROLLMENT_TTL_SECONDS],
+    );
+    await client.query(
+      "INSERT INTO dr.devices " +
+      "(device_id, device_name, device_public_key_pem, device_public_key_fingerprint, " +
+      "status, enrollment_challenge_id, enrolled_by_user_id) " +
+      "VALUES ($1, $2, $3, $4, 'active', $5, $6)",
+      [deviceId, deviceName, publicKeyPem, fingerprintValue, challengeId, userId],
+    );
+    await client.query(
+      'UPDATE dr.device_enrollment_challenges SET consumed_at = clock_timestamp() WHERE challenge_id = $1',
+      [challengeId],
+    );
+
+    await client.query(
+      "INSERT INTO dr.audit_events " +
+      "(event_id, actor_user_id, command_id, entity_type, entity_id, request_id, details) " +
+      "VALUES ($1, $2, 'host.bootstrap.first_manager', 'user', $3, $4, $5::jsonb)",
+      [randomUUID(), userId, userId, requestId, JSON.stringify({ username, isManager: true })],
+    );
+    await client.query(
+      "INSERT INTO dr.audit_events " +
+      "(event_id, actor_user_id, command_id, entity_type, entity_id, request_id, details) " +
+      "VALUES ($1, $2, 'host.bootstrap.first_device', 'device', $3, $4, $5::jsonb)",
+      [randomUUID(), userId, deviceId, randomUUID(), JSON.stringify({ deviceName, publicKeyFingerprint: fingerprintValue })],
+    );
+
+    return Object.freeze({
+      clinicInstanceId,
+      managerUserId: userId,
+      username,
+      deviceId,
+      deviceName,
+      devicePublicKeyFingerprint: fingerprintValue,
+    });
+  });
+}
 
 export async function issueDeviceEnrollmentChallenge(pool, input) {
   const managerUserId = requireUuid(input?.managerUserId, 'managerUserId');

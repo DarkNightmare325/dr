@@ -48,6 +48,18 @@ The API never accepts a Manager/actor ID as authority from the request body. Pro
 
 **This remains a local disposable POC, not a production login or LAN security system.** There is no TLS/mTLS listener, Windows DPAPI/certificate-store adapter for device private keys, first-Manager/first-device setup ceremony, refresh-token rotation, Windows service supervision or Electron Client integration. The Host must remain loopback-only and must not be exposed to the LAN. The API must not be used with clinic data or production credentials.
 
+## First-run Manager/device bootstrap (disposable POC)
+
+After creating an empty disposable database and applying the Host migrations, run `npm run bootstrap:poc` from an interactive Windows PowerShell terminal with:
+- `PGDATABASE` set to the new empty database name ending in `_poc` or `_test`;
+- `PGUSER=dr_host_migrator` and `PGPASSWORD` set to the local migration-role password.
+
+The command asks for the initial Manager username/display name and prompts for a password twice without echoing it. It creates the clinic identity, first active Manager and first enrolled device in one PostgreSQL transaction. It refuses a non-empty clinic database and cannot be rerun to replace an existing Manager.
+
+The first device's Ed25519 private key is protected with Windows DPAPI using the current interactive Windows user scope and saved under `%LOCALAPPDATA%\DR Clinic\Device\device-identity.json`. Only its public key/fingerprint is stored in PostgreSQL. Do not delete the Windows user profile or the protected identity file before enrolling a replacement device. The file is not portable to a different Windows user account.
+
+This is still a local POC bootstrap. It is not a production installer or recovery procedure. Do not run it against the dedicated integration test database or any database containing clinic records.
+
 ## Commands
 
 From this directory, copy `.env.example` to `.env` and set long, different local disposable passwords. After creating a fresh local database named `dr_host_poc`, run:

@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createDeviceKeyPair } from '../src/security/identity-crypto.mjs';
 import {
   authenticateUserSession,
+  bootstrapFirstManager,
   completeDeviceEnrollment,
   IdentityError,
   issueDeviceAuthenticationChallenge,
@@ -16,6 +18,26 @@ const noDatabase = {
     throw new Error('Database must not be reached for invalid input.');
   },
 };
+
+test('first Manager bootstrap validates its password and device key before touching PostgreSQL', async () => {
+  const keyPair = createDeviceKeyPair();
+  const common = {
+    username: 'owner',
+    displayName: 'Clinic Owner',
+    deviceName: 'Host PC',
+    deviceId: '00000000-0000-4000-8000-000000000010',
+    publicKeyPem: keyPair.publicKeyPem,
+    privateKeyPem: keyPair.privateKeyPem,
+  };
+  await assert.rejects(
+    () => bootstrapFirstManager(noDatabase, { ...common, password: 'short' }),
+    (error) => error instanceof IdentityError && error.code === 'INVALID_INPUT',
+  );
+  await assert.rejects(
+    () => bootstrapFirstManager(noDatabase, { ...common, password: 'valid-password-123', privateKeyPem: 'wrong-key' }),
+    (error) => error instanceof IdentityError && error.code === 'INVALID_DEVICE_KEY',
+  );
+});
 
 test('enrollment rejects an invalid Manager identity before touching PostgreSQL', async () => {
   await assert.rejects(
