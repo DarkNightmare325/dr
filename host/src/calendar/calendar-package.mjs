@@ -38,7 +38,7 @@ export function verifyCalendarPackage(envelope, publicKeyPem) {
     || payload.schemaVersion !== 1 || payload.calendar !== 'jalali'
     || !Number.isInteger(payload.year) || payload.year < 1 || payload.year > 3177
     || typeof payload.revision !== 'string' || !/^[A-Za-z0-9._-]{1,64}$/.test(payload.revision)
-    || typeof payload.publishedAt !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$/.test(payload.publishedAt) || Number.isNaN(Date.parse(payload.publishedAt)) || new Date(payload.publishedAt).toISOString() !== payload.publishedAt
+    || typeof payload.publishedAt !== 'string' || !/^\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\.\\d{3})?Z$/.test(payload.publishedAt) || Number.isNaN(Date.parse(payload.publishedAt)) || new Date(payload.publishedAt).toISOString() !== payload.publishedAt
     || !Array.isArray(payload.events) || payload.events.length > 1000) {
     fail('INVALID_CALENDAR_PAYLOAD');
   }
