@@ -53,7 +53,7 @@ export function registerDoctorCommissionQuery(registry) {
         '(a.calculated_amount_rial-COALESCE(paid.amount_rial,0))::text AS outstanding_amount_rial,' +
         'a.source_version,a.created_at_utc ' +
         'FROM dr.doctor_commission_accruals a JOIN dr.staff_members s ON s.id=a.doctor_staff_id ' +
-        'LEFT JOIN LATERAL (SELECT sum(x.allocated_amount_rial) AS amount_rial ' +
+        'LEFT JOIN LATERAL (SELECT sum(CASE WHEN x.reverses_allocation_id IS NULL THEN x.allocated_amount_rial ELSE -x.allocated_amount_rial END) AS amount_rial ' +
         'FROM dr.doctor_commission_payment_allocations x ' +
         'LEFT JOIN dr.doctor_commission_payment_allocations original ON original.id=x.reverses_allocation_id ' +
         'WHERE (x.accrual_id=a.id AND x.reverses_allocation_id IS NULL) OR original.accrual_id=a.id) paid ON TRUE ' +
