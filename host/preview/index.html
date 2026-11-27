@@ -55,6 +55,32 @@
         <button id="logout-button" class="secondary" type="button">خروج از حساب</button>
       </div>
 
+      <section class="panel calendar-panel">
+        <div class="section-heading">
+          <div>
+            <h2>تقویم شمسی و تعطیلات</h2>
+            <p>دریافت نسخهٔ رسمی سالانه و نمایش مناسبت‌ها؛ تاریخ میلادی در رابط کاربری نمایش داده نمی‌شود.</p>
+          </div>
+          <span class="small-pill">به‌روزرسانی امن</span>
+        </div>
+        <div class="search-row">
+          <label class="calendar-year-label">سال شمسی
+            <input id="calendar-year" type="number" min="1" max="3177" value="1405" inputmode="numeric">
+          </label>
+          <button id="calendar-refresh-button" class="primary" type="button">دانلود / به‌روزرسانی تقویم</button>
+          <button id="calendar-load-button" class="secondary" type="button">نمایش تقویم ذخیره‌شده</button>
+        </div>
+        <div id="calendar-message" class="message" role="status"></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>تاریخ شمسی</th><th>مناسبت</th><th>نوع</th></tr></thead>
+            <tbody id="calendar-rows">
+              <tr><td colspan="3" class="empty">برای دریافت مناسبت‌های سال، سال شمسی را انتخاب کنید.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <div class="columns">
         <section class="panel">
           <div class="section-heading">
