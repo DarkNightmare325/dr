@@ -1168,7 +1168,9 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         "has_table_privilege(current_user, 'dr.permission_catalogue', 'SELECT') AS catalogue_read, " +
         "has_table_privilege(current_user, 'dr.permission_catalogue', 'UPDATE') AS catalogue_write, " +
         "has_table_privilege(current_user, 'dr.user_permission_grants', 'SELECT') AS grant_read, " +
-        "has_table_privilege(current_user, 'dr.user_permission_grants', 'INSERT') AS grant_write, " +
+        "has_table_privilege(current_user, 'dr.user_permission_grants', 'INSERT') AS grant_insert, " +
+        "has_table_privilege(current_user, 'dr.user_permission_grants', 'DELETE') AS grant_delete, " +
+        "has_table_privilege(current_user, 'dr.user_permission_grants', 'UPDATE') AS grant_update, " +
         "has_table_privilege(current_user, 'dr.audit_events', 'INSERT') AS audit_append, " +
         "has_table_privilege(current_user, 'dr.audit_events', 'UPDATE') AS audit_update, " +
         "has_table_privilege(current_user, 'dr.idempotency_records', 'SELECT') AS idempotency_read, " +
@@ -1188,7 +1190,11 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       assert.equal(runtimePrivileges.rows[0].catalogue_read, true);
       assert.equal(runtimePrivileges.rows[0].catalogue_write, false);
       assert.equal(runtimePrivileges.rows[0].grant_read, true);
-      assert.equal(runtimePrivileges.rows[0].grant_write, false);
+      // Host uses INSERT for Manager-authorized grants and DELETE for revocation;
+      // immutable grant history deliberately has no UPDATE privilege.
+      assert.equal(runtimePrivileges.rows[0].grant_insert, true);
+      assert.equal(runtimePrivileges.rows[0].grant_delete, true);
+      assert.equal(runtimePrivileges.rows[0].grant_update, false);
       assert.equal(runtimePrivileges.rows[0].audit_append, true);
       assert.equal(runtimePrivileges.rows[0].audit_update, false);
       assert.equal(runtimePrivileges.rows[0].idempotency_read, true);
@@ -1231,8 +1237,10 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         ),
         (error) => error.code === '42501',
       );
+      const runtimeGrantCleanup = await runtimePool.query('DELETE FROM dr.user_permission_grants');
+      assert.equal(runtimeGrantCleanup.rowCount, 0);
       await assert.rejects(
-        () => runtimePool.query('DELETE FROM dr.user_permission_grants'),
+        () => runtimePool.query('UPDATE dr.user_permission_grants SET granted_at = clock_timestamp()'),
         (error) => error.code === '42501',
       );
     } finally {
