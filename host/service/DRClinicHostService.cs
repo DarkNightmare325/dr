@@ -40,7 +40,7 @@ internal sealed class HostServiceConfiguration
         );
         string plain = new UTF8Encoding(false, true).GetString(plainBytes);
         Dictionary<string, string> values = new Dictionary<string, string>(StringComparer.Ordinal);
-        string[] lines = plain.Split(new char[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        string[] lines = plain.Replace("\r\n", "\n").Split(new char[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
         if (lines.Length != RequiredKeys.Length + 1 || lines[0] != "version=1")
             throw new InvalidDataException("Host service configuration version or field count is invalid.");
 
@@ -137,6 +137,10 @@ internal sealed class DrClinicHostService : ServiceBase
         CopyMachineEnvironment(start, "TEMP");
         CopyMachineEnvironment(start, "TMP");
         CopyMachineEnvironment(start, "PATH");
+        string temporaryDirectory = Path.Combine(_configuration.LogDirectory, "Temp");
+        Directory.CreateDirectory(temporaryDirectory);
+        start.EnvironmentVariables["TEMP"] = temporaryDirectory;
+        start.EnvironmentVariables["TMP"] = temporaryDirectory;
         start.EnvironmentVariables["DR_HOST_SERVICE_MODE"] = "1";
         start.EnvironmentVariables["PGHOST"] = _configuration.PgHost;
         start.EnvironmentVariables["PGPORT"] = _configuration.PgPort;
@@ -162,10 +166,10 @@ internal sealed class DrClinicHostService : ServiceBase
 
         _hostProcess.BeginOutputReadLine();
         _hostProcess.BeginErrorReadLine();
-        if (!_ready.WaitOne(TimeSpan.FromSeconds(30)))
+        if (!_ready.WaitOne(TimeSpan.FromSeconds(20)))
         {
             StopChildProcess();
-            throw new InvalidOperationException("The Host did not report HTTPS listening within 30 seconds.");
+            throw new InvalidOperationException("The Host did not report HTTPS listening within 20 seconds.");
         }
         if (_hostProcess.HasExited)
             throw new InvalidOperationException("The Host child process exited during service startup.");
