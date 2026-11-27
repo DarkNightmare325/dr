@@ -8,7 +8,7 @@ test('expense command is individually permissioned and supports staff with grant
  const h=registerClinicExpenseCommand(new Map()).get('expense.create');
  assert.equal(await h.assertScope({actor:{isManager:false}}),true);
  const calls=[];
- const result=await h.operation({client:{query:async(sql,params)=>{calls.push({sql,params});return {rowCount:1,rows:[]};}},actor,payload:{expenseDateJalali:'1405/08/06',category:'اجاره',payee:'مالک',description:'اجاره ماهانه',amountRial:'12500000',method:'transfer',reference:'RENT-1405-08'}});
+ const result=await h.operation({client:{query:async(sql,params)=>{calls.push({sql,params});return sql.includes('SELECT id FROM dr.expenses')?{rowCount:0,rows:[]}:{rowCount:1,rows:[]};}},actor,payload:{expenseDateJalali:'1405/08/06',category:'اجاره',payee:'مالک',description:'اجاره ماهانه',amountRial:'12500000',method:'transfer',reference:'RENT-1405-08'}});
  assert.equal(result.amountRial,'12500000');
  assert.equal(calls.at(-1).params[2],'2026-10-28');
 });
