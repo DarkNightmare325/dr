@@ -107,15 +107,15 @@ async function persistTreatment({ client, actor, payload, insuranceOnly = false 
     'INSERT INTO dr.treatment_events (' +
     'id, patient_id, doctor_staff_id, assistant_staff_id, performed_service_code, performed_service_name_snapshot, ' +
     'service_date_jalali, service_date_gregorian, local_time, treatment_mode, clinical_notes, hidden_from_reception, created_by_user_id, creator_label_snapshot, status, ' +
-    'insurer_id, referral_id, insurer_name_snapshot, referral_number_snapshot, policy_number_snapshot, referral_expiry_snapshot, ' +
+    'insurer_id, referral_id, insurer_name_snapshot, referral_number_snapshot, policy_number_snapshot, referral_expiry_snapshot, referral_expiry_snapshot_gregorian, ' +
     'tariff_version_id, tariff_line_id, tariff_version_label_snapshot, tariff_type_snapshot, tariff_service_code_snapshot, tariff_service_name_snapshot, ' +
     'tariff_free_price_rial_snapshot, tariff_contract_price_rial_snapshot, tariff_insurer_share_rial_snapshot, tariff_insurer_share_percent_snapshot, tariff_patient_share_rial_snapshot, tariff_patient_share_percent_snapshot' +
-    ') VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::dr.jalali_date, $8::date, $9::time, $10, $11, $12, $13::uuid, $14, \'performed\', $15::uuid, $16::uuid, $17, $18, $19, $20::dr.jalali_date, $21::uuid, $22::uuid, $23, $24, $25, $26, $27::bigint, $28::bigint, $29::bigint, $30::numeric(5,2), $31::bigint, $32::numeric(5,2)) RETURNING id::text AS id',
+    ') VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::dr.jalali_date, $8::date, $9::time, $10, $11, $12, $13::uuid, $14, \'performed\', $15::uuid, $16::uuid, $17, $18, $19, $20::dr.jalali_date, $21::date, $22::uuid, $23::uuid, $24, $25, $26, $27, $28::bigint, $29::bigint, $30::bigint, $31::numeric(5,2), $32::bigint, $33::numeric(5,2)) RETURNING id::text AS id',
     [treatmentId, value.patientId, value.doctorStaffId, value.assistantStaffId, performedServiceCode, performedServiceName,
       value.serviceDateJalali, value.serviceDateGregorian, value.localTime, value.mode, value.clinicalNotes, insuranceOnly, actor.userId, actor.displayName,
       tariff?.insurer_id ?? null, referral?.referral_id ?? null, tariff?.insurer_name ?? null,
       referral?.referral_number ?? null, referral?.policy_number ?? null,
-      referral?.expiry_date_jalali ?? null,
+      referral?.expiry_date_jalali ?? null, referral?.expiry_date_gregorian ?? null,
       tariff?.tariff_version_id ?? null, tariff?.tariff_line_id ?? null, tariff?.version_label ?? null, tariff?.tariff_type ?? null,
       tariff?.service_code ?? null, tariff?.service_name ?? null, tariff?.free_price_rial ?? null, tariff?.contract_price_rial ?? null,
       tariff?.insurer_share_rial ?? null, tariff?.insurer_share_percent ?? null, tariff?.patient_share_rial ?? null, tariff?.patient_share_percent ?? null],
