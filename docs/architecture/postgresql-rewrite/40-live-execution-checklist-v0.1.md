@@ -270,3 +270,11 @@ HR read-query completion in this increment: `staff.compensation.view` and `shift
 
 
 Payroll period safety: migration 0062 adds the missing canonical `payroll.period.create` catalogue entry and makes both period creation and whole-clinic payroll issuance non-assignable. They remain Manager-only because period issuance snapshots every active employee. No checklist item was closed by this policy fix.
+
+
+2026-11-28 — Inventory Host foundation:
+- Migration 0063 introduces inventory catalogue, append-only movement ledger and rebuildable quantity projection with least-privilege runtime grants.
+- Host registers exact separate permissions for catalogue/movement reads, item create/edit/deactivate, stock movements and both exports. Opening quantity is represented as an opening movement in the same transaction.
+- Outbound movement locks item and balance projection, checks exact stock and rejects negative balance; item deactivation requires zero stock.
+- Unit tests were authored for initial stock, CRUD, stock underflow/overflow, read projections and exports. No tests/checks/migrations/PostgreSQL tests were run.
+- Inventory UI, correction/reversal policy, workday-block policy, projection rebuild validation and concurrency verification remain open. Item 50 and item 55 remain IN PROGRESS.

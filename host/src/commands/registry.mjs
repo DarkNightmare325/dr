@@ -15,6 +15,7 @@ import { registerDoctorCommissionCommands } from './doctor-commission.mjs';
 import { registerDoctorCommissionAccrualCommand } from './doctor-commission-accruals.mjs';
 import { registerStaffDirectoryCommand } from './staff-directory.mjs';
 import { registerClinicExpenseCommand } from './clinic-expenses.mjs';
+import { registerInventoryCommands } from './inventory.mjs';
 import { registerUserPermissionEditCommand } from './user-permissions.mjs';
 import { registerUserAccountLifecycleCommands } from './user-account-lifecycle.mjs';
 import { registerUserPasswordCommands } from './user-password.mjs';
@@ -39,6 +40,7 @@ export function createCoreCommandRegistry() {
   registerDoctorCommissionAccrualCommand(registry);
   registerStaffDirectoryCommand(registry);
   registerClinicExpenseCommand(registry);
+  registerInventoryCommands(registry);
   registerUserPermissionEditCommand(registry);
   registerUserAccountLifecycleCommands(registry);
   registerUserPasswordCommands(registry);

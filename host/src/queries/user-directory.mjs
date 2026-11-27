@@ -16,6 +16,7 @@ import { registerStaffDirectoryQuery } from './staff-directory.mjs';
 import { registerStaffCompensationQuery } from './staff-compensation.mjs';
 import { registerStaffShiftRosterQuery } from './staff-shift-roster.mjs';
 import { registerClinicExpenseQuery } from './clinic-expenses.mjs';
+import { registerInventoryCatalogQuery, registerInventoryMovementQuery } from './inventory.mjs';
 import { registerUserPermissionViewQuery } from './user-permissions.mjs';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -134,6 +135,8 @@ export function createCoreQueryRegistry() {
   registerStaffCompensationQuery(registry);
   registerStaffShiftRosterQuery(registry);
   registerClinicExpenseQuery(registry);
+  registerInventoryCatalogQuery(registry);
+  registerInventoryMovementQuery(registry);
   registerUserPermissionViewQuery(registry);
   return registry;
 }

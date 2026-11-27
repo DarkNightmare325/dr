@@ -109,16 +109,42 @@ These are operation families to model in the final catalogue, not proposed final
 
 Do not retain a generic \`manage_inventory\` grant that silently expands into all the above unless the owner explicitly wants a deliberately broad role preset.
 
-## Open design items
+## Open design items and current decisions
 
-- Should initial stock be represented as a formal opening-balance transaction?
-- Should the system support correction/reversal entries and, if so, who may approve them?
-- Should history reads and CSV exports be separate grants (recommended for least privilege)?
-- Does closing the workday intentionally block stock movements, or should this be configurable?
-- Is the inventory quantity field a stored projection maintained by ledger postings, or should current stock be derived from immutable transactions? The PostgreSQL design should choose one authoritative model and define reconciliation.
+- **Opening stock:** Resolved for the Host design. A nonzero initial quantity is represented by an immutable `opening` movement in the same transaction as item creation.
+- **Correction/reversal:** Still open. The current Host exposes inbound/outbound only; a correction must be a separately approved compensating movement, never an edit/delete.
+- **Separate history/export grants:** Resolved. Catalogue view, movement view, catalogue export and movement export have separate canonical permissions.
+- **Workday-close behavior:** Still open for owner review. The legacy renderer blocked movements on a closed day, but the Host POC has no authoritative workday policy table on this path. Do not infer a restriction until the policy is approved and wired server-side.
+- **Current quantity:** Resolved as an immutable movement ledger plus rebuildable `inventory_balance_projections`; reconciliation/rebuild tooling is still open.
 
-These remain for the owner review during the final requirements pass; they do not block continuing the audit.
+These remaining decisions do not block implementing the approved catalogue and inbound/outbound movement slice.
 
 ## Explicit non-scope
 
-No implementation, permission migration, or database change was performed.
+The original source-analysis pass did not change application code, permissions or clinic data. The separate Host implementation status is recorded above.
+
+
+## 2026-11-28 — PostgreSQL Host inventory implementation status
+
+The original source analysis above was read-only when authored. The current Host branch now includes migration `0063_inventory_ledger_and_balance_projection.sql` and these distinct operations:
+
+- `inventory.catalog.view`: bounded catalogue projection, active/inactive filter, category/search and low-stock filter.
+- `inventory.item.create`: creates metadata, zero-balance projection and (when opening quantity is nonzero) a formal append-only `opening` movement in the same command transaction.
+- `inventory.item.edit`: metadata-only updates. Quantity cannot be edited through this command.
+- `inventory.item.deactivate`: soft deactivation only when the projected balance is zero; movement history is retained.
+- `inventory.movement.view`: bounded Jalali-date/item/kind movement history projection.
+- `inventory.stock.movement.record`: inbound/outbound only. It locks the item and balance projection, rejects inactive items, checks exact thousandth quantities, rejects outbound quantities greater than current stock, appends an immutable movement and changes the balance projection in the same transaction.
+- `inventory.catalog.export` and `inventory.movement.export`: separate permissioned export payload commands, each bounded to 5,000 rows and explicit field allowlists.
+
+Current quantity is not stored on the item row. `inventory_balance_projections` is a rebuildable projection with `source_movement_version`; `inventory_movements` is the append-only operational ledger. The command returns structured CSV export payloads; final downloadable file generation and UI wiring remain separate work.
+
+The Host uses PostgreSQL row locks for item/projection writes and performs arithmetic using integer thousandths in JavaScript validation plus exact NUMERIC SQL operations. Outbound updates also have a database-side `current_quantity >= requested quantity` predicate.
+
+### Inventory decisions still open
+
+- No correction/reversal command is exposed yet. It requires a separately approved permission/workflow and must use a compensating movement.
+- The older renderer blocks movement on a closed workday, but the PostgreSQL Host POC does not yet have an authoritative `work_days` relation/policy wired into this module. No hidden workday gate has been inferred; decide the clinic policy before adding one.
+- Projection rebuild/reconciliation and PostgreSQL concurrency tests remain open.
+- UI wiring, export-file serialization, and manual-owner acceptance remain open.
+
+No tests, source checks, migrations or PostgreSQL integration tests were executed for this increment.

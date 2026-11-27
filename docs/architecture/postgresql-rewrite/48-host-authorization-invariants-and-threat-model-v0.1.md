@@ -100,3 +100,13 @@ The Host now has an executable first slice for independent per-account resource 
 - Payroll period creation and period-wide issuance are explicitly non-assignable and Manager-only. Issuance reads and snapshots every active employee, so it cannot be safely exposed under one employee scope.
 
 - Payroll employee-payment and shift-void lookups apply the staff-scope predicate in the initial `SELECT ... FOR UPDATE`; an ordinary account receives the same not-found result for an unknown and an out-of-scope statement/shift, avoiding identifier-existence probing before the write path.
+
+
+## Inventory ledger and projection invariants (2026-11-28)
+
+- Inventory catalogue, immutable movements and rebuildable balance projection are separate relations. The runtime role can read all three, create items/movements/projections, update only allowlisted item metadata/status and update only projection quantity/version/time.
+- Movement UPDATE/DELETE is blocked by an append-only trigger. Runtime cannot directly update the ledger.
+- Item create with nonzero opening quantity inserts the item, zero projection, opening movement and initial projection quantity within the same Host command transaction.
+- Movement command locks item then projection in a stable order. Exact thousandth arithmetic validates quantity/overflow; outbound checks available stock in application logic and again in the SQL UPDATE predicate.
+- Item deactivation is blocked while stock is nonzero. Reconciliation/rebuild and race-condition verification remain outstanding.
+- Correction/reversal movement, workday-close policy, user interface and export file generation are not yet implemented. The current Host route does not infer the legacy renderer's closed-workday restriction because no authoritative Host workday policy is available.

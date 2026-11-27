@@ -138,14 +138,14 @@ Table lists are the minimum relations read for preflight/query and the intended 
 | 85 | `payroll.doctor_commission.view` | Query | `payroll.doctor_commission.view` | HR | Manager; حسابدار | staff_members, staff_compensation_terms, staff_payment_details, staff_shifts, shift_doctor_assignments, payroll_adjustments, payroll_deduction_decisions, employee_payroll_payments, doctor_commission_rate_history, doctor_commission_accruals, doctor_commission_payments, doctor_commission_payment_allocations, expenses | none |
 | 86 | `payroll.doctor_commission.settings.edit` | Mutation command | `payroll.doctor_commission.settings.edit` | HR | Manager; no preset (per-account grant only) | staff_members, staff_compensation_terms, staff_payment_details, staff_shifts, shift_doctor_assignments, payroll_adjustments, payroll_deduction_decisions, employee_payroll_payments, doctor_commission_rate_history, doctor_commission_accruals, doctor_commission_payments, doctor_commission_payment_allocations, expenses | doctor_commission_rate_history |
 | 87 | `payroll.doctor_commission_payment.record` | Mutation command | `payroll.doctor_commission_payment.record` | HR | Manager; no preset (per-account grant only) | staff_members, staff_compensation_terms, staff_payment_details, staff_shifts, shift_doctor_assignments, payroll_adjustments, payroll_deduction_decisions, employee_payroll_payments, doctor_commission_rate_history, doctor_commission_accruals, doctor_commission_payments, doctor_commission_payment_allocations, expenses | doctor_commission_payments, doctor_commission_payment_allocations, expenses, financial_source_events |
-| 88 | `inventory.catalog.view` | Query | `inventory.catalog.view` | INV | Manager; no preset (per-account grant only) | inventory_items, inventory_movements, inventory_balance_projections | none |
-| 89 | `inventory.item.create` | Mutation command | `inventory.item.create` | INV | Manager; no preset (per-account grant only) | inventory_items, inventory_movements, inventory_balance_projections | inventory_items, inventory_movements, inventory_balance_projections |
-| 90 | `inventory.item.edit` | Mutation command | `inventory.item.edit` | INV | Manager; no preset (per-account grant only) | inventory_items, inventory_movements, inventory_balance_projections | inventory_items |
-| 91 | `inventory.item.deactivate` | Mutation command | `inventory.item.deactivate` | INV | Manager; no preset (per-account grant only) | inventory_items, inventory_movements, inventory_balance_projections | inventory_items |
-| 92 | `inventory.movement.view` | Query | `inventory.movement.view` | INV | Manager; no preset (per-account grant only) | inventory_items, inventory_movements, inventory_balance_projections | none |
-| 93 | `inventory.stock.movement.record` | Mutation command | `inventory.stock.movement.record` | INV | Manager; no preset (per-account grant only) | inventory_items, inventory_movements, inventory_balance_projections | inventory_movements, inventory_balance_projections |
-| 94 | `inventory.catalog.export` | Export command | `inventory.catalog.export` | INV | Manager; no preset (per-account grant only) | inventory_items, inventory_movements, inventory_balance_projections | none |
-| 95 | `inventory.movement.export` | Export command | `inventory.movement.export` | INV | Manager; no preset (per-account grant only) | inventory_items, inventory_movements, inventory_balance_projections | none |
+| 88 | `inventory.catalog.view` | Query | `inventory.catalog.view` | INV | Manager; no preset (per-account grant only) | inventory_items, inventory_balance_projections | none |
+| 89 | `inventory.item.create` | Mutation command | `inventory.item.create` | INV | Manager; no preset (per-account grant only) | inventory_items, inventory_balance_projections | inventory_items, inventory_movements, inventory_balance_projections |
+| 90 | `inventory.item.edit` | Mutation command | `inventory.item.edit` | INV | Manager; no preset (per-account grant only) | inventory_items | inventory_items |
+| 91 | `inventory.item.deactivate` | Mutation command | `inventory.item.deactivate` | INV | Manager; no preset (per-account grant only) | inventory_items, inventory_balance_projections | inventory_items |
+| 92 | `inventory.movement.view` | Query | `inventory.movement.view` | INV | Manager; no preset (per-account grant only) | inventory_movements, inventory_items | none |
+| 93 | `inventory.stock.movement.record` | Mutation command | `inventory.stock.movement.record` | INV | Manager; no preset (per-account grant only) | inventory_items, inventory_balance_projections | inventory_movements, inventory_balance_projections |
+| 94 | `inventory.catalog.export` | Export command | `inventory.catalog.export` | INV | Manager; no preset (per-account grant only) | inventory_items, inventory_balance_projections | none |
+| 95 | `inventory.movement.export` | Export command | `inventory.movement.export` | INV | Manager; no preset (per-account grant only) | inventory_movements, inventory_items | none |
 | 96 | `dashboard.appointment_counts.view` | Query | `dashboard.appointment_counts.view` | DASH | Manager; no preset (per-account grant only) | appointments | none |
 | 97 | `dashboard.treatment_counts.view` | Query | `dashboard.treatment_counts.view` | DASH | Manager; no preset (per-account grant only) | treatment_events | none |
 | 98 | `dashboard.inventory_summary.view` | Query | `dashboard.inventory_summary.view` | DASH | Manager; no preset (per-account grant only) | inventory_items, inventory_balance_projections | none |
@@ -378,3 +378,15 @@ Migration `0060_user_staff_resource_scopes.sql` adds immutable FK-backed `user_s
 - No permission or scope row is auto-created by role presets. Manager must explicitly assign each staff/doctor scope; empty scope sets fail closed.
 
 - Payroll period creation and period-wide issuance are fixed Manager-only operations (migration `0062_payroll_period_operations_manager_only.sql`). Issuance snapshots every active employee and is therefore intentionally not delegable through a per-staff scope.
+
+
+## Inventory implementation boundary (Host PostgreSQL POC)
+
+Migration `0063_inventory_ledger_and_balance_projection.sql` adds `inventory_items`, immutable `inventory_movements` and rebuildable `inventory_balance_projections`. Current quantity exists only in the projection, never as an editable item field.
+
+- Initial stock during item creation creates a formal `opening` movement atomically.
+- Ordinary stock movement currently exposes inbound/outbound only; correction/reversal is not granted until its approval policy is confirmed.
+- Item deactivation requires zero projected quantity; it does not delete the ledger.
+- Export operations return bounded (5,000-row maximum) allowlisted payloads under their own permissions; UI file generation remains pending.
+- The source renderer had a closed-workday movement restriction, but the Host POC still lacks an authoritative workday policy/table for this route. No hidden restriction is currently added; the policy is an owner-review blocker.
+- Unit tests are authored but unexecuted; projection rebuild, concurrency and UI/owner validation remain open.

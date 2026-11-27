@@ -98,3 +98,43 @@ test('clinic-wide payroll period operations are present but non-assignable', asy
   assert.match(migration, /payroll\.period\.manage/);
   assert.match(migration, /assignable = FALSE/);
 });
+
+test('inventory migration creates append-only movements and separates quantity projection privileges', async () => {
+  const migrationUrl = new URL('../migrations/0063_inventory_ledger_and_balance_projection.sql', import.meta.url);
+  const migration = await readFile(migrationUrl, 'utf8');
+  assert.match(migration, /CREATE TABLE dr\.inventory_items/);
+  assert.match(migration, /CREATE TABLE dr\.inventory_movements/);
+  assert.match(migration, /CREATE TABLE dr\.inventory_balance_projections/);
+  assert.match(migration, /CREATE TRIGGER inventory_movements_append_only/);
+  assert.match(migration, /current_quantity >= 0/);
+  assert.match(migration, /GRANT UPDATE \([\s\S]*current_quantity, source_movement_version, updated_at_utc/);
+  assert.match(migration, /source_idempotency_key UUID NOT NULL UNIQUE/);
+});
+
+test('inventory operations are independently registered in their dedicated command/query families', () => {
+  const commands = createCoreCommandRegistry();
+  const queries = createCoreQueryRegistry();
+  for (const id of [
+    'inventory.item.create',
+    'inventory.item.edit',
+    'inventory.item.deactivate',
+    'inventory.stock.movement.record',
+    'inventory.catalog.export',
+    'inventory.movement.export',
+  ]) assert.equal(commands.get(id)?.permissionId, id);
+  for (const id of ['inventory.catalog.view', 'inventory.movement.view']) {
+    assert.equal(queries.get(id)?.permissionId, id);
+  }
+});
+
+test('inventory migration preserves an append-only ledger and a separate stock projection', async () => {
+  const migrationUrl = new URL('../migrations/0063_inventory_ledger_and_balance_projection.sql', import.meta.url);
+  const migration = await readFile(migrationUrl, 'utf8');
+  assert.match(migration, /CREATE TABLE dr\.inventory_items/);
+  assert.match(migration, /CREATE TABLE dr\.inventory_movements/);
+  assert.match(migration, /CREATE TABLE dr\.inventory_balance_projections/);
+  assert.match(migration, /CREATE TRIGGER inventory_movements_append_only/);
+  assert.match(migration, /source_idempotency_key UUID NOT NULL UNIQUE/);
+  assert.match(migration, /current_quantity NUMERIC\(18,3\) NOT NULL DEFAULT 0 CHECK \(current_quantity >= 0\)/);
+  assert.match(migration, /GRANT UPDATE \([\s\S]*current_quantity, source_movement_version, updated_at_utc/);
+});
