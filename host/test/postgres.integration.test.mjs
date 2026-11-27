@@ -968,9 +968,13 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       );
       await assert.rejects(
         () => runtimePool.query(
-          'INSERT INTO dr.patients (id, file_number, first_name, last_name, registration_date_jalali) ' +
-          "VALUES ('00000000-0000-4000-8000-000000000091', 991, 'Denied', 'Runtime', '1405-01-01')",
+          'INSERT INTO dr.patients (id, file_number, national_id_normalized, first_name, last_name, registration_date_jalali, is_active) ' +
+          "VALUES ('00000000-0000-4000-8000-000000000091', 991, '0000000000', 'Denied', 'Runtime', '1405-01-01', FALSE)",
         ),
+        (error) => error.code === '42501',
+      );
+      await assert.rejects(
+        () => runtimePool.query("UPDATE dr.patients SET address = 'forbidden' WHERE file_number = 101"),
         (error) => error.code === '42501',
       );
       const hostServer = createHostServer({ pool: runtimePool, allowPlainHttpForTests: true });
@@ -1014,7 +1018,10 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         "has_table_privilege(current_user, 'dr.audit_events', 'UPDATE') AS audit_update, " +
         "has_table_privilege(current_user, 'dr.idempotency_records', 'SELECT') AS idempotency_read, " +
         "has_table_privilege(current_user, 'dr.idempotency_records', 'INSERT') AS idempotency_append, " +
-        "has_table_privilege(current_user, 'dr.business_number_counters', 'UPDATE') AS counter_table_update, has_column_privilege(current_user, 'dr.business_number_counters', 'next_value', 'UPDATE') AS counter_value_update, has_column_privilege(current_user, 'dr.business_number_counters', 'updated_at', 'UPDATE') AS counter_timestamp_update, has_column_privilege(current_user, 'dr.users', 'created_at', 'SELECT') AS user_created_at_read",
+        "has_table_privilege(current_user, 'dr.business_number_counters', 'UPDATE') AS counter_table_update, has_column_privilege(current_user, 'dr.business_number_counters', 'next_value', 'UPDATE') AS counter_value_update, has_column_privilege(current_user, 'dr.business_number_counters', 'updated_at', 'UPDATE') AS counter_timestamp_update, has_column_privilege(current_user, 'dr.users', 'created_at', 'SELECT') AS user_created_at_read, " +
+        "has_column_privilege(current_user, 'dr.patients', 'national_id_normalized', 'INSERT') AS patient_nid_insert, " +
+        "has_column_privilege(current_user, 'dr.patients', 'is_active', 'INSERT') AS patient_active_override_insert, " +
+        "has_table_privilege(current_user, 'dr.patients', 'UPDATE') AS patient_table_update",
       );
       assert.equal(runtimePrivileges.rows[0].catalogue_read, true);
       assert.equal(runtimePrivileges.rows[0].catalogue_write, false);
@@ -1028,6 +1035,9 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       assert.equal(runtimePrivileges.rows[0].counter_value_update, true);
       assert.equal(runtimePrivileges.rows[0].counter_timestamp_update, true);
       assert.equal(runtimePrivileges.rows[0].user_created_at_read, false);
+      assert.equal(runtimePrivileges.rows[0].patient_nid_insert, true);
+      assert.equal(runtimePrivileges.rows[0].patient_active_override_insert, false);
+      assert.equal(runtimePrivileges.rows[0].patient_table_update, false);
       await runtimePool.query('SELECT * FROM dr.business_number_counters');
       await assert.rejects(
         () => runtimePool.query('SELECT * FROM dr.device_request_nonces'),
