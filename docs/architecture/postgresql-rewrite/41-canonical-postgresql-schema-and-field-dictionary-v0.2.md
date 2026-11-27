@@ -212,3 +212,7 @@ The final installer creates a fixed database automatically and generates unique 
 ### Doctor commission accrual cadence extension (migration 0051)
 
 `dr.doctor_commission_accruals.payout_cadence` stores the effective-dated rate's cadence (`monthly`, `quarterly`, `manual`) as an immutable snapshot on each accrual. Existing rows are assigned `manual` conservatively because their historical cadence cannot be reconstructed safely. New generated accruals explicitly persist the selected rate cadence.
+
+### Doctor commission payment reversals (migration 0052)
+
+`dr.doctor_commission_payments.payment_model` adds the `reversal` model and `reversal_reason` field. Reversal rows are immutable payment records; their allocation rows reference the exact original payment allocation through `reverses_allocation_id`. A reversal may be partial but cannot exceed the unreversed remainder. Existing payment and allocation rows are not edited or deleted.
