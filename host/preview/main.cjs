@@ -180,10 +180,27 @@ ipcMain.handle('dr-host-preview:get-calendar-events', reply(async (year) => {
     throw error;
   }
   const client = await requireSession();
-  return client.query('calendar.events.view', {
-    criteria: { year },
-    page: { limit: 1000 },
-  });
+  const items = [];
+  let cursor = null;
+  do {
+    const result = await client.query('calendar.events.view', {
+      criteria: { year },
+      page: { limit: 100, cursor },
+    });
+    if (!Array.isArray(result.items) || !result.page) {
+      const error = new Error('INVALID_HOST_RESPONSE');
+      error.code = 'INVALID_HOST_RESPONSE';
+      throw error;
+    }
+    items.push(...result.items);
+    cursor = result.page.nextCursor ?? null;
+    if (items.length > 1000) {
+      const error = new Error('CALENDAR_RESULT_TOO_LARGE');
+      error.code = 'CALENDAR_RESULT_TOO_LARGE';
+      throw error;
+    }
+  } while (cursor);
+  return { items };
 }));
 
 ipcMain.handle('dr-host-preview:logout', reply(async () => {
