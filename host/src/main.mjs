@@ -2,6 +2,7 @@ import { loadConfig } from './config.mjs';
 import { createHostServer } from './host-server.mjs';
 import { createPostgresPool } from './postgres.mjs';
 import { loadHostTlsIdentity } from './security/host-tls-identity.mjs';
+import { attachHostServiceControl } from './service-control.mjs';
 
 const config = loadConfig();
 // Production Host startup is HTTPS-only: missing, expired or damaged TLS identity
@@ -41,6 +42,7 @@ async function shutdown(signal) {
 
 process.once('SIGINT', () => { void shutdown('SIGINT'); });
 process.once('SIGTERM', () => { void shutdown('SIGTERM'); });
+attachHostServiceControl({ onStop: () => shutdown('SERVICE_CONTROL') });
 
 server.listen(config.host.port, config.host.bindAddress, () => {
   process.stdout.write(`[host] HTTPS listening on ${config.host.bindAddress}:${config.host.port}\n`);
