@@ -62,6 +62,7 @@ export function registerDoctorCommissionPaymentCommand(registry) {
       const seen=new Set(); let allocated=0n;
       const allocations=[];
       let cadenceForPayment=null;
+      let bucketForPayment=null;
       for (const item of payload.allocations) {
         object(item);
         if (Object.keys(item).some((key)=>!['accrualId','amountRial'].includes(key))) fail('INVALID_COMMISSION_ALLOCATION');
@@ -85,6 +86,9 @@ export function registerDoctorCommissionPaymentCommand(registry) {
         );
         if(accrual.rowCount!==1 || accrual.rows[0].doctor_staff_id!==payload.doctorStaffId) fail('COMMISSION_ACCRUAL_MISMATCH',409);
         const row=accrual.rows[0];
+        if(bucketForPayment===null) bucketForPayment=row.bucket_code;
+        else if(bucketForPayment!==row.bucket_code) fail('MIXED_COMMISSION_PAYOUT_BUCKETS',409);
+        if(!['free','franchise','insurance'].includes(row.bucket_code)) fail('INVALID_STORED_COMMISSION_BUCKET',500);
         if(!['monthly','quarterly','manual'].includes(row.payout_cadence)) fail('INVALID_STORED_COMMISSION_CADENCE',500);
         if(cadenceForPayment===null) cadenceForPayment=row.payout_cadence;
         else if(cadenceForPayment!==row.payout_cadence) fail('MIXED_COMMISSION_PAYOUT_CADENCES',409);
