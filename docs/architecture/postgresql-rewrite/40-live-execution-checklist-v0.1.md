@@ -244,7 +244,7 @@ Additional item 42 evidence: the commission history query is registered in the c
 - Manager grant editing now also supports expected-version resource-scope changes and emits the exact added/revoked scope IDs in private audit metadata. Manager scope view returns bounded IDs and truncation flags.
 - Patient-related read queries and appointment/insurance lists now apply server-side scopes; empty ordinary scope sets deny records. Manager remains implicit full-scope. Presets do not assign scopes automatically.
 - Unit tests cover patient/doctor/insurer scope evaluation, Manager bypass, version conflicts and scope-edit audit deltas. Tests and migrations have not been run.
-- **No checklist item is closed by this increment.** Item 55 remains IN PROGRESS; overall evidence counts remain 23 complete, 9 in progress and 28 not started.
+- **No checklist item is closed by this increment.** Item 55 remains IN PROGRESS; the current checklist markers remain 23 complete, 11 in progress and 26 not started (38% verified).
 
 
 Additional command-scope coverage in this increment: patient profile, medical-history and dental-chart edits; treatment create/clinical edit; appointment create/edit/cancel/archive/link; treatment posting, patient payments and insurer settlements; and insurer contract/tariff/referral writes now check the target patient, doctor or insurer scope inside the Host transaction. This is only a first write-side slice; the full 162-operation scope review remains open.
