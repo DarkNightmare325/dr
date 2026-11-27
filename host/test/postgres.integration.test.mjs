@@ -1223,6 +1223,11 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       'VALUES ($1, $2, TRUE, $3)',
       ['patient.directory.search', 'Search the safe patient directory projection', 'v0.3'],
     );
+    await pool.query(
+      'INSERT INTO dr.permission_catalogue (permission_id, description, assignable, catalogue_version) ' +
+      'VALUES ($1, $2, TRUE, $3)',
+      ['patient.profile.create', 'Create a patient profile through the Host command', 'v0.3'],
+    );
     const firstPatientId = randomUUID();
     const secondPatientId = randomUUID();
     await pool.query(
@@ -1432,6 +1437,73 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         assert.equal(secondPatientPage.items.length, 1);
         assert.equal(secondPatientPage.items[0].fileNumber, '202');
         assert.equal(secondPatientPage.page.nextCursor, null);
+
+        // Create a real patient through the signed HTTPS command route as the least-privilege Runtime role.
+        const patientCreatePayload = {
+          firstName: 'نرگس',
+          lastName: 'آزادی',
+          nationalId: '۲۲۲۲۲۲۲۲۲۲',
+          birthDateJalali: '۱۳۷۸/۰۵/۱۲',
+          gender: 'زن',
+          mobile: '۰۹۱۲۱۲۳۴۵۶۹',
+          address: 'تهران',
+          education: 'کارشناسی',
+        };
+        const patientCreateKey = randomUUID();
+        const createdPatientCommand = await runtimeClient.command('patient.profile.create', {
+          idempotencyKey: patientCreateKey,
+          payload: patientCreatePayload,
+        });
+        assert.equal(createdPatientCommand.version, 1);
+        assert.equal(createdPatientCommand.commandId, 'patient.profile.create');
+        assert.match(createdPatientCommand.result.entityId, /^[0-9a-f-]{36}$/i);
+        assert.equal(createdPatientCommand.result.fileNumber, '1');
+        assert.equal(createdPatientCommand.result.registrationDateJalali.length, 10);
+        assert.equal(createdPatientCommand.result.firstName, 'نرگس');
+        assert.equal(createdPatientCommand.result.lastName, 'آزادی');
+        assert.equal(Object.hasOwn(createdPatientCommand.result, 'nationalId'), false);
+
+        const idempotentPatientRetry = await runtimeClient.command('patient.profile.create', {
+          idempotencyKey: patientCreateKey,
+          payload: patientCreatePayload,
+        });
+        assert.deepEqual(idempotentPatientRetry, createdPatientCommand);
+
+        await assert.rejects(
+          () => runtimeClient.command('patient.profile.create', {
+            idempotencyKey: patientCreateKey,
+            payload: { ...patientCreatePayload, firstName: 'تغییر یافته' },
+          }),
+          (error) => error.code === 'IDEMPOTENCY_KEY_REUSED' && error.status === 409,
+        );
+        await assert.rejects(
+          () => runtimeClient.command('patient.profile.create', {
+            idempotencyKey: randomUUID(),
+            payload: { ...patientCreatePayload, nationalId: '۱۲۳۴' },
+          }),
+          (error) => error.code === 'INVALID_NATIONAL_ID' && error.status === 400,
+        );
+        await assert.rejects(
+          () => runtimeClient.command('patient.profile.create', {
+            idempotencyKey: randomUUID(),
+            payload: { ...patientCreatePayload, firstName: 'نام تکراری' },
+          }),
+          (error) => error.code === 'PATIENT_NATIONAL_ID_EXISTS' && error.status === 409,
+        );
+        const patientCreateEffects = await pool.query(
+          'SELECT ' +
+          '(SELECT count(*) FROM dr.patients WHERE national_id_normalized = $1) AS patient_count, ' +
+          '(SELECT next_value FROM dr.business_number_counters WHERE counter_key = \'patient_file_number\') AS next_file_number, ' +
+          '(SELECT count(*) FROM dr.audit_events WHERE command_id = \'patient.profile.create\' AND entity_id = $2) AS audit_count, ' +
+          '(SELECT count(*) FROM dr.idempotency_records WHERE command_id = \'patient.profile.create\' AND idempotency_key = $3) AS idempotency_count',
+          ['2222222222', createdPatientCommand.result.entityId, patientCreateKey],
+        );
+        assert.deepEqual(patientCreateEffects.rows[0], {
+          patient_count: '1',
+          next_file_number: '2',
+          audit_count: '1',
+          idempotency_count: '1',
+        });
 
         const sessionRefresh = await runtimeClient.getSession();
         assert.equal(sessionRefresh.sessionId, runtimeSession.sessionId);
