@@ -685,3 +685,33 @@ The migration file contained malformed/duplicated text in the Jalali-date valida
 ### 25.3 Boundary
 
 The persistent `dr_host_poc` database, production SQLite store, main application branch, installed Windows service identity and TLS trust files remain outside this test's destructive scope. Only the dedicated `dr_host_integration_poc` database is reset by the integration harness. The official 1405/1406 calendar-source archive and full-day conformance checks remain release gates.
+
+## 26. Jalali date-domain migration repair — Windows/PostgreSQL verification passed 2026-11-27
+
+The owner reran the complete local validation command after fast-forwarding the isolated Windows worktree from `3a3ae26` to `4eb714f13bb78f47f0f1df67e00047dfee9d6f36`.
+
+### 26.1 Exact result
+
+| Check | Result | Owner-supplied evidence |
+|---|---|---|
+| Target safety guard | PASS | Harness reported target `dr_host_migrator@127.0.0.1:5432/dr_host_integration_poc` before running tests. |
+| Syntax/configuration | PASS | `npm run check` completed successfully across the listed Host, security, calendar, migration and Client modules. |
+| Windows service wrapper source | PASS | `check:windows-service` reported `WINDOWS_HOST_SERVICE_SOURCE_CHECKS_PASSED` and compiled the temporary wrapper. This was a source/compile check, not a new service installation. |
+| Unit suite | PASS | 77 discovered; 76 passed, 0 failed, 1 expected PostgreSQL integration skip during the unit-only phase. |
+| Real PostgreSQL 18 integration | PASS | 1 passed, 0 failed, 0 skipped against disposable `dr_host_integration_poc`. |
+| Complete local validation | PASS | Script ended with `SUCCESS: all local Host checks and PostgreSQL integration tests passed.` |
+
+The PostgreSQL integration phase completed in approximately 27.2 seconds. The test title reported by Node was `PostgreSQL 18 disposable integration: migrations, constraints, manager guard, audit and numbers`. The successful run exercised the ordered migration set, including corrected migration 0007 and its Jalali-date domain, on the disposable integration database.
+
+### 26.2 Resolution of section 25
+
+The initial SQLSTATE `42601` parse failure near `THEN` recorded in section 25 is resolved in source and has now passed the real PostgreSQL 18 integration run. The clean migration replacement and duplicate-fixture cleanup are present at the tested commit `4eb714f13bb78f47f0f1df67e00047dfee9d6f36`.
+
+This closes the specific Migration 0007 parser defect. It does **not** yet establish full official-calendar conformance for every date in 1405 and 1406; official PDF archival, independent transcription review and full-year comparison remain open.
+
+### 26.3 Scope and boundaries
+
+- The harness explicitly selected `dr_host_integration_poc`; the persistent `dr_host_poc` volume/database was not the test target.
+- The run did not install or restart the Windows service; the service wrapper stage is a source/compile check only.
+- No clinic records, production SQLite store, application branch, installer or live database were accessed.
+- Host and PostgreSQL remain loopback-only. No LAN listener was enabled.
