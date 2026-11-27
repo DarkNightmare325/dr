@@ -96,6 +96,10 @@ export async function executeAuthorizedCommand(pool, input = {}) {
     || !/^[a-z][a-z0-9_]*$/.test(entityType)) {
     throw new CommandAuthorizationError('INVALID_ENTITY_TYPE');
   }
+  const maxExecutionMs = input.maxExecutionMs === undefined ? 5000 : input.maxExecutionMs;
+  if (!Number.isSafeInteger(maxExecutionMs) || maxExecutionMs < 100 || maxExecutionMs > 10_000) {
+    throw new CommandAuthorizationError('INVALID_COMMAND_TIMEOUT');
+  }
 
   const tokenHash = hashOpaqueToken(accessToken);
   const client = await pool.connect();
@@ -103,6 +107,10 @@ export async function executeAuthorizedCommand(pool, input = {}) {
   try {
     await client.query('BEGIN');
     transactionOpen = true;
+    await client.query(
+      "SELECT set_config('statement_timeout', $1, true)",
+      [maxExecutionMs + 'ms'],
+    );
 
     // Keep the established user -> device -> session lock order.
     const candidate = await client.query(
