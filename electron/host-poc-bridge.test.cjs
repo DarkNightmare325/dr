@@ -32,7 +32,7 @@ const safeSession = Object.freeze({
   isManager: true,
 });
 
-function makeBridge({ enabled = true, env = {}, isTrustedSender = () => true, loadClient, expectedHostUrl } = {}) {
+function makeBridge({ enabled = true, env = {}, isTrustedSender = () => true, loadClient, expectedHostUrl, onError } = {}) {
   const ipcMain = createIpcHarness();
   const bridge = registerHostPocIdentityBridge({
     ipcMain,
@@ -44,6 +44,7 @@ function makeBridge({ enabled = true, env = {}, isTrustedSender = () => true, lo
     getUserDataPath: () => path.resolve('test-user-data'),
     loadClient,
     expectedHostUrl,
+    onError,
   });
   return { ipcMain, bridge };
 }
@@ -317,7 +318,10 @@ test('Host POC login maps rejected credentials distinctly and permits a clean re
       async logout() { return true; },
       close() { closeCount += 1; },
     };
-    const { ipcMain, bridge } = makeBridge({ loadClient: async () => fakeClient });
+    const { ipcMain, bridge } = makeBridge({
+      loadClient: async () => fakeClient,
+      onError: () => { throw new Error('diagnostic callback must not replace the authentication result'); },
+    });
     try {
       await assert.rejects(
         () => ipcMain.invoke('clinic-host-poc:login', trustedEvent, { username: 'manager', password: 'wrong-password' }),
@@ -648,6 +652,51 @@ test('Host POC clears the in-memory Client session when the Host rejects the ses
   } finally {
     bridge.dispose();
   }
+});
+
+test('Host POC bridge closes an invalid Client factory result before retrying and isolates diagnostic failures', async () => {
+  let factoryCalls = 0;
+  let invalidClientCloseCount = 0;
+  let validClientCloseCount = 0;
+  const validClient = {
+    async login() { return safeSession; },
+    async getSession() { return safeSession; },
+    async query() { return { version: 1, queryId: 'patient.directory.list', requestId: 'a0d4c22a-4f3d-4c86-a4a6-31f25d4890a1', items: [], page: { limit: 50, nextCursor: null } }; },
+    async command(commandId) { return { version: 1, commandId, result: {} }; },
+    async logout() { return true; },
+    close() { validClientCloseCount += 1; },
+  };
+  const { ipcMain, bridge } = makeBridge({
+    loadClient: async () => {
+      factoryCalls += 1;
+      if (factoryCalls === 1) {
+        return {
+          async login() { throw new Error('must not use an invalid Client'); },
+          close() { invalidClientCloseCount += 1; },
+        };
+      }
+      return validClient;
+    },
+    onError: () => { throw new Error('diagnostic callback failure'); },
+  });
+  try {
+    await assert.rejects(
+      () => ipcMain.invoke('clinic-host-poc:login', trustedEvent, { username: 'manager', password: 'secret' }),
+      (error) => error instanceof HostPocBridgeError && error.code === 'INVALID_HOST_CLIENT',
+    );
+    assert.equal(invalidClientCloseCount, 1);
+    assert.deepEqual(await ipcMain.invoke('clinic-host-poc:status', trustedEvent), {
+      enabled: true, configured: true, authenticated: false,
+    });
+    assert.deepEqual(await ipcMain.invoke('clinic-host-poc:login', trustedEvent, {
+      username: 'manager', password: 'secret',
+    }), safeSession);
+    assert.equal(factoryCalls, 2);
+  } finally {
+    bridge.dispose();
+  }
+  assert.equal(invalidClientCloseCount, 1);
+  assert.equal(validClientCloseCount, 1);
 });
 
 test('Host POC bridge closes a Client that finishes loading after disposal', async () => {

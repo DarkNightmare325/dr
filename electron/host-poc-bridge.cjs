@@ -324,6 +324,16 @@ function registerHostPocIdentityBridge({
     if (config.error) throw new HostPocBridgeError(config.error);
   }
 
+  function reportError(error) {
+    try { onError(error); } catch { /* Diagnostics must never replace the operation result. */ }
+  }
+
+  function closeClientQuietly(value) {
+    try {
+      if (typeof value?.close === 'function') value.close();
+    } catch { /* Client teardown is best-effort during failure and shutdown. */ }
+  }
+
   async function getClient() {
     requireEnabled();
     if (client) return client;
@@ -345,23 +355,31 @@ function registerHostPocIdentityBridge({
     try {
       const createdClient = await clientPromise;
       if (disposed) {
-        try { createdClient?.close(); } catch {}
+        closeClientQuietly(createdClient);
         throw new HostPocBridgeError('BRIDGE_CLOSED');
       }
-      client = createdClient;
-      if (!client || typeof client.login !== 'function'
-        || typeof client.getSession !== 'function'
-        || typeof client.logout !== 'function'
-        || typeof client.query !== 'function'
-        || typeof client.command !== 'function'
-        || typeof client.close !== 'function') {
+      let validClient = Boolean(createdClient);
+      try {
+        validClient = validClient
+          && typeof createdClient.login === 'function'
+          && typeof createdClient.getSession === 'function'
+          && typeof createdClient.logout === 'function'
+          && typeof createdClient.query === 'function'
+          && typeof createdClient.command === 'function'
+          && typeof createdClient.close === 'function';
+      } catch {
+        validClient = false;
+      }
+      if (!validClient) {
+        closeClientQuietly(createdClient);
         throw new HostPocBridgeError('INVALID_HOST_CLIENT');
       }
+      client = createdClient;
       return client;
     } catch (error) {
       clientPromise = null;
       client = null;
-      onError(error);
+      reportError(error);
       if (error instanceof HostPocBridgeError) throw error;
       throw new HostPocBridgeError('HOST_UNAVAILABLE');
     }
@@ -387,7 +405,7 @@ function registerHostPocIdentityBridge({
         currentSession = null;
         if (hostLoginCompleted && client === hostClient) clearExpiredClient();
         if (disposed) throw new HostPocBridgeError('BRIDGE_CLOSED');
-        onError(error);
+        reportError(error);
         if (error instanceof HostPocBridgeError) throw error;
         // The Host deliberately uses one generic 401 for unknown users, wrong
         // passwords, invalid device proof and unavailable/revoked devices.
@@ -414,7 +432,7 @@ function registerHostPocIdentityBridge({
       currentSession = serializeSession(await client.getSession());
       return currentSession;
     } catch (error) {
-      onError(error);
+      reportError(error);
       if (error?.status === 401 || error?.code === 'AUTHENTICATION_REQUIRED') {
         currentSession = null;
         try { client.close(); } catch {}
@@ -440,7 +458,7 @@ function registerHostPocIdentityBridge({
     try {
       return await activeClient.logout();
     } catch (error) {
-      onError(error);
+      reportError(error);
       throw new HostPocBridgeError('HOST_UNAVAILABLE');
     } finally {
       try { activeClient.close(); } catch {}
@@ -559,7 +577,7 @@ function registerHostPocIdentityBridge({
       if (disposed) return;
       disposed = true;
       currentSession = null;
-      try { client?.close(); } catch {}
+      closeClientQuietly(client);
       client = null;
       clientPromise = null;
     },
