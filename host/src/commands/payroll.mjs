@@ -250,10 +250,6 @@ function uuid(value, code) {
   if (typeof value !== 'string' || !UUID.test(value)) fail(code);
   return value;
 }
-function registerManagerCommand(registry, permissionId, operation) {
-  register(registry, permissionId, operation);
-}
-
 async function createCompensationTerm({ client, actor, payload }) {
   object(payload);
   const allowed = ['staffId','effectiveFromJalali','effectiveToJalali','compensationModel',
@@ -276,6 +272,13 @@ async function createCompensationTerm({ client, actor, payload }) {
   const reason = cleanText(payload.reason, 'INVALID_COMPENSATION_REASON', 500, 3);
   const staff = await client.query('SELECT id FROM dr.staff_members WHERE id=$1::uuid AND status=\'active\'', [staffId]);
   if (staff.rowCount !== 1) fail('ACTIVE_STAFF_NOT_FOUND', 404);
+  const overlap = await client.query(
+    'SELECT 1 FROM dr.staff_compensation_terms WHERE staff_id=$1::uuid ' +
+    'AND (effective_to_jalali IS NULL OR effective_to_jalali >= $2::dr.jalali_date) ' +
+    'AND ($3::dr.jalali_date IS NULL OR effective_from_jalali <= $3::dr.jalali_date) LIMIT 1',
+    [staffId,start,end],
+  );
+  if (overlap.rowCount) fail('COMPENSATION_TERM_DATE_OVERLAP', 409);
   const id = randomUUID();
   await client.query(
     'INSERT INTO dr.staff_compensation_terms (id,staff_id,effective_from_jalali,effective_to_jalali,' +
