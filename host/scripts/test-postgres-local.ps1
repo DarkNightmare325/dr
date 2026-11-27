@@ -12,7 +12,7 @@ if (-not (Test-Path -LiteralPath './.env')) {
 }
 
 # Verify the exact target from the same .env loader used by the Node tests.
-$targetJson = & node --import ./src/load-env.mjs --input-type=module -e 'import { loadConfig } from "./src/config.mjs"; const p = loadConfig().postgres; process.stdout.write(JSON.stringify({ host: p.host, port: p.port, database: p.database, user: p.user }));'
+$targetJson = & node --import ./src/load-env.mjs ./scripts/print-postgres-target.mjs
 if ($LASTEXITCODE -ne 0) { throw 'Could not load the local PostgreSQL configuration.' }
 $target = $targetJson | ConvertFrom-Json
 if ($target.database -ne $expectedDatabase -or $target.user -ne $expectedRole -or $target.host -notin @('127.0.0.1', '::1', 'localhost')) {
