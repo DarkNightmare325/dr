@@ -18,14 +18,14 @@ A check mark is never awarded for a document alone where the item requires worki
 
 - Implementation branch: `implementation/postgresql-host-poc-20261127`
 - Last owner-verified test baseline: `17527e9b100d9b1520595ec516a389bde9aaf9e6` (Windows + PostgreSQL 18 owner run PASSED on 2026-11-27)
-- Current implementation increment: isolated Host Preview Electron client, NSIS build configuration and guarded Windows installation orchestration; owner build/install acceptance pending
+- Current implementation increment: doctor commission cadence enforcement, append-only payment reversals, and insurer settlement business-date reconciliation; UI and owner acceptance pending
 - Checklist closure: **23 / 60 items verified (38%)**
 - In progress: **9 items** (02, 09, 24, 25, 34, 41, 42, 44, 57)
 - Not started: **28 items**
-- The latest payroll implementation increment moved items 41 and 42 from NOT STARTED to IN PROGRESS. Neither item is closed: staff directory/profile workflows remain incomplete; doctor commission rate/accrual/payment command workflows and reconciliation remain incomplete.
+- The latest payroll implementation increment moved items 41 and 42 from NOT STARTED to IN PROGRESS. Neither item is closed: staff directory/profile workflows remain incomplete; doctor commission now has source-basis accrual generation, cadence enforcement and append-only payment reversals; insurer settlement date reconciliation is implemented, while the commission UI and broader financial reconciliation remain incomplete.
 - Item 34 now includes owner-validated patient creation, server-generated Jalali registration date, atomic file numbering, duplicate-NID rejection, and transactional audit/idempotency. Patient editing, ordinary-user resource scopes and the remaining patient workflows are open.
 - A separate Host Preview sample is being prepared for real owner feedback. It is not the current SQLite application, not a data cutover, and not a sales-ready product.
-- The percentage is the count of checklist deliverables closed, with each line counted once. It is not an effort-weighted estimate and does **not** mean the product is 35% sale-ready. Business modules, migration, installer and final acceptance are still outstanding.
+- The percentage is the count of checklist deliverables closed, with each line counted once. It is not an effort-weighted estimate and does **not** mean the product is 38% sale-ready. Business modules, migration, installer and final acceptance are still outstanding.
 
 ## A. PostgreSQL and Host foundation
 
@@ -227,3 +227,12 @@ Additional item 42 evidence: the commission history query is registered in the c
 - Item 42 remains IN PROGRESS: payout cadence enforcement, correction/reversal flow, historical date reconciliation, UI, and end-to-end integration remain. Totals unchanged: 23 complete, 9 in progress, 28 not started.
 
 - Commission bucket safety: insurance-only Mode D treatments are excluded from free/franchise patient-side accruals and contribute only to insurance commission. This preserves the legacy exclusion of insurance-only rows from patient-side commission.
+
+## Commission payout and insurer-date reconciliation increment — 2026-11-27
+
+- Migration 0051 snapshots each accrual's effective payout cadence. Legacy accruals are conservatively classified as manual rather than guessing historical monthly/quarterly settings.
+- Payment posting enforces exact-month monthly/manual payouts and quarter-start quarterly payout periods; quarterly allocations can span the three months only after the next quarter begins. Mixed cadence batches are rejected.
+- Migration 0052 and `payroll.doctor.commission.reverse` add Manager-only, reasoned, partial reversals linked to original allocation rows. Cumulative reversals cannot exceed the original allocation; source payment/accrual rows remain immutable.
+- Migration 0053 and `finance.insurer_payment.date.reconcile` add append-only, reasoned Jalali business-date corrections for insurer settlements. Accrual generation uses the latest reconciled date. A shared advisory lock serializes reconciliation against accrual generation, and a settlement date cannot be changed after an accrual has been generated for it.
+- Access matrix now contains 162 operation rows. Checklist closure remains **23 / 60 verified (38%)**, 9 in progress and 28 not started; item 42 remains in progress because UI, broader reconciliation and owner acceptance remain open.
+- Unit tests were added/updated for cadence, reversals and settlement-date reconciliation. **No tests, checks, migrations or PostgreSQL integration runs were executed in this increment**, as requested; validation is deferred until implementation is complete.
