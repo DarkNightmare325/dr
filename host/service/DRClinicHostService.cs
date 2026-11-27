@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
 using System.Threading;
@@ -96,6 +97,32 @@ internal sealed class HostServiceConfiguration
 
 internal sealed class DrClinicHostService : ServiceBase
 {
+    [System.Runtime.InteropServices.DllImport("bcrypt.dll", EntryPoint = "BCryptGenRandom")]
+    private static extern int BCryptGenRandom(
+        IntPtr algorithm,
+        byte[] buffer,
+        int bufferLength,
+        uint flags
+    );
+
+    private void LogCryptoEnvironment()
+    {
+        SecurityIdentifier sid = WindowsIdentity.GetCurrent().User;
+        WriteLog("Service identity: " + WindowsIdentity.GetCurrent().Name
+            + "; SID: " + (sid == null ? "unknown" : sid.Value));
+        WriteLog("Service profile: " + (Environment.GetEnvironmentVariable("USERPROFILE") ?? "<unset>"));
+        WriteLog("OPENSSL_CONF process: " + (Environment.GetEnvironmentVariable("OPENSSL_CONF") ?? "<unset>"));
+        WriteLog("OPENSSL_CONF machine: " + (Environment.GetEnvironmentVariable("OPENSSL_CONF", EnvironmentVariableTarget.Machine) ?? "<unset>"));
+        WriteLog("OPENSSL_MODULES machine: " + (Environment.GetEnvironmentVariable("OPENSSL_MODULES", EnvironmentVariableTarget.Machine) ?? "<unset>"));
+        WriteLog("NODE_OPTIONS machine: " + (Environment.GetEnvironmentVariable("NODE_OPTIONS", EnvironmentVariableTarget.Machine) ?? "<unset>"));
+
+        byte[] probe = new byte[32];
+        int status = BCryptGenRandom(IntPtr.Zero, probe, probe.Length, 0x00000002);
+        Array.Clear(probe, 0, probe.Length);
+        WriteLog("Windows CNG system RNG preflight NTSTATUS: 0x" + status.ToString("X8"));
+        if (status != 0)
+            throw new InvalidOperationException("Windows CNG system RNG preflight failed with NTSTATUS 0x" + status.ToString("X8") + ".");
+    }
     private readonly string _configurationPath;
     private readonly object _logLock = new object();
     private readonly ManualResetEvent _ready = new ManualResetEvent(false);
@@ -117,6 +144,7 @@ internal sealed class DrClinicHostService : ServiceBase
         _configuration = HostServiceConfiguration.Load(_configurationPath);
         Directory.CreateDirectory(_configuration.LogDirectory);
         WriteLog("SCM start requested.");
+        LogCryptoEnvironment();
 
         ProcessStartInfo start = new ProcessStartInfo();
         start.FileName = _configuration.NodeExePath;
