@@ -117,35 +117,3 @@ GRANT SELECT (
 INSERT INTO dr.business_number_counters (counter_key, next_value)
 VALUES ('patient_file_number', 1)
 ON CONFLICT (counter_key) DO NOTHING;
-),
-  CONSTRAINT patients_national_id_unique UNIQUE (national_id_normalized)
-);
-
-CREATE INDEX patients_directory_name_idx
-  ON dr.patients (last_name_normalized, first_name_normalized, id);
-CREATE INDEX patients_directory_name_reverse_idx
-  ON dr.patients (first_name_normalized, last_name_normalized, id);
-CREATE INDEX patients_directory_mobile_idx ON dr.patients (mobile_search);
-CREATE INDEX patients_directory_phone_idx ON dr.patients (phone_search);
-
-REVOKE ALL PRIVILEGES ON TABLE dr.patients FROM PUBLIC, dr_host_runtime;
-GRANT SELECT (
-  id,
-  file_number,
-  national_id_normalized,
-  first_name,
-  last_name,
-  phone,
-  mobile,
-  registration_date_jalali,
-  is_active,
-  first_name_normalized,
-  last_name_normalized,
-  mobile_search,
-  phone_search
-) ON TABLE dr.patients TO dr_host_runtime;
-
--- The first file number is 1. Allocation will be transactional, never MAX + 1.
-INSERT INTO dr.business_number_counters (counter_key, next_value)
-VALUES ('patient_file_number', 1)
-ON CONFLICT (counter_key) DO NOTHING;
