@@ -106,3 +106,14 @@ The unit test covers exact payment allocation and date conversion. It has been a
 The Host now registers `staff.directory.manage` for Manager-scoped staff create, profile update, deactivate and reactivate operations, plus `staff.directory.view` for bounded directory search and paging. Profiles include full name, optional normalized Iranian HR national ID, phone/mobile, position, employment dates and notes. Duplicate HR IDs are rejected; dates are normalized as Jalali. Migration 0045 adds the missing profile timestamps/mobile/end-date fields and least-privilege column grants. The query does not expose HR national IDs or banking details.
 
 Tests cover create, ID normalization/duplicate rejection, profile update and directory query validation. They are added to the project checks but have **not been executed**. This is a functional Host backend slice; staff payment/banking details, profile UI, and owner acceptance remain open.
+
+
+## Reused legacy commission rules — source review on 2026-11-27
+
+Reviewed the existing desktop application's `src/utils/financialCalculations.ts` and its unit tests on the main branch rather than recreating its financial policy from memory. The tested legacy rules are:
+- Monthly patient-side commission base excludes insurance-only billing rows; a full-discount treatment contributes its gross value, otherwise the base is `max(0, patientShare - treatmentDiscount)`.
+- Quarterly insurance commission base is the sum of actual insurer receipts in the selected Jalali quarter.
+- Commission accrual is rounded to the nearest Rial using integer arithmetic; legacy doctors without an explicit rate used 50%.
+- Insurance-only lines do not create patient commission. Discounts applied to receipts are separately tracked from treatment discounts.
+
+The new Host ledger currently lacks the old treatment-level discount field and the receipt Jalali date on insurer remittances. The legacy calculation is therefore documented as the source of truth, but automatic accrual generation must not be enabled until those missing source facts are represented in the Host ledger and the mapping of legacy full-discount/free services to the new free/franchise rate buckets is confirmed.
