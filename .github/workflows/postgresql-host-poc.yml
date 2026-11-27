@@ -62,7 +62,7 @@ jobs:
         env:
           PGPASSWORD: postgres-admin-poc-password-only
         run: |
-          psql -h 127.0.0.1 -U postgres -d dr_host_poc -v ON_ERROR_STOP=1 \\
+          psql -h 127.0.0.1 -U postgres -d dr_host_poc -v ON_ERROR_STOP=1 \
             -c "CREATE DATABASE dr_host_integration_poc"
 
       - name: Provision separate database roles (disposable integration database)
