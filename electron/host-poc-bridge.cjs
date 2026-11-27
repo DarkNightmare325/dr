@@ -3,6 +3,9 @@
 const path = require('node:path');
 
 const DEFAULT_HOST_URL = 'https://127.0.0.1:48321';
+const OPERATION_ID_PATTERN = /^[a-z][a-z0-9_]*(?:\\.[a-z0-9_]+)*$/;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MAX_OPERATION_BODY_BYTES = 24 * 1024;
 const SESSION_FIELDS = [
   'sessionId',
   'userId',
@@ -13,10 +16,11 @@ const SESSION_FIELDS = [
 ];
 
 class HostPocBridgeError extends Error {
-  constructor(code) {
+  constructor(code, status = null) {
     super('Host POC request failed: ' + code);
     this.name = 'HostPocBridgeError';
     this.code = code;
+    if (Number.isSafeInteger(status)) this.status = status;
   }
 }
 
@@ -119,6 +123,99 @@ function validateCredentials(input) {
   return { username: input.username, password: input.password };
 }
 
+
+function validateOperationId(value, field) {
+  if (typeof value !== 'string' || value.length < 3 || value.length > 160
+    || !OPERATION_ID_PATTERN.test(value)) {
+    throw new HostPocBridgeError('INVALID_' + field.toUpperCase());
+  }
+  return value;
+}
+
+function cloneJsonObject(value, errorCode) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
+    throw new HostPocBridgeError(errorCode);
+  }
+
+  const seen = new Set();
+  let nodes = 0;
+  function inspect(item, depth) {
+    nodes += 1;
+    if (nodes > 4096 || depth > 16) throw new HostPocBridgeError(errorCode);
+    if (item === null || typeof item === 'string' || typeof item === 'boolean') return;
+    if (typeof item === 'number') {
+      if (!Number.isFinite(item)) throw new HostPocBridgeError(errorCode);
+      return;
+    }
+    if (typeof item !== 'object' || seen.has(item)) throw new HostPocBridgeError(errorCode);
+    seen.add(item);
+    if (Array.isArray(item)) {
+      for (const child of item) inspect(child, depth + 1);
+    } else {
+      const prototype = Object.getPrototypeOf(item);
+      if (prototype !== Object.prototype && prototype !== null) throw new HostPocBridgeError(errorCode);
+      for (const key of Reflect.ownKeys(item)) {
+        if (typeof key !== 'string') throw new HostPocBridgeError(errorCode);
+        const descriptor = Object.getOwnPropertyDescriptor(item, key);
+        if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
+          throw new HostPocBridgeError(errorCode);
+        }
+        inspect(descriptor.value, depth + 1);
+      }
+    }
+    seen.delete(item);
+  }
+
+  try {
+    inspect(value, 0);
+    const encoded = JSON.stringify(value);
+    if (typeof encoded !== 'string' || Buffer.byteLength(encoded, 'utf8') > MAX_OPERATION_BODY_BYTES) {
+      throw new HostPocBridgeError('HOST_REQUEST_TOO_LARGE');
+    }
+    return JSON.parse(encoded);
+  } catch (error) {
+    if (error instanceof HostPocBridgeError) throw error;
+    throw new HostPocBridgeError(errorCode);
+  }
+}
+
+function validateQueryRequest(queryId, options = {}) {
+  const id = validateOperationId(queryId, 'query_id');
+  if (!options || typeof options !== 'object' || Array.isArray(options)
+    || (Object.getPrototypeOf(options) !== Object.prototype && Object.getPrototypeOf(options) !== null)
+    || Object.keys(options).some((key) => !['criteria', 'page'].includes(key))) {
+    throw new HostPocBridgeError('INVALID_QUERY_REQUEST');
+  }
+  const criteria = cloneJsonObject(options.criteria === undefined ? {} : options.criteria, 'INVALID_QUERY_CRITERIA');
+  const page = cloneJsonObject(options.page === undefined ? {} : options.page, 'INVALID_QUERY_PAGE');
+  if (Object.keys(page).some((key) => !['limit', 'cursor'].includes(key))
+    || (page.limit !== undefined && (!Number.isSafeInteger(page.limit) || page.limit < 1 || page.limit > 100))
+    || (page.cursor !== undefined && (typeof page.cursor !== 'string' || page.cursor.length < 1 || page.cursor.length > 1024))) {
+    throw new HostPocBridgeError('INVALID_QUERY_PAGE');
+  }
+  if (Buffer.byteLength(JSON.stringify({ version: 1, criteria, page }), 'utf8') > MAX_OPERATION_BODY_BYTES) {
+    throw new HostPocBridgeError('HOST_REQUEST_TOO_LARGE');
+  }
+  return Object.freeze({ queryId: id, criteria, page });
+}
+
+function validateCommandRequest(commandId, options) {
+  const id = validateOperationId(commandId, 'command_id');
+  if (!options || typeof options !== 'object' || Array.isArray(options)
+    || (Object.getPrototypeOf(options) !== Object.prototype && Object.getPrototypeOf(options) !== null)
+    || Object.keys(options).some((key) => !['idempotencyKey', 'payload'].includes(key))
+    || typeof options.idempotencyKey !== 'string' || !UUID_PATTERN.test(options.idempotencyKey)) {
+    throw new HostPocBridgeError('INVALID_COMMAND_REQUEST');
+  }
+  const payload = cloneJsonObject(options.payload === undefined ? {} : options.payload, 'INVALID_COMMAND_PAYLOAD');
+  if (Buffer.byteLength(JSON.stringify({ version: 1, idempotencyKey: options.idempotencyKey, payload }), 'utf8')
+    > MAX_OPERATION_BODY_BYTES) {
+    throw new HostPocBridgeError('HOST_REQUEST_TOO_LARGE');
+  }
+  return Object.freeze({ commandId: id, idempotencyKey: options.idempotencyKey, payload });
+}
+
 function registerHostPocIdentityBridge({
   ipcMain,
   isTrustedSender,
@@ -178,6 +275,8 @@ function registerHostPocIdentityBridge({
       if (!client || typeof client.login !== 'function'
         || typeof client.getSession !== 'function'
         || typeof client.logout !== 'function'
+        || typeof client.query !== 'function'
+        || typeof client.command !== 'function'
         || typeof client.close !== 'function') {
         throw new HostPocBridgeError('INVALID_HOST_CLIENT');
       }
@@ -246,6 +345,81 @@ function registerHostPocIdentityBridge({
     }
   }
 
+
+  function requireAuthenticatedClient() {
+    requireEnabled();
+    if (!client || !currentSession) throw new HostPocBridgeError('AUTHENTICATION_REQUIRED', 401);
+    return client;
+  }
+
+  function clearExpiredClient() {
+    const activeClient = client;
+    currentSession = null;
+    client = null;
+    clientPromise = null;
+    try { activeClient?.close(); } catch {}
+  }
+
+  function mapOperationError(error) {
+    try { onError(error); } catch { /* Diagnostics must not change the renderer-facing result. */ }
+    if (error?.status === 401 || error?.code === 'AUTHENTICATION_REQUIRED') {
+      clearExpiredClient();
+      return new HostPocBridgeError(
+        error?.code === 'AUTHENTICATION_REQUIRED' ? 'AUTHENTICATION_REQUIRED' : 'AUTHENTICATION_FAILED',
+        401,
+      );
+    }
+    if (Number.isSafeInteger(error?.status) && error.status >= 400 && error.status <= 599
+      && typeof error.code === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(error.code)) {
+      return new HostPocBridgeError(error.code, error.status);
+    }
+    if (error instanceof TypeError || error instanceof RangeError) {
+      return new HostPocBridgeError('INVALID_HOST_REQUEST', 400);
+    }
+    return new HostPocBridgeError('HOST_UNAVAILABLE', 503);
+  }
+
+  async function query(queryId, options) {
+    const request = validateQueryRequest(queryId, options);
+    const activeClient = requireAuthenticatedClient();
+    try {
+      const result = await activeClient.query(request.queryId, {
+        criteria: request.criteria,
+        page: request.page,
+      });
+      if (!result || typeof result !== 'object' || Array.isArray(result)
+        || result.version !== 1 || result.queryId !== request.queryId
+        || !Array.isArray(result.items) || !result.page || typeof result.page !== 'object'
+        || Array.isArray(result.page)) {
+        throw new HostPocBridgeError('INVALID_HOST_QUERY_RESPONSE', 502);
+      }
+      return result;
+    } catch (error) {
+      if (error instanceof HostPocBridgeError) throw error;
+      throw mapOperationError(error);
+    }
+  }
+
+  async function command(commandId, options) {
+    const request = validateCommandRequest(commandId, options);
+    const activeClient = requireAuthenticatedClient();
+    try {
+      const result = await activeClient.command(request.commandId, {
+        idempotencyKey: request.idempotencyKey,
+        payload: request.payload,
+      });
+      if (!result || typeof result !== 'object' || Array.isArray(result)
+        || result.version !== 1 || result.commandId !== request.commandId
+        || !Object.hasOwn(result, 'result')) {
+        throw new HostPocBridgeError('INVALID_HOST_COMMAND_RESPONSE', 502);
+      }
+      return result;
+    } catch (error) {
+      if (error instanceof HostPocBridgeError) throw error;
+      throw mapOperationError(error);
+    }
+  }
+
   function status() {
     return Object.freeze({
       enabled: config.enabled,
@@ -269,6 +443,14 @@ function registerHostPocIdentityBridge({
   ipcMain.handle('clinic-host-poc:logout', async (event) => {
     requireTrusted(event);
     return logout();
+  });
+  ipcMain.handle('clinic-host-poc:query', async (event, queryId, options) => {
+    requireTrusted(event);
+    return query(queryId, options);
+  });
+  ipcMain.handle('clinic-host-poc:command', async (event, commandId, options) => {
+    requireTrusted(event);
+    return command(commandId, options);
   });
 
   return Object.freeze({

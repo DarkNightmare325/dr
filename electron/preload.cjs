@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('clinicHostPoc', {
   status: () => ipcRenderer.invoke('clinic-host-poc:status'),
   login: (credentials) => ipcRenderer.invoke('clinic-host-poc:login', credentials),
   session: () => ipcRenderer.invoke('clinic-host-poc:session'),
+  query: (queryId, options) => ipcRenderer.invoke('clinic-host-poc:query', queryId, options),
+  command: (commandId, options) => ipcRenderer.invoke('clinic-host-poc:command', commandId, options),
   logout: () => ipcRenderer.invoke('clinic-host-poc:logout'),
 });
 

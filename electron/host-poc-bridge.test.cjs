@@ -173,6 +173,8 @@ test('Host POC passes only trusted local configuration into a DPAPI-backed Clien
       return { ...safeSession, accessToken: 'must-never-cross-ipc' };
     },
     async getSession() { return safeSession; },
+    async query() { return { version: 1, queryId: 'patient.directory.list', items: [], page: { limit: 50, nextCursor: null } }; },
+    async command(commandId) { return { version: 1, commandId, result: {} }; },
     async logout() { logoutCalls += 1; return true; },
     close() { closed += 1; },
   };
@@ -215,6 +217,176 @@ test('Host POC passes only trusted local configuration into a DPAPI-backed Clien
   }
 });
 
+
+test('Host POC bridge exposes only authenticated, permission-bound Host queries and commands', async () => {
+  const queryResponse = {
+    version: 1,
+    queryId: 'patient.directory.list',
+    requestId: 'a0d4c22a-4f3d-4c86-a4a6-31f25d4890a1',
+    items: [{ fileNumber: 1, firstName: 'Test' }],
+    page: { limit: 10, nextCursor: null },
+  };
+  const commandResponse = {
+    version: 1,
+    commandId: 'patient.profile.create',
+    result: { entityId: 'c1f6c2d4-0b0c-4b35-9b6a-50849cf8af16' },
+  };
+  const calls = [];
+  let closeCount = 0;
+  const fakeClient = {
+    async login() { return { ...safeSession, accessToken: 'main-process-only-token' }; },
+    async getSession() { return safeSession; },
+    async query(queryId, options) {
+      calls.push({ kind: 'query', queryId, options });
+      return queryResponse;
+    },
+    async command(commandId, options) {
+      calls.push({ kind: 'command', commandId, options });
+      return commandResponse;
+    },
+    async logout() { return true; },
+    close() { closeCount += 1; },
+  };
+  const { ipcMain, bridge } = makeBridge({ loadClient: async () => fakeClient });
+  try {
+    await assert.rejects(
+      () => ipcMain.invoke('clinic-host-poc:query', trustedEvent, 'patient.directory.list', {}),
+      (error) => error instanceof HostPocBridgeError && error.code === 'AUTHENTICATION_REQUIRED',
+    );
+    await ipcMain.invoke('clinic-host-poc:login', trustedEvent, { username: 'manager', password: 'secret' });
+
+    const queryResult = await ipcMain.invoke(
+      'clinic-host-poc:query',
+      trustedEvent,
+      'patient.directory.list',
+      { criteria: { search: 'Test' }, page: { limit: 10 } },
+    );
+    assert.deepEqual(queryResult, queryResponse);
+    assert.deepEqual(calls[0], {
+      kind: 'query',
+      queryId: 'patient.directory.list',
+      options: { criteria: { search: 'Test' }, page: { limit: 10 } },
+    });
+
+    const idempotencyKey = '1ca64bcb-8b14-44b3-b59f-f33b9fc10de2';
+    const commandResult = await ipcMain.invoke(
+      'clinic-host-poc:command',
+      trustedEvent,
+      'patient.profile.create',
+      { idempotencyKey, payload: { firstName: 'Test', lastName: 'Patient' } },
+    );
+    assert.deepEqual(commandResult, commandResponse);
+    assert.deepEqual(calls[1], {
+      kind: 'command',
+      commandId: 'patient.profile.create',
+      options: {
+        idempotencyKey,
+        payload: { firstName: 'Test', lastName: 'Patient' },
+      },
+    });
+    assert.equal(JSON.stringify(queryResult).includes('main-process-only-token'), false);
+    assert.equal(JSON.stringify(commandResult).includes('main-process-only-token'), false);
+  } finally {
+    bridge.dispose();
+  }
+  assert.equal(closeCount, 1);
+});
+
+test('Host POC query and command IPC reject forged fields, malformed envelopes and untrusted senders', async () => {
+  let queryCalls = 0;
+  let commandCalls = 0;
+  let loaded = 0;
+  const fakeClient = {
+    async login() { return safeSession; },
+    async getSession() { return safeSession; },
+    async query() { queryCalls += 1; return { version: 1, queryId: 'patient.directory.list', items: [], page: { limit: 50, nextCursor: null } }; },
+    async command(commandId) { commandCalls += 1; return { version: 1, commandId, result: {} }; },
+    async logout() { return true; },
+    close() {},
+  };
+  const { ipcMain, bridge } = makeBridge({ loadClient: async () => { loaded += 1; return fakeClient; } });
+  try {
+    await assert.rejects(
+      () => ipcMain.invoke('clinic-host-poc:query', untrustedEvent, 'patient.directory.list', {}),
+      (error) => error instanceof HostPocBridgeError && error.code === 'UNTRUSTED_RENDERER',
+    );
+    await ipcMain.invoke('clinic-host-poc:login', trustedEvent, { username: 'manager', password: 'secret' });
+
+    const invalidQueries = [
+      ['Patient.directory.list', {}],
+      ['patient.directory.list', { deviceId: 'forged' }],
+      ['patient.directory.list', { criteria: [], page: {} }],
+      ['patient.directory.list', { criteria: {}, page: { limit: 101 } }],
+      ['patient.directory.list', { criteria: {}, page: { offset: 1 } }],
+    ];
+    for (const [queryId, options] of invalidQueries) {
+      await assert.rejects(
+        () => ipcMain.invoke('clinic-host-poc:query', trustedEvent, queryId, options),
+        (error) => error instanceof HostPocBridgeError,
+      );
+    }
+
+    const invalidCommands = [
+      ['Patient.profile.create', { idempotencyKey: '1ca64bcb-8b14-44b3-b59f-f33b9fc10de2', payload: {} }],
+      ['patient.profile.create', { idempotencyKey: 'not-a-uuid', payload: {} }],
+      ['patient.profile.create', { idempotencyKey: '1ca64bcb-8b14-44b3-b59f-f33b9fc10de2', payload: [], permissionId: 'forged' }],
+      ['patient.profile.create', { idempotencyKey: '1ca64bcb-8b14-44b3-b59f-f33b9fc10de2', payload: { nested: undefined } }],
+    ];
+    for (const [commandId, options] of invalidCommands) {
+      await assert.rejects(
+        () => ipcMain.invoke('clinic-host-poc:command', trustedEvent, commandId, options),
+        (error) => error instanceof HostPocBridgeError,
+      );
+    }
+    assert.equal(queryCalls, 0);
+    assert.equal(commandCalls, 0);
+    assert.equal(loaded, 1);
+  } finally {
+    bridge.dispose();
+  }
+});
+
+test('Host POC clears the Client and session after an authorization-expiry response to a query', async () => {
+  let queryCalls = 0;
+  let closeCount = 0;
+  const fakeClient = {
+    async login() { return safeSession; },
+    async getSession() { return safeSession; },
+    async query() {
+      queryCalls += 1;
+      throw Object.assign(new Error('expired'), { status: 401, code: 'AUTHENTICATION_REQUIRED' });
+    },
+    async command(commandId) { return { version: 1, commandId, result: {} }; },
+    async logout() { return true; },
+    close() { closeCount += 1; },
+  };
+  const { ipcMain, bridge } = makeBridge({ loadClient: async () => fakeClient });
+  try {
+    await ipcMain.invoke('clinic-host-poc:login', trustedEvent, { username: 'manager', password: 'secret' });
+    await assert.rejects(
+      () => ipcMain.invoke('clinic-host-poc:query', trustedEvent, 'patient.directory.list', {}),
+      (error) => error instanceof HostPocBridgeError && error.code === 'AUTHENTICATION_REQUIRED',
+    );
+    assert.equal(queryCalls, 1);
+    assert.equal(closeCount, 1);
+    assert.deepEqual(await ipcMain.invoke('clinic-host-poc:status', trustedEvent), {
+      enabled: true,
+      configured: true,
+      authenticated: false,
+    });
+    await assert.rejects(
+      () => ipcMain.invoke('clinic-host-poc:command', trustedEvent, 'patient.profile.create', {
+        idempotencyKey: '1ca64bcb-8b14-44b3-b59f-f33b9fc10de2',
+        payload: {},
+      }),
+      (error) => error instanceof HostPocBridgeError && error.code === 'AUTHENTICATION_REQUIRED',
+    );
+    assert.equal(queryCalls, 1);
+  } finally {
+    bridge.dispose();
+  }
+});
+
 test('Host POC rejects renderer-supplied identity, permission and URL fields', async () => {
   let loaded = 0;
   const { ipcMain, bridge } = makeBridge({
@@ -244,6 +416,8 @@ test('Host POC clears the in-memory Client session when the Host rejects the ses
   const fakeClient = {
     async login() { return safeSession; },
     async getSession() { throw Object.assign(new Error('expired'), { status: 401 }); },
+    async query() { throw Object.assign(new Error('expired'), { status: 401, code: 'AUTHENTICATION_REQUIRED' }); },
+    async command(commandId) { return { version: 1, commandId, result: {} }; },
     async logout() { return true; },
     close() { closeCount += 1; },
   };
@@ -281,6 +455,8 @@ test('Host POC bridge closes a Client that finishes loading after disposal', asy
   resolveClient({
     async login() { throw new Error('must not be called after disposal'); },
     async getSession() { return safeSession; },
+    async query() { return { version: 1, queryId: 'patient.directory.list', items: [], page: { limit: 50, nextCursor: null } }; },
+    async command(commandId) { return { version: 1, commandId, result: {} }; },
     async logout() { return true; },
     close() { closeCount += 1; },
   });
@@ -296,6 +472,8 @@ test('Host POC bridge disposal closes the in-memory Client and rejects later cal
   const fakeClient = {
     async login() { return safeSession; },
     async getSession() { return safeSession; },
+    async query() { return { version: 1, queryId: 'patient.directory.list', items: [], page: { limit: 50, nextCursor: null } }; },
+    async command(commandId) { return { version: 1, commandId, result: {} }; },
     async logout() { return true; },
     close() { closeCount += 1; },
   };
