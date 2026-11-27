@@ -211,7 +211,6 @@ async function createPatient({ client, payload }) {
     entityId: row.patient_id,
     fileNumber: row.file_number,
     registrationDateJalali: row.registration_date_jalali,
-    registrationDateGregorian: row.registration_date_gregorian,
     firstName: row.first_name,
     lastName: row.last_name,
   };
