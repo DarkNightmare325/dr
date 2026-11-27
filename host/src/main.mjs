@@ -1,14 +1,19 @@
 import { loadConfig } from './config.mjs';
 import { createHostServer } from './host-server.mjs';
 import { createPostgresPool } from './postgres.mjs';
+import { loadHostTlsIdentity } from './security/host-tls-identity.mjs';
 
 const config = loadConfig();
+// Production Host startup is HTTPS-only: missing, expired or damaged TLS identity
+// prevents the server from listening rather than falling back to plain HTTP.
+const tlsIdentity = await loadHostTlsIdentity({ filePath: config.host.tlsIdentityFile });
 const pool = createPostgresPool(config.postgres);
 pool.on('error', (error) => {
   process.stderr.write(`[host] PostgreSQL pool error: ${error.code || 'UNKNOWN'}\n`);
 });
 const server = createHostServer({
   pool,
+  tlsOptions: tlsIdentity,
   onReadinessFailure: () => process.stderr.write('[host] database readiness check failed\n'),
 });
 
@@ -38,7 +43,7 @@ process.once('SIGINT', () => { void shutdown('SIGINT'); });
 process.once('SIGTERM', () => { void shutdown('SIGTERM'); });
 
 server.listen(config.host.port, config.host.bindAddress, () => {
-  process.stdout.write(`[host] listening on ${config.host.bindAddress}:${config.host.port}\n`);
+  process.stdout.write(`[host] HTTPS listening on ${config.host.bindAddress}:${config.host.port}\n`);
 });
 
 server.on('error', (error) => {
