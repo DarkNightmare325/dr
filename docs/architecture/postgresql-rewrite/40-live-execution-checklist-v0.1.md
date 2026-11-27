@@ -82,7 +82,7 @@ A check mark is never awarded for a document alone where the item requires worki
 - [ ] **39.** Installment plans, downpayments/prepayments, schedules and payment allocations are implemented without double counting.
 - [ ] **40.** Claim workflow, review/closure, insurer receipts and insurer receivable reconciliation are implemented.
 - [~] **41.** Partial Host implementation exists: compensation terms, shift entry with multi-doctor assignment counting, append-only shift correction events, payroll adjustments, period issuance, payslip snapshots and employee payments. Staff/assistant profile CRUD, shift approval workflow, UI, payroll PDF and owner verification remain open.
-- [~] **42.** Commission rate/accrual/payment schema and append-only ledger exist, but effective-rate management commands, source-basis accrual calculation, quarterly/monthly bucket generation, payment allocation/reconciliation and UI remain open. Fixed-plus-commission payroll issuance is deliberately blocked until these are implemented.
+- [~] **42.** Commission rate/accrual/payment schema and append-only ledger exist; manager-only effective-dated rate-history creation is now registered and rejects overlapping ranges. Source-basis accrual calculation, quarterly/monthly bucket generation, payment allocation/reconciliation and UI remain open. Fixed-plus-commission payroll issuance is deliberately blocked until these are implemented.
 - [ ] **43.** Inventory catalogue, opening balances and auditable inbound/outbound stock movements are implemented.
 - [ ] **44.** Expenses, workday open/close/reopen and accounting summaries are implemented.
 - [ ] **45.** Dashboards, reports, previews, print/export and the required PDF forms are implemented with permission-safe projections.
@@ -197,3 +197,6 @@ New implementation evidence since the last checklist snapshot:
 - Unit tests were added for period creation/issuance, partial payroll payments, compensation terms, adjustments, multi-doctor shifts and shift correction.
 
 **Validation status:** none of these new payroll tests or migrations have been executed against PostgreSQL in this increment. This is implementation evidence only, not verified checklist closure. Existing owner-verified PostgreSQL 18 evidence remains tied to the earlier exact commit recorded above.
+
+
+Additional item 42 evidence after the latest payroll increment: `payroll.doctor.commission.manage` rate-history command is registered, validates the three bucket percentages and schedules, records insurance basis and actor snapshot, and serializes rate-history writes by locking the doctor row. Its unit tests are added but not run. This does not close item 42.
