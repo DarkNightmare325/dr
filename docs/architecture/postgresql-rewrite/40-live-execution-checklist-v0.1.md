@@ -20,8 +20,9 @@ A check mark is never awarded for a document alone where the item requires worki
 - Last owner-verified test baseline: `17527e9b100d9b1520595ec516a389bde9aaf9e6` (Windows + PostgreSQL 18 owner run PASSED on 2026-11-27)
 - Current implementation increment: isolated Host Preview Electron client, NSIS build configuration and guarded Windows installation orchestration; owner build/install acceptance pending
 - Checklist closure: **23 / 60 items verified (38%)**
-- In progress: **6 items** (02, 09, 24, 25, 34, 57)
-- Not started: **31 items**
+- In progress: **8 items** (02, 09, 24, 25, 34, 41, 42, 57)
+- Not started: **29 items**
+- The latest payroll implementation increment moved items 41 and 42 from NOT STARTED to IN PROGRESS. Neither item is closed: staff directory/profile workflows remain incomplete; doctor commission rate/accrual/payment command workflows and reconciliation remain incomplete.
 - Item 34 now includes owner-validated patient creation, server-generated Jalali registration date, atomic file numbering, duplicate-NID rejection, and transactional audit/idempotency. Patient editing, ordinary-user resource scopes and the remaining patient workflows are open.
 - A separate Host Preview sample is being prepared for real owner feedback. It is not the current SQLite application, not a data cutover, and not a sales-ready product.
 - The percentage is the count of checklist deliverables closed, with each line counted once. It is not an effort-weighted estimate and does **not** mean the product is 35% sale-ready. Business modules, migration, installer and final acceptance are still outstanding.
@@ -80,8 +81,8 @@ A check mark is never awarded for a document alone where the item requires worki
 - [ ] **38.** Patient receipts, discounts, zero receipts, patient ledger, debt/credit, overpayment and reversals are implemented without manual balance editing.
 - [ ] **39.** Installment plans, downpayments/prepayments, schedules and payment allocations are implemented without double counting.
 - [ ] **40.** Claim workflow, review/closure, insurer receipts and insurer receivable reconciliation are implemented.
-- [ ] **41.** Staff/assistant profiles, multi-doctor shift counting, attendance, compensation terms and payroll adjustments are implemented.
-- [ ] **42.** Doctor commission accrual, quarterly/periodic buckets, receipt allocation and payment history are implemented.
+- [~] **41.** Partial Host implementation exists: compensation terms, shift entry with multi-doctor assignment counting, append-only shift correction events, payroll adjustments, period issuance, payslip snapshots and employee payments. Staff/assistant profile CRUD, shift approval workflow, UI, payroll PDF and owner verification remain open.
+- [~] **42.** Commission rate/accrual/payment schema and append-only ledger exist, but effective-rate management commands, source-basis accrual calculation, quarterly/monthly bucket generation, payment allocation/reconciliation and UI remain open. Fixed-plus-commission payroll issuance is deliberately blocked until these are implemented.
 - [ ] **43.** Inventory catalogue, opening balances and auditable inbound/outbound stock movements are implemented.
 - [ ] **44.** Expenses, workday open/close/reopen and accounting summaries are implemented.
 - [ ] **45.** Dashboards, reports, previews, print/export and the required PDF forms are implemented with permission-safe projections.
@@ -181,3 +182,18 @@ Owner ran `npm run test:postgres:local` from the isolated Windows worktree:
 
 After this directory slice passes owner validation, build the typed Host command HTTP boundary and its idempotent signed request handling, then add Manager-scoped patient creation with transactional `patient_file_number` allocation. Do not expose patient writes until the command route and atomicity/failure tests pass. R-07 remains a separate scope decision; no ordinary-account patient access is inferred.
 Every batch closes its code, affected tests and execution-log entry before moving on. Previously passed install/login evidence is reused unless the artifact or test path changes.
+
+
+## Latest payroll implementation increment — 2026-11-27
+
+Branch: `implementation/postgresql-host-poc-20261127`
+
+New implementation evidence since the last checklist snapshot:
+- Manager-scoped commands now create compensation terms, shifts, payroll adjustments, payroll periods, issue immutable payroll statements and record employee payments.
+- Monthly, hourly and per-shift calculation paths use integer Rial arithmetic; approved shifts only are counted. One assistant assigned to two doctors counts as two paid shift units.
+- Overtime, additions and deductions are included in statement calculation. Issuance fails closed for missing or mid-period-changing compensation, empty staff sets, excessive deductions and the unimplemented fixed-plus-commission model.
+- Shift corrections are append-only void events; shifts belonging to issued/closed periods cannot be voided.
+- Migrations 0042 and 0043 add shift correction events and immutable compensation history.
+- Unit tests were added for period creation/issuance, partial payroll payments, compensation terms, adjustments, multi-doctor shifts and shift correction.
+
+**Validation status:** none of these new payroll tests or migrations have been executed against PostgreSQL in this increment. This is implementation evidence only, not verified checklist closure. Existing owner-verified PostgreSQL 18 evidence remains tied to the earlier exact commit recorded above.
