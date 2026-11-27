@@ -139,7 +139,7 @@ async function issuePeriod({ client, actor, payload }) {
     'sum(CASE WHEN x.attendance_state IN (\'present\',\'late\') ' +
     'THEN CASE WHEN a.assignment_count > 0 THEN a.assignment_count ELSE 1 END ELSE 0 END) AS shift_units, ' +
     'sum(CASE WHEN x.attendance_state IN (\'present\',\'late\') THEN ' +
-    'extract(epoch FROM ((CASE WHEN x.end_time_local <= x.start_time_local THEN x.end_time_local + interval \'24 hours\' ELSE x.end_time_local END) - x.start_time_local))/60 ELSE 0 END) AS worked_minutes, ' +
+    'floor(extract(epoch FROM ((CASE WHEN x.end_time_local <= x.start_time_local THEN x.end_time_local + interval \'24 hours\' ELSE x.end_time_local END) - x.start_time_local))/60)::bigint ELSE 0 END) AS worked_minutes, ' +
     'sum(CASE WHEN x.attendance_state IN (\'present\',\'late\') THEN x.overtime_minutes ELSE 0 END) AS overtime_minutes ' +
     'FROM dr.staff_shifts x LEFT JOIN LATERAL (SELECT count(*)::integer AS assignment_count ' +
     'FROM dr.shift_doctor_assignments d WHERE d.shift_id=x.id) a ON TRUE ' +
