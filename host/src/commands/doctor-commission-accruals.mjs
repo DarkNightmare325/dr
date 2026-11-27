@@ -102,8 +102,8 @@ export function registerDoctorCommissionAccrualCommand(registry) {
         const calculated = commissionAmount(basis, row.applied_rate);
         const sourceVersion = 'commission-v1:' + row.treatment_id + ':' + row.rate_id + ':' + row.source_ref;
         const result = await client.query(
-          'INSERT INTO dr.doctor_commission_accruals (id,doctor_staff_id,bucket_code,period_key,basis_amount_rial,applied_rate,calculated_amount_rial,source_version,state) VALUES ($1::uuid,$2::uuid,$3,$4,$5::bigint,$6::numeric,$7::bigint,$8,\'accrued\') ON CONFLICT (doctor_staff_id,bucket_code,period_key,source_version) DO NOTHING',
-          [randomUUID(), row.doctor_staff_id, row.bucket_code, payload.periodKey, basis.toString(), row.applied_rate, calculated.toString(), sourceVersion],
+          'INSERT INTO dr.doctor_commission_accruals (id,doctor_staff_id,bucket_code,period_key,basis_amount_rial,applied_rate,calculated_amount_rial,source_version,state,payout_cadence) VALUES ($1::uuid,$2::uuid,$3,$4,$5::bigint,$6::numeric,$7::bigint,$8,\'accrued\',$9)',
+          [randomUUID(), row.doctor_staff_id, row.bucket_code, payload.periodKey, basis.toString(), row.applied_rate, calculated.toString(), sourceVersion, row.payout_cadence],
         );
         if (result.rowCount === 1) {
           inserted += 1;
