@@ -154,3 +154,26 @@ test('commission payment reversal is manager-only, reasoned, append-only and sup
   await assert.rejects(command.operation({client:makeClient(),actor,payload:{...base,reason:'bad\nreason'}}),
     {code:'INVALID_COMMISSION_REVERSAL_REASON'});
 });
+
+test('commission payout cannot mix free, franchise and insurance buckets in one payment',async()=>{
+  const registry=new Map();
+  registerDoctorCommissionCommands(registry);
+  const command=registry.get('payroll.doctor.commission.pay');
+  const ids=[
+    '33333333-3333-4333-8333-333333333341',
+    '33333333-3333-4333-8333-333333333342',
+  ];
+  const client={query:async(sql,params)=>{
+    if(sql.includes('FROM dr.staff_members')) return {rowCount:1,rows:[{id:doctorId,full_name:'دکتر نمونه'}]};
+    if(sql.includes('FROM dr.doctor_commission_accruals WHERE')) return {rowCount:1,rows:[{
+      id:params[0],doctor_staff_id:doctorId,bucket_code:params[0]===ids[0]?'free':'franchise',
+      period_key:'1405-02',payout_cadence:'monthly',calculated_amount_rial:'10000',
+    }]};
+    if(sql.includes('AS paid FROM')) return {rowCount:1,rows:[{paid:'0'}]};
+    return {rowCount:1,rows:[]};
+  }};
+  await assert.rejects(command.operation({client,actor:{userId:actor.userId,displayName:'مدیر'},payload:{
+    doctorStaffId:doctorId,periodKey:'1405-02',paymentDateJalali:'1405-02-25',
+    amountRial:'20000',method:'transfer',allocations:ids.map(accrualId=>({accrualId,amountRial:'10000'})),
+  }}),{code:'MIXED_COMMISSION_PAYOUT_BUCKETS'});
+});
