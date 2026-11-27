@@ -8,6 +8,9 @@ import { tmpdir } from 'node:os';
 import { createServer as createTcpServer } from 'node:net';
 import https from 'node:https';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { registerHostPocIdentityBridge } = require('../../electron/host-poc-bridge.cjs');
 import path from 'node:path';
 import { loadConfig } from '../src/config.mjs';
 import { runMigrations } from '../src/migrate.mjs';
@@ -17,7 +20,6 @@ import { createHostTrustBundle, createPinnedHttpsAgent } from '../src/security/h
 import { provisionHostTlsIdentity } from '../src/security/host-tls-identity.mjs';
 import {
   completeDeviceEnrollment as completeClientDeviceEnrollment,
-  createHostIdentityClientFromFiles,
   HostIdentityClient,
 } from '../src/client/identity-client.mjs';
 import { saveDeviceKeyPair } from '../src/security/device-key-store.mjs';
@@ -1302,7 +1304,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       const processTrustBundlePath = path.join(processClientDirectory, 'host-trust.json');
       let processHost = null;
       let processPinnedAgent = null;
-      let processClient = null;
+      let processBridge = null;
       try {
         await provisionHostTlsIdentity({ filePath: processIdentityPath });
         const processIdentityRecord = JSON.parse(await readFile(processIdentityPath, 'utf8'));
@@ -1367,29 +1369,59 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
           getSpawnError: () => processSpawnError,
         });
 
-        processClient = await createHostIdentityClientFromFiles({
-          baseUrl: processBaseUrl,
-          trustBundleFilePath: processTrustBundlePath,
-          deviceIdentityFilePath: processDeviceIdentityPath,
+        const ipcHandlers = new Map();
+        const ipcMainHarness = {
+          handle(channel, handler) {
+            if (ipcHandlers.has(channel)) throw new Error('Duplicate integration IPC handler: ' + channel);
+            ipcHandlers.set(channel, handler);
+          },
+        };
+        const invokeHostPocIpc = (channel, ...args) => {
+          const handler = ipcHandlers.get(channel);
+          if (!handler) throw new Error('Missing Host POC IPC handler: ' + channel);
+          return handler(Object.freeze({ sender: 'trusted-integration-renderer' }), ...args);
+        };
+        processBridge = registerHostPocIdentityBridge({
+          ipcMain: ipcMainHarness,
+          isTrustedSender: (event) => event?.sender === 'trusted-integration-renderer',
+          env: {
+            DR_HOST_POC_ENABLED: '1',
+            DR_HOST_POC_URL: processBaseUrl,
+            DR_HOST_POC_TRUST_BUNDLE_FILE: processTrustBundlePath,
+            DR_HOST_POC_DEVICE_IDENTITY_FILE: processDeviceIdentityPath,
+          },
+          getUserDataPath: () => processClientDirectory,
+          expectedHostUrl: processBaseUrl,
         });
-        const processSession = await processClient.login({
+        assert.deepEqual(await invokeHostPocIpc('clinic-host-poc:status'), {
+          enabled: true,
+          configured: true,
+          authenticated: false,
+        });
+        const processSession = await invokeHostPocIpc('clinic-host-poc:login', {
           username: 'ClinicOwner',
           password: initialManagerPassword,
         });
         assert.equal(processSession.userId, firstRun.managerUserId);
         assert.equal(processSession.deviceId, initialDeviceId);
         assert.equal(processSession.isManager, true);
-        const processSessionView = await processClient.getSession();
+        assert.equal(Object.hasOwn(processSession, 'accessToken'), false);
+        const processSessionView = await invokeHostPocIpc('clinic-host-poc:session');
         assert.equal(processSessionView.sessionId, processSession.sessionId);
-        assert.equal(await processClient.logout(), true);
+        assert.equal(await invokeHostPocIpc('clinic-host-poc:logout'), true);
+        assert.deepEqual(await invokeHostPocIpc('clinic-host-poc:status'), {
+          enabled: true,
+          configured: true,
+          authenticated: false,
+        });
         const persistedProcessLogout = await pool.query(
           'SELECT revoked_at IS NOT NULL AS revoked FROM dr.user_sessions WHERE session_id = $1',
           [processSession.sessionId],
         );
         assert.equal(persistedProcessLogout.rows[0].revoked, true);
-        assert.match(processOutput, /HTTPS listening on 127\.0\.0\.1:/);
+        assert.match(processOutput, /HTTPS listening on 127\\.0\\.0\\.1:/);
       } finally {
-        processClient?.close();
+        processBridge?.dispose();
         processPinnedAgent?.destroy();
         if (processHost) {
           const shutdownResult = await stopHostChildProcess(processHost);

@@ -20,22 +20,36 @@ class HostPocBridgeError extends Error {
   }
 }
 
-function resolveConfiguration({ env = process.env, getUserDataPath }) {
+function resolveConfiguration({ env = process.env, getUserDataPath, expectedHostUrl = DEFAULT_HOST_URL }) {
   if (env.DR_HOST_POC_ENABLED !== '1') {
     return { enabled: false, error: null, baseUrl: null, trustBundleFilePath: null, deviceIdentityFilePath: null };
   }
 
   try {
-    const baseUrl = new URL(env.DR_HOST_POC_URL || DEFAULT_HOST_URL);
+    // The expected origin is supplied only by trusted Main-process code. Production
+    // keeps the fixed port; integration tests may bind a random loopback port.
+    const expectedUrl = new URL(expectedHostUrl);
+    if (expectedUrl.protocol !== 'https:'
+      || expectedUrl.hostname !== '127.0.0.1'
+      || !expectedUrl.port
+      || (expectedUrl.pathname !== '' && expectedUrl.pathname !== '/')
+      || expectedUrl.username
+      || expectedUrl.password
+      || expectedUrl.search
+      || expectedUrl.hash) {
+      throw new Error('Expected Host URL is outside the loopback-only POC boundary.');
+    }
+
+    const baseUrl = new URL(env.DR_HOST_POC_URL || expectedUrl.origin);
     if (baseUrl.protocol !== 'https:'
       || baseUrl.hostname !== '127.0.0.1'
-      || baseUrl.port !== '48321'
+      || baseUrl.origin !== expectedUrl.origin
       || (baseUrl.pathname !== '' && baseUrl.pathname !== '/')
       || baseUrl.username
       || baseUrl.password
       || baseUrl.search
       || baseUrl.hash) {
-      throw new Error('Host URL is outside the loopback-only POC boundary.');
+      throw new Error('Host URL does not match the trusted loopback Host origin.');
     }
 
     if (typeof getUserDataPath !== 'function') throw new Error('User data path resolver is required.');
@@ -111,13 +125,14 @@ function registerHostPocIdentityBridge({
   env = process.env,
   getUserDataPath,
   loadClient,
+  expectedHostUrl = DEFAULT_HOST_URL,
   onError = () => {},
 } = {}) {
   if (!ipcMain || typeof ipcMain.handle !== 'function') throw new TypeError('Electron ipcMain.handle is required.');
   if (typeof isTrustedSender !== 'function') throw new TypeError('A trusted-renderer predicate is required.');
   if (loadClient !== undefined && typeof loadClient !== 'function') throw new TypeError('loadClient must be a function.');
 
-  const config = resolveConfiguration({ env, getUserDataPath });
+  const config = resolveConfiguration({ env, getUserDataPath, expectedHostUrl });
   let client = null;
   let clientPromise = null;
   let currentSession = null;

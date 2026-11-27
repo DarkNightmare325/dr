@@ -32,7 +32,7 @@ const safeSession = Object.freeze({
   isManager: true,
 });
 
-function makeBridge({ enabled = true, env = {}, isTrustedSender = () => true, loadClient } = {}) {
+function makeBridge({ enabled = true, env = {}, isTrustedSender = () => true, loadClient, expectedHostUrl } = {}) {
   const ipcMain = createIpcHarness();
   const bridge = registerHostPocIdentityBridge({
     ipcMain,
@@ -43,6 +43,7 @@ function makeBridge({ enabled = true, env = {}, isTrustedSender = () => true, lo
     },
     getUserDataPath: () => path.resolve('test-user-data'),
     loadClient,
+    expectedHostUrl,
   });
   return { ipcMain, bridge };
 }
@@ -107,6 +108,43 @@ test('Host POC configuration cannot target LAN, plain HTTP or another port', asy
       );
     } finally {
       bridge.dispose();
+    }
+  }
+});
+
+test('Host POC test origin override accepts only its exact trusted loopback HTTPS origin', async () => {
+  const expectedHostUrl = 'https://127.0.0.1:49213';
+  const accepted = makeBridge({
+    expectedHostUrl,
+    env: { DR_HOST_POC_URL: expectedHostUrl },
+  });
+  try {
+    assert.deepEqual(await accepted.ipcMain.invoke('clinic-host-poc:status', trustedEvent), {
+      enabled: true,
+      configured: true,
+      authenticated: false,
+    });
+  } finally {
+    accepted.bridge.dispose();
+  }
+
+  for (const invalidExpectedHostUrl of [
+    'http://127.0.0.1:49213',
+    'https://192.168.1.10:49213',
+    'https://localhost:49213',
+  ]) {
+    const invalid = makeBridge({
+      expectedHostUrl: invalidExpectedHostUrl,
+      env: { DR_HOST_POC_URL: invalidExpectedHostUrl },
+    });
+    try {
+      assert.deepEqual(await invalid.ipcMain.invoke('clinic-host-poc:status', trustedEvent), {
+        enabled: true,
+        configured: false,
+        authenticated: false,
+      });
+    } finally {
+      invalid.bridge.dispose();
     }
   }
 });
