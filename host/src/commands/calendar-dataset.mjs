@@ -22,7 +22,7 @@ async function refreshCalendarDataset({ client, actor, payload }) {
 
   const feedTemplate = process.env.DR_CALENDAR_FEED_URL;
   const publicKeyPem = process.env.DR_CALENDAR_PUBLIC_KEY_PEM;
-  if (typeof feedTemplate !== 'string' || (feedTemplate.match(/\\{year\\}/g) || []).length !== 1
+  if (typeof feedTemplate !== 'string' || (feedTemplate.match(/\{year\}/g) || []).length !== 1
     || typeof publicKeyPem !== 'string' || !publicKeyPem.includes('BEGIN PUBLIC KEY')) {
     fail('CALENDAR_UPDATES_NOT_CONFIGURED', 503);
   }
@@ -61,7 +61,7 @@ async function refreshCalendarDataset({ client, actor, payload }) {
       [datasetId],
     );
     const expectedEvents = new Set(calendar.events.map((event) =>
-      event.date + '\\u0000' + event.title + '\\u0000' + event.type));
+      event.date + '\u0000' + event.title + '\\u0000' + event.type));
     const sameEvents = stored.rowCount === calendar.events.length && stored.rows.every((row) =>
       expectedEvents.has(row.date + '\\u0000' + row.title + '\\u0000' + row.type));
     if (!sameEvents) fail('CALENDAR_REVISION_IMMUTABLE_CONFLICT', 409);
