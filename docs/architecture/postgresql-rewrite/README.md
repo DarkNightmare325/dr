@@ -60,6 +60,9 @@ Implementation evidence is recorded only against the dedicated POC branch and di
 | [38 — PostgreSQL Host POC foundation execution log](38-poc-host-foundation-execution-log-v0.1.md) | Records the committed Host foundation, local test evidence, blocked Actions runner attempt and remaining PostgreSQL verification gates |
 | [40 — Live PostgreSQL rewrite execution checklist](40-live-execution-checklist-v0.1.md) | One 60-item, evidence-backed status board for implementation batches, verified work and sale-readiness gates |
 | [39 — Three deployment profiles and installer contract](39-three-deployment-profiles-and-installer-contract-v0.1.md) | Formalizes Standalone, Host + Client on the primary laptop, and Dedicated Host + remote Clients, including profile transitions and install acceptance tests |
+| [41 — Canonical PostgreSQL schema and complete field dictionary v0.2](41-canonical-postgresql-schema-and-field-dictionary-v0.2.md) | Full relational table/column dictionary, keys, types, nullability, security metadata and credential separation. |
+| [42 — Canonical Host query/command and access matrix v0.1](42-canonical-host-query-command-access-matrix-v0.1.md) | All 159 Host operations, one exact permission each, read/write table sets, data scopes and default role presets. |
+| [43 — PostgreSQL query and transaction patterns v0.1](43-postgresql-query-and-transaction-patterns-v0.1.md) | Parameterized SQL patterns for patients, appointments, treatment, finance, insurance, payroll, inventory, reports and administration. |
 
 ## Confirmed authorization decisions
 
