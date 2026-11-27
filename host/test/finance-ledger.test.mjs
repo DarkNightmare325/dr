@@ -261,7 +261,7 @@ test('treatment financial posting rejects a discount larger than patient share',
     client: { query: async (sql) => sql.includes('FROM dr.treatment_events')
       ? { rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'A', status: 'performed', performed_service_name_snapshot: 'درمان' }] }
       : sql.includes('FROM dr.patients') ? { rowCount: 1, rows: [{ id: patientId }] } : { rowCount: 0, rows: [] },
-  }), (error) => error.code === 'TREATMENT_DISCOUNT_EXCEEDS_PATIENT_SHARE');
+  } }), (error) => error.code === 'TREATMENT_DISCOUNT_EXCEEDS_PATIENT_SHARE');
 });
 
 test('insurer settlement business date reconciliation is manager-only and append-only',async()=>{
