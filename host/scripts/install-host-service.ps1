@@ -55,8 +55,8 @@ $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
   throw 'Run this installer from an elevated Windows PowerShell terminal (Run as administrator).'
 }
-if ($DatabaseName -eq 'dr_host_integration_poc'
-  -or ($DatabaseName -notlike '*_poc' -and $DatabaseName -notlike '*_test')) {
+if ($DatabaseName -eq 'dr_host_integration_poc' -or
+    ($DatabaseName -notlike '*_poc' -and $DatabaseName -notlike '*_test')) {
   throw 'The POC Windows service may target only a disposable database ending in _poc or _test (never the integration-test database).'
 }
 if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {
@@ -187,8 +187,8 @@ try {
       }
     }
   }
-  if (-not (Test-Path -LiteralPath $identityPath -PathType Leaf)
-    -or -not (Test-Path -LiteralPath $trustBundlePath -PathType Leaf)) {
+  if (-not (Test-Path -LiteralPath $identityPath -PathType Leaf) -or
+    -not (Test-Path -LiteralPath $trustBundlePath -PathType Leaf)) {
     throw 'The Host TLS identity or public trust bundle is missing.'
   }
   Grant-PathAccess $tlsDirectory "$($serviceAccount):(OI)(CI)(RX)" -Recursive
