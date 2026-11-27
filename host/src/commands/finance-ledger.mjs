@@ -20,7 +20,7 @@ function nonNegativeRial(value, code) {
 }
 function optionalText(value, code, max) {
   if (value === undefined || value === null || value === '') return null;
-  if (typeof value !== 'string' || value.trim().length > max || /[\\u0000-\\u001f\\u007f]/.test(value)) fail(code);
+  if (typeof value !== 'string' || value.trim().length > max || /[\u0000-\u001f\u007f]/.test(value)) fail(code);
   return value.trim() || null;
 }
 function register(registry, id, operation) {
