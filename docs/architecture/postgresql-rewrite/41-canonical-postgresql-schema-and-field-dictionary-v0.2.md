@@ -216,3 +216,7 @@ The final installer creates a fixed database automatically and generates unique 
 ### Doctor commission payment reversals (migration 0052)
 
 `dr.doctor_commission_payments.payment_model` adds the `reversal` model and `reversal_reason` field. Reversal rows are immutable payment records; their allocation rows reference the exact original payment allocation through `reverses_allocation_id`. A reversal may be partial but cannot exceed the unreversed remainder. Existing payment and allocation rows are not edited or deleted.
+
+### Insurer settlement date reconciliation (migration 0053)
+
+`dr.insurer_settlement_date_reconciliations` is an append-only event history. A Manager records or corrects the actual Jalali/Gregorian business date with a reason and actor snapshot. Commission accrual generation uses the latest event for a settlement and falls back to the original settlement date; settlements with neither remain excluded from collected-only commission until reconciled.
