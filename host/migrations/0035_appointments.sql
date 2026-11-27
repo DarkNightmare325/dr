@@ -33,7 +33,7 @@ CREATE TABLE dr.appointments (
 
 CREATE INDEX appointments_schedule_doctor_date_idx
   ON dr.appointments (doctor_staff_id, appointment_date_gregorian, start_time_local, id)
-  WHERE archived_at_utc IS NULL AND status NOT IN ('cancelled','no_show');
+  WHERE archived_at_utc IS NULL AND status NOT IN ('cancelled','no_show','completed');
 CREATE INDEX appointments_schedule_patient_date_idx
   ON dr.appointments (patient_id, appointment_date_gregorian DESC, start_time_local DESC)
   WHERE patient_id IS NOT NULL;
