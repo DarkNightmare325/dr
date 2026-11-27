@@ -112,6 +112,14 @@ test('insurer receivables are grouped by insurer and returned as IRR strings', a
     criteria: {}, page: { limit: 25 },
     client: { query: async (_sql, params) => {
       assert.equal(params[0], null);
+      if (_sql.includes('FROM dr.insurer_settlements st')) return { rows: [{
+        settlement_id:'623e4567-e89b-12d3-a456-426614174000',
+        insurer_id:'523e4567-e89b-12d3-a456-426614174000',amount_rial:'800000',
+        payment_method:'transfer',payment_reference:'BANK-1',recorded_date_jalali:null,
+        effective_date_jalali:'1405-02-20',reconciliation_reason:'تطبیق رسید',
+        reconciled_by:'مدیر',reconciled_at_utc:'2026-05-10T10:00:00Z',
+        allocated_rial:'750000',unapplied_credit_rial:'50000',
+      }] };
       return { rows: [{ insurer_id: '523e4567-e89b-12d3-a456-426614174000', insurer_name: 'بیمه نمونه', treatment_count: 3, claimed_rial: '2000000', collected_rial: '800000', allocated_to_claims_rial: '750000', outstanding_rial: '1250000', receivable_rial: '1250000', unapplied_credit_rial: '50000' }] };
     } },
   });
@@ -122,6 +130,9 @@ test('insurer receivables are grouped by insurer and returned as IRR strings', a
   assert.equal(result.items[0].unappliedCreditRial, '50000');
   assert.equal(result.items[0].receivableRial, '1250000');
   assert.equal(result.items[0].treatmentCount, 3);
+  assert.equal(result.items[0].settlementHistory[0].effectiveDateJalali,'1405-02-20');
+  assert.equal(result.items[0].settlementHistory[0].reconciliationReason,'تطبیق رسید');
+  assert.equal(result.items[0].settlementHistory[0].allocatedRial,'750000');
 });
 
 test('payment metadata is normalized before being persisted', async () => {
