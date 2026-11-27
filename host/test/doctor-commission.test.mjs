@@ -121,3 +121,36 @@ test('quarterly commission payments require a closed quarter and allow all three
   assert.equal(result.amountRial,'30000');
   assert.equal(result.periodKey,'1405-01');
 });
+
+test('commission payment reversal is manager-only, reasoned, append-only and supports partial reversals',async()=>{
+  const registry=new Map();
+  registerDoctorCommissionCommands(registry);
+  const command=registry.get('payroll.doctor.commission.reverse');
+  const originalPaymentId='44444444-4444-4444-8444-444444444444';
+  const originalAllocationId='55555555-5555-4555-8555-555555555555';
+  assert.equal(await command.assertScope({actor:{isManager:true}}),true);
+  assert.equal(await command.assertScope({actor:{isManager:false}}),false);
+  const makeClient=()=>({query:async(sql,params)=>{
+    if(sql.includes('FROM dr.doctor_commission_payments WHERE')) return {rowCount:1,rows:[{
+      id:originalPaymentId,doctor_staff_id:doctorId,doctor_name_snapshot:'دکتر نمونه',
+      period_key:'1405-02',payment_model:'bucket_allocated',
+    }]};
+    if(sql.includes('FROM dr.doctor_commission_payment_allocations WHERE id=')) return {rowCount:1,rows:[{
+      id:originalAllocationId,payment_id:originalPaymentId,accrual_id:accrualId,
+      bucket_code:'insurance',allocated_amount_rial:'8000',
+    }]};
+    if(sql.includes('AS reversed_amount')) return {rowCount:1,rows:[{reversed_amount:'2000'}]};
+    return {rowCount:1,rows:[]};
+  }});
+  const base={paymentId:originalPaymentId,paymentDateJalali:'1405-03-01',amountRial:'3000',
+    method:'transfer',reason:'اصلاح پرداخت اشتباه',allocations:[{allocationId:originalAllocationId,amountRial:'3000'}]};
+  const result=await command.operation({client:makeClient(),actor,payload:base});
+  assert.equal(result.status,'reversed');
+  assert.equal(result.reversedAmountRial,'3000');
+  const over=await assert.rejects(command.operation({client:makeClient(),actor,payload:{
+    ...base,amountRial:'7000',allocations:[{allocationId:originalAllocationId,amountRial:'7000'}],
+  }}));
+  assert.equal(over.code,'COMMISSION_REVERSAL_EXCEEDS_UNREVERSED_AMOUNT');
+  await assert.rejects(command.operation({client:makeClient(),actor,payload:{...base,reason:'bad\\nreason'}}),
+    {code:'INVALID_COMMISSION_REVERSAL_REASON'});
+});
