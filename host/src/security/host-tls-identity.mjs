@@ -92,9 +92,10 @@ function validateDnsNames(values) {
     }
     return name;
   }))];
-  for (const required of ['localhost', '127.0.0.1']) {
+  for (const required of ['localhost', '127.0.0.1', '::1']) {
     if (!normalized.includes(required)) normalized.push(required);
   }
+  if (normalized.length > 16) throw new TypeError('Host DNS name list exceeds the sixteen-name limit after required loopback names are added.');
   return normalized;
 }
 
@@ -256,8 +257,8 @@ export async function loadHostTlsIdentity({ filePath = defaultHostTlsIdentityFil
   if (now < Date.parse(certificate.validFrom) || now > Date.parse(certificate.validTo)) {
     throw new Error('Host TLS certificate is not currently valid.');
   }
-  if (!certificate.checkHost('localhost') || !certificate.checkIP('127.0.0.1')) {
-    throw new Error('Host TLS certificate must include localhost and 127.0.0.1 for the loopback-only POC listener.');
+  if (!certificate.checkHost('localhost') || !certificate.checkIP('127.0.0.1') || !certificate.checkIP('::1')) {
+    throw new Error('Host TLS certificate must include localhost, 127.0.0.1 and ::1 for the loopback-only POC listener.');
   }
   return Object.freeze({ pfx, passphrase: payload.passphrase, certificatePem: record.certificatePem, certificateSha256: record.certificateSha256, spkiPin: record.spkiPin });
 }
