@@ -40,7 +40,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     assert.equal(target.rows[0].role, 'dr_host_migrator');
     process.stdout.write(
       `[postgres integration] database=${target.rows[0].database} role=${target.rows[0].role} ` +
-      `server=${target.rows[0].server_address}:${target.rows[0].server_port}\\n`,
+      `server=${target.rows[0].server_address}:${target.rows[0].server_port}\n`,
     );
 
     // The integration database is disposable. Reset only its dedicated application
