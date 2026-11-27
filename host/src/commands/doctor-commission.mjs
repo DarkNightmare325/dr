@@ -25,7 +25,7 @@ function cadence(value, code) {
   return value;
 }
 
-function rial(value, code) {
+function quarterStart(periodKey) {\n  const [year, month] = periodKey.split('-').map(Number);\n  const firstMonth = Math.floor((month - 1) / 3) * 3 + 1;\n  return `${year}-${String(firstMonth).padStart(2, '0')}`;\n}\nfunction nextQuarterStart(periodKey) {\n  const [year, month] = periodKey.split('-').map(Number);\n  const nextMonth = Math.floor((month - 1) / 3) * 3 + 4;\n  return nextMonth > 12 ? `${year + 1}-01-01` : `${year}-${String(nextMonth).padStart(2, '0')}-01`;\n}\n\nfunction rial(value, code) {
   const input = typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : value;
   if (typeof input !== 'string' || !/^[1-9][0-9]{0,18}$/.test(input) || BigInt(input) > 9223372036854775807n) fail(code);
   return input;
@@ -49,7 +49,7 @@ export function registerDoctorCommissionPaymentCommand(registry) {
       if (payload.reference != null && (typeof payload.reference !== 'string' || !payload.reference.trim() || payload.reference.trim().length>120)) fail('INVALID_COMMISSION_PAYMENT_REFERENCE');
       if (!Array.isArray(payload.allocations) || payload.allocations.length<1 || payload.allocations.length>100) fail('INVALID_COMMISSION_ALLOCATIONS');
       const seen=new Set(); let allocated=0n;
-      const allocations=[];
+      const allocations=[];\n      let cadenceForPayment=null;
       for (const item of payload.allocations) {
         object(item);
         if (Object.keys(item).some((key)=>!['accrualId','amountRial'].includes(key))) fail('INVALID_COMMISSION_ALLOCATION');
@@ -71,7 +71,7 @@ export function registerDoctorCommissionPaymentCommand(registry) {
           'SELECT id,doctor_staff_id,bucket_code,period_key,calculated_amount_rial::text FROM dr.doctor_commission_accruals WHERE id=$1::uuid FOR UPDATE',
           [allocation.accrualId],
         );
-        if(accrual.rowCount!==1 || accrual.rows[0].doctor_staff_id!==payload.doctorStaffId || accrual.rows[0].period_key!==payload.periodKey) fail('COMMISSION_ACCRUAL_MISMATCH',409);
+        if(accrual.rowCount!==1 || accrual.rows[0].doctor_staff_id!==payload.doctorStaffId) fail('COMMISSION_ACCRUAL_MISMATCH',409);\n        const row=accrual.rows[0];\n        if(!['monthly','quarterly','manual'].includes(row.payout_cadence)) fail('INVALID_STORED_COMMISSION_CADENCE',500);\n        if(cadenceForPayment===null) cadenceForPayment=row.payout_cadence;\n        else if(cadenceForPayment!==row.payout_cadence) fail('MIXED_COMMISSION_PAYOUT_CADENCES',409);\n        if(row.payout_cadence==='quarterly') {\n          if(quarterStart(payload.periodKey)!==payload.periodKey || quarterStart(row.period_key)!==payload.periodKey) fail('COMMISSION_QUARTER_PERIOD_MISMATCH',409);\n          if(paymentDate<nextQuarterStart(payload.periodKey)) fail('COMMISSION_QUARTER_NOT_CLOSED',409);\n        } else if(row.period_key!==payload.periodKey) fail('COMMISSION_ACCRUAL_MISMATCH',409);
         const paid=await client.query(
           'SELECT COALESCE(sum(CASE WHEN x.reverses_allocation_id IS NULL THEN x.allocated_amount_rial ELSE -x.allocated_amount_rial END),0)::text AS paid FROM dr.doctor_commission_payment_allocations x LEFT JOIN dr.doctor_commission_payment_allocations o ON o.id=x.reverses_allocation_id WHERE (x.accrual_id=$1::uuid AND x.reverses_allocation_id IS NULL) OR o.accrual_id=$1::uuid',
           [allocation.accrualId],
