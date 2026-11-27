@@ -16,7 +16,7 @@ export function registerTreatmentPatientHistoryQuery(registry) {
       }
       const result = await client.query(
         'SELECT t.id::text AS treatment_id, t.performed_service_code, t.performed_service_name_snapshot, ' +
-        't.service_date_jalali::text AS service_date_jalali, t.local_time::text AS local_time, ' +
+        't.service_date_jalali::text AS service_date_jalali, t.service_date_gregorian, t.local_time::text AS local_time, ' +
         't.treatment_mode, t.clinical_notes, t.status, t.creator_label_snapshot, ' +
         't.created_at_utc, d.full_name AS doctor_name, a.full_name AS assistant_name, ' +
         'COALESCE(jsonb_agg(jsonb_build_object(\'toothNumber\', s.tooth_number, \'surfaceCode\', s.surface_code)) ' +
@@ -26,7 +26,7 @@ export function registerTreatmentPatientHistoryQuery(registry) {
         'LEFT JOIN dr.treatment_surfaces s ON s.treatment_id = t.id ' +
         'WHERE t.patient_id = $1::uuid AND t.status = \'performed\' ' +
         'AND ($2::boolean OR (t.treatment_mode <> \'D\' AND t.hidden_from_reception = FALSE)) ' +
-        'GROUP BY t.id, d.full_name, a.full_name ORDER BY t.service_date_jalali DESC, t.created_at_utc DESC LIMIT 100',
+        'GROUP BY t.id, d.full_name, a.full_name ORDER BY t.service_date_gregorian DESC, t.created_at_utc DESC LIMIT 100',
         [criteria.patientId, actor?.isManager === true],
       );
       return { items: result.rows.map((row) => ({
