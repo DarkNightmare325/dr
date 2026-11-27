@@ -30,6 +30,8 @@ test('provisions separate non-privileged migrator/runtime roles and isolated met
   assert.deepEqual(result, { roles: ['dr_host_migrator', 'dr_host_runtime'], migrationMetadataSchema: 'dr_meta' });
   assert.equal(fake.statements.filter((item) => item.sql.startsWith('CREATE ROLE')).length, 2);
   assert.equal(fake.statements.some((item) => item.sql.includes('REVOKE CONNECT, TEMPORARY ON DATABASE "dr_host_poc" FROM PUBLIC')), true);
+  assert.equal(fake.statements.some((item) => item.sql.includes('GRANT CREATE ON DATABASE "dr_host_poc" TO dr_host_migrator')), true);
+  assert.equal(fake.statements.some((item) => item.sql.includes('GRANT CREATE ON DATABASE "dr_host_poc" TO dr_host_runtime')), false);
   assert.equal(fake.statements.some((item) => item.sql.includes('CREATE SCHEMA IF NOT EXISTS dr_meta AUTHORIZATION dr_host_migrator')), true);
   assert.equal(fake.statements.some((item) => item.sql.includes('CREATE SCHEMA IF NOT EXISTS dr AUTHORIZATION dr_host_migrator')), true);
 });

@@ -61,7 +61,7 @@ $env:PGPASSWORD=$env:DR_HOST_RUNTIME_PASSWORD
 npm start
 ```
 
-The migration command requires an explicit disposable-database confirmation and a database name ending in `_poc` or `_test`; this is an intentional guard against accidentally migrating live clinic data. The runtime role receives database CONNECT and schema USAGE only; it cannot create tables or read business tables until a later command-specific privilege migration grants the minimum required access. The migration metadata is stored in the separate `dr_meta` schema owned by the migration role. Migrations are checksummed and applied in one transaction while holding a PostgreSQL advisory lock. Editing an already-applied migration causes the runner to stop rather than rewriting history.
+The migration command requires an explicit disposable-database confirmation and a database name ending in `_poc` or `_test`; this is an intentional guard against accidentally migrating live clinic data. The migrator role receives database CREATE so it can create/replace migration-owned schemas in the disposable database. The runtime role receives database CONNECT and schema USAGE only; it cannot create schemas/tables or read business tables until a later command-specific privilege migration grants the minimum required access. The migration metadata is stored in the separate `dr_meta` schema owned by the migration role. Migrations are checksummed and applied in one transaction while holding a PostgreSQL advisory lock. Editing an already-applied migration causes the runner to stop rather than rewriting history.
 
 ## CI and validation boundary
 
