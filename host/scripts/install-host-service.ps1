@@ -302,6 +302,7 @@ try {
   Write-Host ''
   Write-Host 'HOST_SERVICE_INSTALLED_AND_RUNNING'
   Write-Host "Service: $serviceName ($serviceAccount)"
+  Write-Host "Service Node runtime: $((& $runtimeNode --version).Trim())"
   Write-Host "Database: $pgUser@$pgHost/$DatabaseName"
   Write-Host "Host URL: https://127.0.0.1:$hostPort"
   Write-Host "Protected Host identity: $identityPath"
