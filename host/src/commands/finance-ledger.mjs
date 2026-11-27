@@ -111,8 +111,8 @@ async function recordPatientPayment({ client, actor, payload }) {
   await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR UPDATE', [payload.patientId]);
   const id = randomUUID();
   const result = await client.query(
-    "INSERT INTO dr.finance_ledger_entries (id, patient_id, account_type, entry_type, direction, amount_rial, source_key, description_snapshot, created_by_user_id) SELECT $1::uuid, p.id, 'patient_receivable', 'patient_payment', 'credit', $2::bigint, $3, $4, $5::uuid FROM dr.patients p WHERE p.id = $6::uuid AND p.is_active = TRUE RETURNING id::text AS id",
-    [id, amount, 'payment:' + id, 'دریافت وجه (' + payload.method + ')' + (payload.reference ? ' - ' + payload.reference.trim() : ''), actor.userId, payload.patientId],
+    "INSERT INTO dr.finance_ledger_entries (id, patient_id, account_type, entry_type, direction, amount_rial, source_key, description_snapshot, created_by_user_id, payment_method, payment_reference) SELECT $1::uuid, p.id, 'patient_receivable', 'patient_payment', 'credit', $2::bigint, $3, $4, $5::uuid, $6, $7 FROM dr.patients p WHERE p.id = $8::uuid AND p.is_active = TRUE RETURNING id::text AS id",
+    [id, amount, 'payment:' + id, 'دریافت وجه (' + payload.method + ')' + (reference ? ' - ' + reference : ''), actor.userId, payload.method, reference, payload.patientId],
   );
   if (result.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
   let remaining = BigInt(amount);
