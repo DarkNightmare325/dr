@@ -70,7 +70,7 @@ export function verifyCalendarPackage(envelope, publicKeyPem) {
     const identity = event.date + '\u0000' + event.title.trim();
     if (seen.has(identity)) fail('DUPLICATE_CALENDAR_EVENT');
     seen.add(identity);
-    return Object.freeze({ date: event.date, title: event.title.trim(), type: event.type });
+    return Object.freeze({ date: event.date, title: event.title.normalize('NFC').trim(), type: event.type });
   }).sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title, 'fa'));
 
   return Object.freeze({
