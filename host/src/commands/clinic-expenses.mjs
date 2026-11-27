@@ -6,7 +6,7 @@ const METHODS = ['cash','card','transfer','other'];
 const MAX_RIAL = 9223372036854775807n;
 function fail(code, status = 400) { throw new CommandAuthorizationError(code, status); }
 function text(value, min, max, code) {
-  if (typeof value !== 'string' || /[\\u0000-\\u001f\\u007f]/.test(value) || value.trim().length < min || value.trim().length > max) fail(code);
+  if (typeof value !== 'string' || /[\u0000-\u001f\u007f]/.test(value) || value.trim().length < min || value.trim().length > max) fail(code);
   return value.trim();
 }
 function amount(value) {
@@ -35,6 +35,7 @@ export function registerClinicExpenseCommand(registry) {
       if (!METHODS.includes(payload.method)) fail('INVALID_EXPENSE_PAYMENT_METHOD');
       const reference=payload.reference == null || payload.reference === '' ? null : text(payload.reference,1,120,'INVALID_EXPENSE_REFERENCE');
       if (reference) {
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',[`expense-reference:${reference}`]);
         const duplicate=await client.query('SELECT id FROM dr.expenses WHERE payment_reference=$1 FOR UPDATE',[reference]);
         if (duplicate.rowCount) fail('DUPLICATE_EXPENSE_REFERENCE',409);
       }
