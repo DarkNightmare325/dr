@@ -599,3 +599,54 @@ Independent Windows reproductions of the same Node assertion report that a child
 **Root cause is identified from the wrapper code and corroborating Windows reproductions; the corrective wrapper is committed but not yet owner-verified.** The next repair must first log `Node CSPRNG preflight passed under the exact Host service environment.` Only then should the wrapper launch the Host. Final success requires `HOST_SERVICE_RUNNING` and a Host log line showing HTTPS listening on `127.0.0.1:48321`.
 
 After startup, still verify SCM stop/start and recovery. Keep LAN disabled. Do not uninstall the service or delete the protected configuration, TLS identity/trust bundle or PostgreSQL volumes during this verification.
+
+
+## 23. Windows service installation and restart — owner verified 2026-11-27
+
+The owner completed the elevated Windows SCM restart and post-restart pinned HTTPS checks on the isolated POC installation.
+
+### 23.1 Verified evidence
+
+| Check | Result | Owner-supplied evidence |
+|---|---|---|
+| Windows SCM service | PASS | `DRClinicHostPoc` returned `Running` |
+| Startup type | PASS | `StartType` returned `Automatic` |
+| Service identity | PASS | Earlier service inspection/logs confirmed `NT SERVICE\\DRClinicHostPoc` |
+| Node CSPRNG preflight | PASS | Service log: `Node CSPRNG preflight passed under the exact Host service environment.` |
+| HTTPS listener | PASS | Service log: `HTTPS listening on 127.0.0.1:48321` |
+| Pinned HTTPS live check | PASS | `/health/live` returned HTTP 200, `status=ok` |
+| PostgreSQL readiness | PASS | `/health/ready` returned HTTP 200, `status=ready` |
+| Elevated SCM restart | PASS | Administrator PowerShell `Restart-Service` completed; service returned to `Running` |
+| Post-restart probe | PASS | Both pinned HTTPS health checks returned HTTP 200 after restart |
+
+The first restart attempt from a non-elevated PowerShell session failed with `Cannot open DRClinicHostPoc service`. This was a service-control permission limitation of that shell. The same restart succeeded from the elevated Administrator PowerShell. The health probes succeeded from the ordinary PowerShell session.
+
+### 23.2 Remaining lifecycle boundary
+
+- The repair/restart preserved the installed service, DPAPI-protected service config, TLS identity/trust material and PostgreSQL data.
+- A full Windows reboot/logoff recovery test and unexpected-child-crash recovery test remain **unverified**.
+- Host and PostgreSQL remain loopback-only. No firewall rule or LAN listener was enabled.
+- No clinic data, production SQLite store or production application branch was accessed.
+
+## 24. Canonical command authorization foundation — implementation added, verification pending
+
+### 24.1 Added
+
+- Migration `0006_command_authorization_catalogue.sql` seeds all 159 permission IDs from document 22 v0.3: 151 assignable and eight fixed Manager-only operations marked non-assignable.
+- Runtime receives read-only permission-catalogue/grant access, append-only audit insertion, idempotency read/insert, and the minimum counter privileges required for transactional allocation. Catalogue/grants remain non-writable; audit remains append-only.
+- `executeAuthorizedCommand()` validates an active session bound to an active device in the same transaction as command execution, checks the canonical command's single matching permission, resolves Manager status from PostgreSQL, requires a granted assignable permission for ordinary accounts, and requires an explicit resource-scope evaluator.
+- It serializes retries with a PostgreSQL transaction advisory lock. Identical actor/command/key/body retries return the original committed snapshot; a reused key with a different request body fails with a conflict.
+- The same checked-out transaction covers the trusted server-side operation, append-only audit event, idempotency response, and session/device last-seen updates.
+- Unit tests cover Manager authority, denial before the handler, fixed Manager-only operations, identical replay, key/body conflict, scope denial, single-permission identity, and mandatory scope policy.
+- The PostgreSQL integration test applies and repeats migration v6, checks the 159/151 catalogue totals, verifies Runtime privileges, and exercises a real Runtime-role command with counter allocation, audit, idempotent replay, and conflict behavior.
+
+### 24.2 Verification status
+
+**Implementation committed; Windows/PostgreSQL execution is pending.** Do not count this increment as passed until the owner runs the focused local test script once on the updated branch. That single run covers syntax, Windows service-source compilation, the unit suite and the disposable `dr_host_integration_poc` integration suite.
+
+### 24.3 Boundary
+
+- This is a reusable security/transaction boundary, not yet a patient or appointment business API.
+- No clinic business rows, patient data, or production database are accessed by this increment.
+- The persistent `dr_host_poc` database must not be reset; only `dr_host_integration_poc` is disposable.
+- LAN remains disabled. No existing Electron/SQLite storage path has been changed.

@@ -11,6 +11,7 @@ import path from 'node:path';
 import { loadConfig } from '../src/config.mjs';
 import { runMigrations } from '../src/migrate.mjs';
 import { createHostServer } from '../src/host-server.mjs';
+import { executeAuthorizedCommand } from '../src/security/command-authorization.mjs';
 import { createHostTrustBundle, createPinnedHttpsAgent } from '../src/security/host-trust.mjs';
 import { provisionHostTlsIdentity } from '../src/security/host-tls-identity.mjs';
 import {
@@ -288,6 +289,33 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       migrationOne, identityMigration, authMigration, runtimePrivilegesMigration, requestProofMigration,
     ]);
     assert.deepEqual(requestProofMigrationRepeat.applied, []);
+
+    const commandAuthorizationMigrationName = '0006_command_authorization_catalogue.sql';
+    const commandAuthorizationMigrationSql = await readFile(path.join(migrationsDirectory, commandAuthorizationMigrationName), 'utf8');
+    const commandAuthorizationMigration = {
+      version: 6,
+      name: commandAuthorizationMigrationName,
+      sql: commandAuthorizationMigrationSql,
+      checksum: createHash('sha256').update(commandAuthorizationMigrationSql, 'utf8').digest('hex'),
+    };
+    const migrationsThroughCommandAuthorization = [
+      migrationOne, identityMigration, authMigration, runtimePrivilegesMigration,
+      requestProofMigration, commandAuthorizationMigration,
+    ];
+    const commandAuthorizationMigrationRun = await runMigrations(pool, migrationsThroughCommandAuthorization);
+    assert.ok(commandAuthorizationMigrationRun.applied.length === 0
+      || (commandAuthorizationMigrationRun.applied.length === 1
+        && commandAuthorizationMigrationRun.applied[0] === commandAuthorizationMigrationName));
+    const commandAuthorizationMigrationRepeat = await runMigrations(pool, migrationsThroughCommandAuthorization);
+    assert.deepEqual(commandAuthorizationMigrationRepeat.applied, []);
+
+    const seededCatalogue = await pool.query(
+      'SELECT count(*)::integer AS total, ' +
+      'count(*) FILTER (WHERE assignable = TRUE)::integer AS assignable ' +
+      'FROM dr.permission_catalogue',
+    );
+    assert.equal(seededCatalogue.rows[0].total, 159);
+    assert.equal(seededCatalogue.rows[0].assignable, 151);
     const identityTables = await pool.query(
       "SELECT to_regclass('dr.device_enrollment_challenges') AS challenges, " +
       "to_regclass('dr.devices') AS devices, " +
@@ -811,22 +839,22 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     assert.deepEqual(allocated, ['1', '2']);
     await pool.query('DELETE FROM dr.business_number_counters WHERE counter_key = $1', [counterKey]);
 
-    const migrationSixSql = 'CREATE TABLE dr.poc_should_rollback (id INTEGER); SELECT dr.poc_missing_function();';
-    const migrationSix = {
-      version: 6,
-      name: '0006_failure_injection_test.sql',
-      sql: migrationSixSql,
-      checksum: createHash('sha256').update(migrationSixSql, 'utf8').digest('hex'),
+    const migrationSevenSql = 'CREATE TABLE dr.poc_should_rollback (id INTEGER); SELECT dr.poc_missing_function();';
+    const migrationSeven = {
+      version: 7,
+      name: '0007_failure_injection_test.sql',
+      sql: migrationSevenSql,
+      checksum: createHash('sha256').update(migrationSevenSql, 'utf8').digest('hex'),
     };
     await assert.rejects(() => runMigrations(pool, [
-      migrationOne, identityMigration, authMigration, runtimePrivilegesMigration, requestProofMigration, migrationSix,
+      ...migrationsThroughCommandAuthorization, migrationSeven,
     ]));
     const rollbackCheck = await pool.query(`
       SELECT to_regclass('dr.poc_should_rollback') AS table_name,
-             (SELECT count(*) FROM dr_meta.dr_schema_migrations WHERE version = 6) AS version_six_count
+             (SELECT count(*) FROM dr_meta.dr_schema_migrations WHERE version = 7) AS version_seven_count
     `);
     assert.equal(rollbackCheck.rows[0].table_name, null);
-    assert.equal(rollbackCheck.rows[0].version_six_count, '0');
+    assert.equal(rollbackCheck.rows[0].version_seven_count, '0');
 
     const runtimeConfig = loadConfig({
       ...process.env,
@@ -862,10 +890,40 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         () => runtimePool.query('SELECT * FROM dr.users'),
         (error) => error.code === '42501',
       );
-      await assert.rejects(
-        () => runtimePool.query('SELECT * FROM dr.business_number_counters'),
-        (error) => error.code === '42501',
+      const runtimeCommandMetadata = await runtimePool.query(
+        'SELECT (SELECT count(*) FROM dr.permission_catalogue)::integer AS permissions, ' +
+        '(SELECT count(*) FROM dr.user_permission_grants)::integer AS grants, ' +
+        '(SELECT count(*) FROM dr.idempotency_records)::integer AS idempotency_rows, ' +
+        '(SELECT count(*) FROM dr.business_number_counters)::integer AS counters',
       );
+      assert.equal(runtimeCommandMetadata.rows[0].permissions, 0);
+      assert.equal(runtimeCommandMetadata.rows[0].grants, 0);
+      assert.equal(runtimeCommandMetadata.rows[0].idempotency_rows, 0);
+      assert.equal(runtimeCommandMetadata.rows[0].counters, 0);
+      const runtimePrivileges = await runtimePool.query(
+        "SELECT " +
+        "has_table_privilege(current_user, 'dr.permission_catalogue', 'SELECT') AS catalogue_read, " +
+        "has_table_privilege(current_user, 'dr.permission_catalogue', 'UPDATE') AS catalogue_write, " +
+        "has_table_privilege(current_user, 'dr.user_permission_grants', 'SELECT') AS grant_read, " +
+        "has_table_privilege(current_user, 'dr.user_permission_grants', 'INSERT') AS grant_write, " +
+        "has_table_privilege(current_user, 'dr.audit_events', 'INSERT') AS audit_append, " +
+        "has_table_privilege(current_user, 'dr.audit_events', 'UPDATE') AS audit_update, " +
+        "has_table_privilege(current_user, 'dr.idempotency_records', 'SELECT') AS idempotency_read, " +
+        "has_table_privilege(current_user, 'dr.idempotency_records', 'INSERT') AS idempotency_append, " +
+        "has_table_privilege(current_user, 'dr.business_number_counters', 'UPDATE') AS counter_table_update, has_column_privilege(current_user, 'dr.business_number_counters', 'next_value', 'UPDATE') AS counter_value_update, has_column_privilege(current_user, 'dr.business_number_counters', 'updated_at', 'UPDATE') AS counter_timestamp_update",
+      );
+      assert.equal(runtimePrivileges.rows[0].catalogue_read, true);
+      assert.equal(runtimePrivileges.rows[0].catalogue_write, false);
+      assert.equal(runtimePrivileges.rows[0].grant_read, true);
+      assert.equal(runtimePrivileges.rows[0].grant_write, false);
+      assert.equal(runtimePrivileges.rows[0].audit_append, true);
+      assert.equal(runtimePrivileges.rows[0].audit_update, false);
+      assert.equal(runtimePrivileges.rows[0].idempotency_read, true);
+      assert.equal(runtimePrivileges.rows[0].idempotency_append, true);
+      assert.equal(runtimePrivileges.rows[0].counter_table_update, false);
+      assert.equal(runtimePrivileges.rows[0].counter_value_update, true);
+      assert.equal(runtimePrivileges.rows[0].counter_timestamp_update, true);
+      await runtimePool.query('SELECT * FROM dr.business_number_counters');
       await assert.rejects(
         () => runtimePool.query('SELECT * FROM dr.device_request_nonces'),
         (error) => error.code === '42501',
@@ -1018,6 +1076,13 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     const managerCountAfterRetry = await pool.query('SELECT count(*) AS count FROM dr.users');
     assert.equal(managerCountAfterRetry.rows[0].count, '1');
 
+    const commandPermissionId = 'poc.integration.counter.allocate';
+    await pool.query(
+      'INSERT INTO dr.permission_catalogue (permission_id, description, assignable, catalogue_version) ' +
+      'VALUES ($1, $2, FALSE, $3)',
+      [commandPermissionId, 'Integration-only Manager command', 'poc-integration'],
+    );
+
     // Exercise the pinned HTTPS Client adapter against the real Host HTTP stack
     // and PostgreSQL using the actual least-privilege Runtime role.
     const runtimeIdentityConfig = loadConfig({
@@ -1054,6 +1119,61 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
           username: 'ClinicOwner',
           password: initialManagerPassword,
         });
+
+        const commandKey = randomUUID();
+        const counterKey = 'poc-command-' + randomUUID();
+        const commandBody = Buffer.from('{"operation":"allocate-counter"}', 'utf8');
+        let commandOperationCalls = 0;
+        const commandInput = {
+          accessToken: firstLoginSession.accessToken,
+          deviceId: initialDeviceId,
+          commandId: commandPermissionId,
+          permissionId: commandPermissionId,
+          idempotencyKey: commandKey,
+          requestBodyBytes: commandBody,
+          entityType: 'host_command',
+          assertScope: async ({ actor }) => actor.isManager === true,
+          operation: async ({ client }) => {
+            commandOperationCalls += 1;
+            await client.query(
+              'INSERT INTO dr.business_number_counters (counter_key, next_value) ' +
+              'VALUES ($1, 1) ON CONFLICT (counter_key) DO NOTHING',
+              [counterKey],
+            );
+            const allocated = await client.query(
+              'UPDATE dr.business_number_counters ' +
+              'SET next_value = next_value + 1, updated_at = clock_timestamp() ' +
+              'WHERE counter_key = $1 RETURNING next_value - 1 AS allocated',
+              [counterKey],
+            );
+            return { counterKey, allocated: allocated.rows[0].allocated };
+          },
+        };
+        const firstCommandResult = await executeAuthorizedCommand(runtimeIdentityPool, commandInput);
+        assert.equal(firstCommandResult.allocated, '1');
+        const replayedCommandResult = await executeAuthorizedCommand(runtimeIdentityPool, commandInput);
+        assert.deepEqual(replayedCommandResult, firstCommandResult);
+        assert.equal(commandOperationCalls, 1, 'idempotent retry must not repeat the handler');
+        await assert.rejects(
+          () => executeAuthorizedCommand(runtimeIdentityPool, {
+            ...commandInput,
+            requestBodyBytes: Buffer.from('{"operation":"different"}', 'utf8'),
+          }),
+          (error) => error.code === 'IDEMPOTENCY_KEY_REUSED' && error.status === 409,
+        );
+        const persistedCommandEffects = await runtimeIdentityPool.query(
+          'SELECT ' +
+          '(SELECT count(*) FROM dr.audit_events WHERE command_id = $1) AS audit_count, ' +
+          '(SELECT count(*) FROM dr.idempotency_records WHERE actor_user_id = $2 AND command_id = $1 AND idempotency_key = $3) AS idempotency_count, ' +
+          '(SELECT next_value FROM dr.business_number_counters WHERE counter_key = $4) AS next_counter',
+          [commandPermissionId, firstRun.managerUserId, commandKey, counterKey],
+        );
+        assert.deepEqual(persistedCommandEffects.rows[0], {
+          audit_count: '1',
+          idempotency_count: '1',
+          next_counter: '2',
+        });
+        await pool.query('DELETE FROM dr.business_number_counters WHERE counter_key = $1', [counterKey]);
         assert.equal(runtimeSession.userId, firstRun.managerUserId);
         assert.equal(runtimeSession.deviceId, initialDeviceId);
         assert.equal(runtimeSession.username, 'ClinicOwner');

@@ -20,7 +20,7 @@ The Windows service uses Node.js 24.22.3 as its private, security-patched LTS ru
 - PostgreSQL is restricted to a loopback endpoint. No database credentials are exposed to Electron or a Client.
 - A public Host trust bundle is exported for out-of-band Client provisioning. The reusable pinned HTTPS Agent validates hostname/SAN, normal certificate verification, exact leaf certificate SHA-256 fingerprint and SPKI pin.
 - LAN exposure remains disabled. The POC certificate is provisioned for `localhost` and `127.0.0.1`; this is not a LAN certificate deployment or a completed Electron Client integration.
-- The Host process in this POC runs as the Windows user who provisioned its certificate. The identity directory ACL permits that user, SYSTEM and local Administrators. Dedicated Windows service identity and ACL migration remain separate deployment work.
+- The installed POC Host runs under the virtual account `NT SERVICE\\DRClinicHostPoc`, not the interactive provisioning account or LocalSystem. Its DPAPI LocalMachine-protected service configuration and TLS identity are stored under ProgramData; the installer grants the service SID only the required read/execute access. The wrapper builds an explicit child environment and runs a Node CSPRNG preflight before launching the Host.
 - Database migrations are a separate explicit command; the server never runs DDL at startup.
 - Use only disposable databases and synthetic data. Never point this POC at a clinic database.
 
