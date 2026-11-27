@@ -19,8 +19,8 @@ A check mark is never awarded for a document alone where the item requires worki
 - Implementation branch: `implementation/postgresql-host-poc-20261127`
 - Verified code/test baseline: `87c29ead992eed042d6a568586963ed1dd04afa9`
 - Checklist closure: **21 / 60 items verified (35%)**
-- In progress: **2 items**
-- Not started: **37 items**
+- In progress: **4 items**
+- Not started: **35 items**
 - The percentage is the count of checklist deliverables closed, with each line counted once. It is not an effort-weighted estimate and does **not** mean the product is 35% sale-ready. Business modules, migration, installer and final acceptance are still outstanding.
 
 ## A. PostgreSQL and Host foundation
@@ -49,8 +49,8 @@ A check mark is never awarded for a document alone where the item requires worki
 
 - [x] **17.** The 159-command permission catalogue, command contract matrix and role presets are documented and reconciled. **Design artifact verified; runtime coverage is tracked separately in item 55.**
 - [x] **18.** The base Host mutation authorization path checks permission/scope before the handler and tests transaction, audit and idempotency behavior.
-- [ ] **19.** A typed read/query contract is implemented, including versioned responses, bounded results and cursor pagination.
-- [ ] **20.** Host query execution applies server-resolved actor, permission, resource scope and safe projections before returning business data.
+- [~] **19.** A typed read/query envelope foundation is implemented (version, criteria, bounded page size/cursor and response cap); HTTP routing and query-specific schemas remain open.
+- [~] **20.** A read-only Host query executor now resolves session/actor, checks exact permission and mandatory scope, applies a statement timeout and caps results; HTTP route integration and production safe projections remain open.
 - [x] **21.** Electron Main/Preload Host bridge is opt-in, disabled by default and fails closed.
 - [x] **22.** IPC rejects untrusted renderer calls and renderer-supplied identity/permission/URL authority; access tokens are not returned to the renderer.
 - [x] **23.** Real Host child process + PostgreSQL + DPAPI-backed Client + Electron bridge IPC-harness login/session/logout integration passes; database session revocation is verified.
@@ -119,13 +119,15 @@ Owner ran `npm run test:postgres:local` successfully:
 - End-to-end bridge test used a real spawned HTTPS Host child, the actual file-backed Client factory, DPAPI-protected device key, pinned Host trust and PostgreSQL runtime role. Login, session retrieval and logout succeeded; token was not returned over IPC and the session row was revoked.
 - Only disposable `dr_host_integration_poc` was used. The persistent `dr_host_poc`, production SQLite data, production install, native Electron packaged runtime and LAN listener were not changed/tested.
 
+## Current implementation batch — query/read authorization foundation
+
+- Added a typed version-1 query envelope with strict top-level/page fields, criteria object, bounded cursor pagination and response-size validation.
+- Added a Host-only query executor using a repeatable-read, read-only PostgreSQL transaction, server-resolved session/actor, exact permission, mandatory resource scope, statement timeout and bounded response.
+- Added unit cases for versioning, malformed/oversized inputs, exact permission, denial-before-handler, scope enforcement, invalid session/device, timeout, rollback and result caps.
+- **Status:** implementation is committed, but the owner Windows validation is still pending. Items 19–20 remain IN PROGRESS until that command passes; HTTP routing and query-specific business projections remain later work.
+
 ## Next execution batch
 
-The next batch is limited to the read path foundation before patient screens are wired:
-1. Define typed, versioned query envelopes and response contracts.
-2. Add a Host query authorization/scope boundary with bounded results.
-3. Add pagination and safe-projection test fixtures.
-4. Verify query denials happen before any data handler executes.
-5. Keep Electron renderer wiring for the following batch, after the read API contract is stable.
+After the owner test passes, the next batch will integrate the typed query registry into the Host HTTPS API and add a first synthetic read projection. No patient/appointment production UI or SQLite cutover will be wired in this step.
 
 Every batch closes its code, affected tests and execution-log entry before moving on. The user is only asked to run a local command when owner-machine evidence is needed; previously passed install/login evidence is reused unless the artifact or test path changes.

@@ -819,3 +819,28 @@ The nine bridge unit cases also pass, including disabled-by-default behavior, un
 - The existing persistent POC PostgreSQL database/volume was not dropped or reset.
 
 **Status:** checklist items 21–23 are VERIFIED at the POC boundary. Native Electron runtime/UI integration and the full Windows service lifecycle remain open (see document 40).
+
+
+## 31. Typed Host read-query authorization foundation — implementation committed, owner verification pending
+
+This increment adds the missing read-side authorization primitive before any patient/appointment query or renderer screen is wired.
+
+### 31.1 Added implementation
+
+- \`host/src/security/query-authorization.mjs\` defines a version-1 read-query envelope with strict top-level and paging fields, object criteria, a bounded page size (1–100), an opaque cursor limit, request-size cap and response-size cap.
+- \`executeAuthorizedQuery\` runs only trusted Host-registered handlers inside a PostgreSQL \`REPEATABLE READ READ ONLY\` transaction.
+- The executor resolves the active session, user, device and canonical permission from PostgreSQL; renderer-supplied identity/role/grants are not accepted.
+- A resource-scope evaluator is mandatory and must return exactly \`true\` before the query handler runs.
+- The executor applies a transaction-local statement timeout, validates bounded JSON results and rolls back/release the connection on failure.
+- Unit tests cover envelope validation, pagination bounds, exact permission matching, denial-before-handler, scope denial, inactive device/session, timeout, result size and rollback.
+- The package syntax check includes the new module; the standard unit test script discovers the new test file automatically.
+
+### 31.2 Verification status
+
+**Implementation committed; owner Windows validation pending.** Run the existing \`npm run test:postgres:local\` command once on the updated commit. The new module/tests have not yet been marked VERIFIED.
+
+The increment adds an internal authorization executor only. It does not yet add HTTP query routes, query-specific business projections, patient/appointment tables or Electron renderer screens. The next code increment will integrate a typed query registry into the HTTPS Host API after this unit/PG validation passes.
+
+### 31.3 Safety boundary
+
+The new transaction is read-only. It does not alter any clinic record, the persistent POC database, the legacy SQLite database, the installed Windows service or the production application.
