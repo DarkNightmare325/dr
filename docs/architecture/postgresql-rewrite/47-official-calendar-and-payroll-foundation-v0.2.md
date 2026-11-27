@@ -85,3 +85,10 @@ Migration `0043_staff_compensation_append_only.sql` now enforces the same append
 A manager-only `payroll.doctor.commission.manage` command is now registered. It creates immutable effective-dated rate records for the three commission buckets (free, franchise, insurance), their individual payout cadences, and the insurance basis. It normalizes Jalali dates, validates percentages to two decimal places without floating-point money arithmetic, locks the doctor row to serialize concurrent edits, and rejects overlapping effective ranges. Tests cover Persian-digit date normalization, exact percentage storage, invalid rates/dates, overlap rejection and Manager scope.
 
 This is rate-history administration only. Commission accrual calculation, quarter/month eligibility, insurer receipt-date policy, allocations, payment posting and reconciliation remain unfinished. The source analysis explicitly leaves the receipt-period assignment rule unresolved; no assumption is encoded by this command.
+
+
+## Doctor commission history read model — 2026-11-27
+
+A Manager-only `payroll.doctor.commission.view` query is now registered. It returns paginated accrual records with calculated net paid/outstanding values, effective-dated rate history, bucket schedules/basis, and payment history. Filters support doctor, Jalali payroll period key and commission bucket. It exposes Jalali dates and integer Rial strings only. Reversal allocations are netted against their original accrual allocations in the paid projection.
+
+The query is a read model only. It does not create accruals or payments. Rate-history period filtering uses lexicographic Jalali date bounds without constructing invalid Jalali month-end dates.
