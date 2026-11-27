@@ -566,6 +566,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       const managerOne = randomUUID();
       const managerTwo = randomUUID();
       const ordinaryUser = randomUUID();
+      const ordinaryStaffId = randomUUID();
       const permissionId = `poc.test.${randomUUID().replaceAll('-', '')}`;
       const requestId = randomUUID();
       const idempotencyKey = randomUUID();
@@ -573,10 +574,33 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       await client.query(
         `INSERT INTO dr.users (user_id, username, username_normalized, display_name, password_hash, is_manager)
          VALUES ($1, 'manager-one', 'manager-one', 'Manager One', 'poc-test-hash-long-enough-1', TRUE),
-                ($2, 'manager-two', 'manager-two', 'Manager Two', 'poc-test-hash-long-enough-2', TRUE),
-                ($3, 'operator-one', 'operator-one', 'Operator One', 'poc-test-hash-long-enough-3', FALSE)`,
-        [managerOne, managerTwo, ordinaryUser],
+                ($2, 'manager-two', 'manager-two', 'Manager Two', 'poc-test-hash-long-enough-2', TRUE)`,
+        [managerOne, managerTwo],
       );
+      await client.query(
+        `INSERT INTO dr.staff_members (id, full_name, position_code, status)
+         VALUES ($1, 'Operator One', 'operator', 'active')`,
+        [ordinaryStaffId],
+      );
+      await client.query(
+        `INSERT INTO dr.users
+          (user_id, username, username_normalized, display_name, password_hash, is_manager, staff_id)
+         VALUES ($1, 'operator-one', 'operator-one', 'Operator One',
+                 'poc-test-hash-long-enough-3', FALSE, $2)`,
+        [ordinaryUser, ordinaryStaffId],
+      );
+      await client.query('SAVEPOINT ordinary_account_requires_staff');
+      await assert.rejects(
+        () => client.query(
+          `INSERT INTO dr.users
+            (user_id, username, username_normalized, display_name, password_hash, is_manager)
+           VALUES ($1, 'operator-without-staff', 'operator-without-staff', 'Invalid Operator',
+                   'poc-test-hash-long-enough-4', FALSE)`,
+          [randomUUID()],
+        ),
+        (error) => error.code === '23514',
+      );
+      await client.query('ROLLBACK TO SAVEPOINT ordinary_account_requires_staff');
       await client.query(
         `INSERT INTO dr.permission_catalogue (permission_id, description, catalogue_version)
          VALUES ($1, 'POC-only permission', 'poc-test')`,
@@ -692,11 +716,17 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
 
     // Device enrollment is Manager-approved, bound to an Ed25519 key, and one-time.
     const nonManagerId = randomUUID();
+    const nonManagerStaffId = randomUUID();
     const operatorUsername = `identity-operator-${randomUUID().replaceAll('-', '').slice(0, 12)}`;
     await pool.query(
-      'INSERT INTO dr.users (user_id, username, username_normalized, display_name, password_hash, is_manager) ' +
-      'VALUES ($1, $2, $2, $3, $4, FALSE)',
-      [nonManagerId, operatorUsername, 'Identity Operator', 'poc-test-identity-password'],
+      `INSERT INTO dr.staff_members (id, full_name, position_code, status)
+       VALUES ($1, 'Identity Operator', 'operator', 'active')`,
+      [nonManagerStaffId],
+    );
+    await pool.query(
+      'INSERT INTO dr.users (user_id, username, username_normalized, display_name, password_hash, is_manager, staff_id) ' +
+      'VALUES ($1, $2, $2, $3, $4, FALSE, $5)',
+      [nonManagerId, operatorUsername, 'Identity Operator', 'poc-test-identity-password', nonManagerStaffId],
     );
     const deviceKeyPair = createDeviceKeyPair();
     const enrollment = await issueDeviceEnrollmentChallenge(pool, {
