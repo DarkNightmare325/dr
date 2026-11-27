@@ -40,7 +40,7 @@ async function refreshCalendarDataset({ client, actor, payload }) {
   }
 
   const existing = await client.query(
-    'SELECT id::text AS id, is_active FROM dr.calendar_dataset_versions WHERE calendar_year = $1 AND revision = $2 FOR UPDATE',
+    'SELECT id::text AS id, is_active, published_at_utc FROM dr.calendar_dataset_versions WHERE calendar_year = $1 AND revision = $2 FOR UPDATE',
     [year, calendar.revision],
   );
   await client.query(
@@ -52,6 +52,9 @@ async function refreshCalendarDataset({ client, actor, payload }) {
   const alreadyInstalled = existing.rowCount === 1;
   if (alreadyInstalled) {
     datasetId = existing.rows[0].id;
+    if (new Date(existing.rows[0].published_at_utc).getTime() !== Date.parse(calendar.publishedAt)) {
+      fail('CALENDAR_REVISION_IMMUTABLE_CONFLICT', 409);
+    }
     const stored = await client.query(
       'SELECT event_date_jalali::text AS date, title, event_type AS type FROM dr.calendar_events ' +
       'WHERE dataset_version_id = $1::uuid ORDER BY event_date_gregorian, title',
