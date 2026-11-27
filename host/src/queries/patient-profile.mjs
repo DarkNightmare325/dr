@@ -43,10 +43,10 @@ export function registerPatientProfileQuery(registry) {
       const result = await client.query(
         'SELECT id::text AS patient_id, file_number::text AS file_number, ' +
         'national_id_normalized AS national_id, first_name, last_name, father_name, ' +
-        'birth_date_jalali::text AS birth_date_jalali, birth_date_gregorian::text AS birth_date_gregorian, gender, phone, mobile, address, ' +
+        'birth_date_jalali::text AS birth_date_jalali, gender, phone, mobile, address, ' +
         'organization_name, job, education, marital_status, acquaintance, referrer, ' +
         'primary_doctor_id::text AS primary_doctor_id, imaging_handed_to_reception, ' +
-        'registration_date_jalali::text AS registration_date_jalali, registration_date_gregorian::text AS registration_date_gregorian, is_active, notes ' +
+        'registration_date_jalali::text AS registration_date_jalali, is_active, notes ' +
         'FROM dr.patients WHERE ' +
         '($1::uuid IS NOT NULL AND id = $1::uuid) OR ' +
         '($2::bigint IS NOT NULL AND file_number = $2::bigint) LIMIT 2',
@@ -64,7 +64,6 @@ export function registerPatientProfileQuery(registry) {
           lastName: row.last_name,
           fatherName: row.father_name,
           birthDateJalali: row.birth_date_jalali,
-          birthDateGregorian: row.birth_date_gregorian,
           gender: row.gender,
           phone: row.phone,
           mobile: row.mobile,
@@ -78,7 +77,6 @@ export function registerPatientProfileQuery(registry) {
           primaryDoctorId: row.primary_doctor_id,
           imagingHandedToReception: row.imaging_handed_to_reception,
           registrationDateJalali: row.registration_date_jalali,
-          registrationDateGregorian: row.registration_date_gregorian,
           isActive: row.is_active,
           notes: row.notes,
         })),
