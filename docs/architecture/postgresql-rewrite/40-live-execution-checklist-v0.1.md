@@ -20,8 +20,8 @@ A check mark is never awarded for a document alone where the item requires worki
 - Last owner-verified test baseline: `17527e9b100d9b1520595ec516a389bde9aaf9e6` (Windows + PostgreSQL 18 owner run PASSED on 2026-11-27)
 - Current implementation increment: isolated Host Preview Electron client, NSIS build configuration and guarded Windows installation orchestration; owner build/install acceptance pending
 - Checklist closure: **23 / 60 items verified (38%)**
-- In progress: **8 items** (02, 09, 24, 25, 34, 41, 42, 57)
-- Not started: **29 items**
+- In progress: **9 items** (02, 09, 24, 25, 34, 41, 42, 44, 57)
+- Not started: **28 items**
 - The latest payroll implementation increment moved items 41 and 42 from NOT STARTED to IN PROGRESS. Neither item is closed: staff directory/profile workflows remain incomplete; doctor commission rate/accrual/payment command workflows and reconciliation remain incomplete.
 - Item 34 now includes owner-validated patient creation, server-generated Jalali registration date, atomic file numbering, duplicate-NID rejection, and transactional audit/idempotency. Patient editing, ordinary-user resource scopes and the remaining patient workflows are open.
 - A separate Host Preview sample is being prepared for real owner feedback. It is not the current SQLite application, not a data cutover, and not a sales-ready product.
@@ -84,7 +84,7 @@ A check mark is never awarded for a document alone where the item requires worki
 - [~] **41.** Partial Host implementation exists: staff directory create/edit/deactivate/reactivate and bounded search, compensation terms, shift entry with multi-doctor assignment counting, append-only shift correction events, payroll adjustments, period issuance, payslip snapshots and employee payments. Staff banking/payment details, shift approval workflow, UI, payroll PDF and owner verification remain open. Migration 0045 adds staff profile fields and least-privilege grants; new staff workflow tests are written but not run.
 - [~] **42.** Commission rate/accrual/payment schema and append-only ledger exist; manager-only effective-dated rate-history creation, a Manager-only history/read query, and a manager-only payment-posting command are registered. Payment posting validates exact allocation totals, locks accrual rows, rejects cross-doctor/cross-period allocations and prevents overpayment. Source-basis accrual calculation, monthly/quarterly bucket generation, reversal workflow and UI remain open. Fixed-plus-commission payroll issuance is deliberately blocked until accrual generation and reconciliation are implemented.
 - [ ] **43.** Inventory catalogue, opening balances and auditable inbound/outbound stock movements are implemented.
-- [ ] **44.** Expenses, workday open/close/reopen and accounting summaries are implemented.
+- [~] **44.** An append-only clinic operating-expense ledger is now implemented with Jalali/Gregorian date snapshots, exact integer Rial amounts, configurable category labels, payee/description, payment method/reference, actor snapshot, duplicate-reference rejection, database immutability and a bounded date/category/method query with totals. Workday open/close/reopen, expense correction/reversal workflow and broader accounting summaries remain open.
 - [ ] **45.** Dashboards, reports, previews, print/export and the required PDF forms are implemented with permission-safe projections.
 - [ ] **46.** Clinic settings, configurable dropdown values, doctors, users, account permissions and technical feature locks are implemented in the new Host-backed workflow.
 
@@ -203,3 +203,4 @@ Additional item 42 evidence after the latest payroll increment: `payroll.doctor.
 
 
 Additional item 42 evidence: the commission history query is registered in the core query directory and has tests for Manager-only access, filter/cursor validation, outstanding balance projection, rate-history and payment-history results. The query tests and rate-command tests are added to syntax checks. None have been executed; item 42 remains IN PROGRESS.
+\n\n## Clinic expense ledger increment — 2026-11-27\n\nMigration `0046_clinic_expense_ledger.sql` adds a separate append-only clinic expense register. `finance.expense.record` records the Jalali expense date, internal Gregorian date, user-entered category, optional payee, description, positive exact Rial amount, payment method/reference and creator snapshot. `finance.expense.view` provides bounded filters and keyset paging with total amount/count. Runtime has SELECT and INSERT only; database triggers reject updates/deletes. Duplicate non-null payment references are rejected. Unit tests and syntax-check entries have been added; **no tests or migrations were executed**. Item 44 is IN PROGRESS; workday lifecycle, correction/reversal and accounting summaries remain.\n
