@@ -28,15 +28,29 @@ async function shutdown(signal) {
   if (stopping) return;
   stopping = true;
   process.stdout.write(`[host] received ${signal}; shutting down\n`);
-  const closed = new Promise((resolve) => server.close(resolve));
+
+  let deadlineExceeded = false;
   const deadline = setTimeout(() => {
-    process.stderr.write('[host] graceful shutdown deadline exceeded\n');
-    process.exitCode = 1;
+    deadlineExceeded = true;
+    process.stderr.write('[host] graceful shutdown deadline exceeded; closing remaining HTTP connections\n');
+    // Keep normal shutdown graceful, but do not leave the SCM supervisor waiting
+    // forever for a connection that failed to drain.
+    server.closeAllConnections?.();
   }, 10_000);
   deadline.unref();
+
   try {
+    const closed = new Promise((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+    // Explicitly close idle keep-alive sockets after stopping new accepts. The
+    // pinned Windows Node runtime supports this API; optional chaining keeps
+    // the shutdown path safe on compatible test runtimes too.
+    server.closeIdleConnections?.();
     await closed;
     await pool.end();
+    if (deadlineExceeded) process.exitCode = 1;
+    process.stdout.write('[host] shutdown complete\n');
   } catch {
     process.exitCode = 1;
   } finally {
