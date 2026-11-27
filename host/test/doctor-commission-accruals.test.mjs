@@ -33,6 +33,7 @@ test('commission accruals are calculated independently per bucket with exact Ria
   const inserts = [];
   let candidateSql = '';
   const client = { query: async (sql, params) => {
+    if (sql.includes('pg_advisory_xact_lock')) return { rowCount: 1, rows: [] };
     if (sql.includes('WITH candidates AS')) { candidateSql = sql; return { rowCount: candidates.length, rows: candidates }; }
     if (sql.includes('INSERT INTO dr.doctor_commission_accruals')) { inserts.push(params); return { rowCount: 1, rows: [] }; }
     throw new Error('unexpected SQL');
