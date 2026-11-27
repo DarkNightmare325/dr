@@ -20,7 +20,7 @@ CREATE FUNCTION dr.consume_device_request_nonce(
 RETURNS BOOLEAN
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, dr
+SET search_path = pg_catalog, dr, pg_temp
 AS $nonce$
 BEGIN
   IF p_signed_at < clock_timestamp() - INTERVAL '60 seconds'
@@ -28,10 +28,10 @@ BEGIN
     RETURN FALSE;
   END IF;
 
-  DELETE FROM device_request_nonces
+  DELETE FROM dr.device_request_nonces
   WHERE expires_at <= clock_timestamp();
 
-  INSERT INTO device_request_nonces (device_id, nonce_sha256, signed_at, expires_at)
+  INSERT INTO dr.device_request_nonces (device_id, nonce_sha256, signed_at, expires_at)
   VALUES (p_device_id, p_nonce_sha256, p_signed_at, clock_timestamp() + INTERVAL '3 minutes')
   ON CONFLICT (device_id, nonce_sha256) DO NOTHING;
 
