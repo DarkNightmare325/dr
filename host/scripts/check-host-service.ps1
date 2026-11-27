@@ -5,7 +5,8 @@ $serviceInstallerSource = Join-Path $hostDirectory 'service\HostServiceInstaller
 $scriptFiles = @(
   (Join-Path $PSScriptRoot 'install-host-service.ps1'),
   (Join-Path $PSScriptRoot 'uninstall-host-service.ps1'),
-  (Join-Path $PSScriptRoot 'repair-host-service.ps1')
+  (Join-Path $PSScriptRoot 'repair-host-service.ps1'),
+  (Join-Path $PSScriptRoot 'install-host-node-runtime.ps1')
 )
 
 foreach ($path in $scriptFiles) {
