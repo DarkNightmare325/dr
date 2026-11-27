@@ -135,20 +135,38 @@ async function waitForPinnedHostProcess({ child, url, agent, getOutput = () => '
 }
 
 async function stopHostChildProcess(child) {
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  const exited = new Promise((resolve) => child.once('exit', resolve));
-  child.kill('SIGTERM');
-  const graceful = await Promise.race([
-    exited.then(() => true),
-    new Promise((resolve) => setTimeout(() => resolve(false), 5_000)),
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return { graceful: false, exitCode: child.exitCode, signalCode: child.signalCode };
+  }
+  const exited = new Promise((resolve) => child.once('exit', (exitCode, signalCode) => {
+    resolve({ exitCode, signalCode });
+  }));
+  try {
+    child.stdin?.write('DR_HOST_STOP\\n');
+  } catch { /* Fall back to a process signal below. */ }
+  let result = await Promise.race([
+    exited,
+    new Promise((resolve) => setTimeout(() => resolve(null), 20_000)),
   ]);
-  if (!graceful && child.exitCode === null && child.signalCode === null) {
-    child.kill();
-    await Promise.race([
+  if (!result && child.exitCode === null && child.signalCode === null) {
+    child.kill('SIGTERM');
+    result = await Promise.race([
       exited,
-      new Promise((resolve) => setTimeout(resolve, 2_000)),
+      new Promise((resolve) => setTimeout(() => resolve(null), 5_000)),
     ]);
   }
+  if (!result && child.exitCode === null && child.signalCode === null) {
+    child.kill();
+    result = await Promise.race([
+      exited,
+      new Promise((resolve) => setTimeout(() => resolve(null), 2_000)),
+    ]);
+  }
+  return {
+    graceful: Boolean(result && result.exitCode === 0 && result.signalCode === null),
+    exitCode: result?.exitCode ?? child.exitCode,
+    signalCode: result?.signalCode ?? child.signalCode,
+  };
 }
 
 test('PostgreSQL 18 disposable integration: migrations, constraints, manager guard, audit and numbers', { skip: !enabled }, async () => {
@@ -1143,8 +1161,9 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
             DR_HOST_BIND_ADDRESS: '127.0.0.1',
             DR_HOST_PORT: String(processPort),
             DR_HOST_TLS_IDENTITY_FILE: processIdentityPath,
+            DR_HOST_SERVICE_MODE: '1',
           },
-          stdio: ['ignore', 'pipe', 'pipe'],
+          stdio: ['pipe', 'pipe', 'pipe'],
           windowsHide: true,
         });
         let processOutput = '';
@@ -1190,7 +1209,12 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       } finally {
         processClient?.close();
         processPinnedAgent?.destroy();
-        if (processHost) await stopHostChildProcess(processHost);
+        if (processHost) {
+          const shutdownResult = await stopHostChildProcess(processHost);
+          assert.equal(shutdownResult.graceful, true,
+            'Host must honor the same stdin shutdown command used by the Windows SCM supervisor.');
+          assert.equal(shutdownResult.exitCode, 0);
+        }
         await rm(temporaryHostRoot, { recursive: true, force: true });
       }
     } finally {
