@@ -241,7 +241,7 @@ function reconcileInsurerSettlementBusinessDate(registry) {
       let paymentDate;
       try { paymentDate=normalizeJalaliDateInput(payload.paymentDateJalali); } catch { fail('INVALID_INSURER_SETTLEMENT_DATE'); }
       if(typeof payload.reason!=='string' || !payload.reason.trim() || payload.reason.trim().length>500 || /[\u0000-\u001f\u007f]/.test(payload.reason)) fail('INVALID_INSURER_SETTLEMENT_DATE_REASON');
-      await client.query(\"SELECT pg_advisory_xact_lock(hashtextextended('dr.insurer-settlement-business-date',0))\");
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended('dr.insurer-settlement-business-date',0))");
       const settlement=await client.query(
         'SELECT id,payment_date_jalali::text AS original_date FROM dr.insurer_settlements WHERE id=$1::uuid',
         [payload.settlementId],
@@ -252,7 +252,9 @@ function reconcileInsurerSettlementBusinessDate(registry) {
         [payload.settlementId],
       );
       const previousDate=latest.rows[0]?.reconciled_date ?? settlement.rows[0].original_date;
-      if(previousDate===paymentDate) fail('INSURER_SETTLEMENT_DATE_UNCHANGED',409);\n      const accrued=await client.query(\"SELECT 1 FROM dr.doctor_commission_accruals WHERE source_version LIKE '%' || ('settlement:' || $1::text) LIMIT 1\",[payload.settlementId]);\n      if(accrued.rowCount) fail('INSURER_SETTLEMENT_DATE_ALREADY_ACCRUED',409);
+      if(previousDate===paymentDate) fail('INSURER_SETTLEMENT_DATE_UNCHANGED',409);
+      const accrued=await client.query("SELECT 1 FROM dr.doctor_commission_accruals WHERE source_version LIKE '%' || ('settlement:' || $1::text) LIMIT 1",[payload.settlementId]);
+      if(accrued.rowCount) fail('INSURER_SETTLEMENT_DATE_ALREADY_ACCRUED',409);
       const idValue=randomUUID();
       await client.query(
         'INSERT INTO dr.insurer_settlement_date_reconciliations (id,settlement_id,payment_date_jalali,payment_date_gregorian,reason,actor_user_id,actor_label_snapshot) VALUES ($1::uuid,$2::uuid,$3::dr.jalali_date,$4::date,$5,$6::uuid,$7)',
