@@ -56,7 +56,7 @@ async function postTreatment({ client, actor, payload }) {
     if (value.insurerAmount !== null && value.insurerAmount !== '0') fail('INSURER_AMOUNT_ONLY_ALLOWED_FOR_MODE_D');
     amounts = { patient: value.patientAmount, insurer: '0' };
   }
-  const exists = await client.query("SELECT 1 FROM dr.finance_ledger_entries WHERE account_type = 'patient_receivable' AND source_key = $1", ['treatment:' + value.treatmentId]);
+  const exists = await client.query("SELECT 1 FROM dr.finance_ledger_entries WHERE source_key IN ($1, $2)", ['treatment:' + value.treatmentId, 'treatment-insurer:' + value.treatmentId]);
   if (exists.rowCount) fail('TREATMENT_ALREADY_POSTED', 409);
   const createdIds = [];
   if (BigInt(amounts.patient) > 0n) {

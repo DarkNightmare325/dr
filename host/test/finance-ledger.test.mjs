@@ -7,7 +7,7 @@ const patientId = '123e4567-e89b-12d3-a456-426614174000';
 const treatmentId = '223e4567-e89b-12d3-a456-426614174000';
 const actorId = '323e4567-e89b-12d3-a456-426614174000';
 
-test('finance commands register exact per-user permissions without manager-only scope', () => {
+test('finance commands register exact per-user permissions without manager-only scope', async () => {
   const registry = registerFinanceCommands(new Map());
   for (const id of ['finance.treatment.post','finance.patient_payment.record']) {
     assert.equal(registry.get(id).permissionId, id);
