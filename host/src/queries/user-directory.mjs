@@ -3,6 +3,7 @@ import { registerPatientDirectoryQuery } from './patient-directory.mjs';
 import { registerPatientProfileQuery } from './patient-profile.mjs';
 import { registerPatientMedicalHistoryQuery } from './patient-medical-history.mjs';
 import { registerPatientDentalChartQuery } from './patient-dental-chart.mjs';
+import { registerTreatmentPatientHistoryQuery } from './treatment-patient-history.mjs';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const QUERY_ID = 'user.directory.view';
@@ -104,5 +105,6 @@ export function createCoreQueryRegistry() {
   registerPatientProfileQuery(registry);
   registerPatientMedicalHistoryQuery(registry);
   registerPatientDentalChartQuery(registry);
+  registerTreatmentPatientHistoryQuery(registry);
   return registry;
 }

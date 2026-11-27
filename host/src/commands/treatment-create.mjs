@@ -1,0 +1,116 @@
+import { randomUUID } from 'node:crypto';
+import { CommandAuthorizationError } from '../security/command-authorization.mjs';
+
+const COMMAND_ID = 'treatment.create';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const STATES = new Set(['M', 'D', 'B', 'L', 'O', 'I']);
+
+function fail(code, status = 400) { throw new CommandAuthorizationError(code, status); }
+function validateSurface(tooth, surface) {
+  const q = Math.floor(tooth / 10), p = tooth % 10;
+  const validTooth = ((q >= 1 && q <= 4 && p >= 1 && p <= 8)
+    || (q >= 5 && q <= 8 && p >= 1 && p <= 5));
+  return validTooth && STATES.has(surface)
+    && (surface !== 'O' || p >= 4) && (surface !== 'I' || p <= 3);
+}
+function normalize(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)
+    || Object.getPrototypeOf(payload) !== Object.prototype) fail('INVALID_TREATMENT_PAYLOAD');
+  const allowed = ['patientId', 'doctorStaffId', 'assistantStaffId', 'serviceCode',
+    'serviceName', 'serviceDateJalali', 'localTime', 'mode', 'clinicalNotes', 'surfaces'];
+  if (Object.keys(payload).some((key) => !allowed.includes(key))) fail('UNEXPECTED_TREATMENT_FIELD');
+  for (const key of ['patientId', 'doctorStaffId']) {
+    if (typeof payload[key] !== 'string' || !UUID.test(payload[key])) fail('INVALID_' + key.replace(/[A-Z]/g, (x) => '_' + x).toUpperCase());
+  }
+  if (payload.assistantStaffId !== undefined && payload.assistantStaffId !== null
+    && (typeof payload.assistantStaffId !== 'string' || !UUID.test(payload.assistantStaffId))) fail('INVALID_ASSISTANT_STAFF_ID');
+  if (typeof payload.serviceCode !== 'string' || payload.serviceCode.trim().length < 1 || payload.serviceCode.trim().length > 80) fail('INVALID_SERVICE_CODE');
+  if (typeof payload.serviceName !== 'string' || payload.serviceName.trim().length < 1 || payload.serviceName.trim().length > 240) fail('INVALID_SERVICE_NAME');
+  if (typeof payload.serviceDateJalali !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(payload.serviceDateJalali)) fail('INVALID_JALALI_DATE');
+  if (payload.localTime !== undefined && payload.localTime !== null
+    && (typeof payload.localTime !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(payload.localTime))) fail('INVALID_LOCAL_TIME');
+  if (!['A', 'B', 'C'].includes(payload.mode)) fail('INVALID_TREATMENT_MODE');
+  if (payload.clinicalNotes !== undefined && payload.clinicalNotes !== null
+    && (typeof payload.clinicalNotes !== 'string' || payload.clinicalNotes.length > 8000
+      || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(payload.clinicalNotes))) fail('INVALID_CLINICAL_NOTES');
+  const surfaces = payload.surfaces === undefined ? [] : payload.surfaces;
+  if (!Array.isArray(surfaces) || surfaces.length > 32) fail('INVALID_TREATMENT_SURFACES');
+  const seen = new Set();
+  const cleanSurfaces = surfaces.map((surface) => {
+    if (!surface || typeof surface !== 'object' || Array.isArray(surface)
+      || Object.getPrototypeOf(surface) !== Object.prototype
+      || Object.keys(surface).some((key) => !['toothNumber', 'surfaceCode'].includes(key))
+      || !Number.isInteger(surface.toothNumber) || typeof surface.surfaceCode !== 'string'
+      || !validateSurface(surface.toothNumber, surface.surfaceCode)) fail('INVALID_TREATMENT_SURFACE');
+    const key = surface.toothNumber + ':' + surface.surfaceCode;
+    if (seen.has(key)) fail('DUPLICATE_TREATMENT_SURFACE');
+    seen.add(key);
+    return { toothNumber: surface.toothNumber, surfaceCode: surface.surfaceCode };
+  });
+  return {
+    patientId: payload.patientId, doctorStaffId: payload.doctorStaffId,
+    assistantStaffId: payload.assistantStaffId ?? null,
+    serviceCode: payload.serviceCode.trim(), serviceName: payload.serviceName.trim(),
+    serviceDateJalali: payload.serviceDateJalali, localTime: payload.localTime ?? null,
+    mode: payload.mode, clinicalNotes: payload.clinicalNotes?.trim() || null, surfaces: cleanSurfaces,
+  };
+}
+
+export async function createTreatment({ client, actor, payload }) {
+  const value = normalize(payload);
+  const patient = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR SHARE', [value.patientId]);
+  if (patient.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
+  const doctor = await client.query(
+    "SELECT id FROM dr.staff_members WHERE id = $1::uuid AND status = 'active' FOR SHARE",
+    [value.doctorStaffId],
+  );
+  if (doctor.rowCount !== 1) fail('ACTIVE_DOCTOR_NOT_FOUND', 404);
+  if (value.assistantStaffId) {
+    const assistant = await client.query(
+      "SELECT id FROM dr.staff_members WHERE id = $1::uuid AND status = 'active' FOR SHARE",
+      [value.assistantStaffId],
+    );
+    if (assistant.rowCount !== 1) fail('ACTIVE_ASSISTANT_NOT_FOUND', 404);
+  }
+  const treatmentId = randomUUID();
+  const created = await client.query(
+    'INSERT INTO dr.treatment_events (' +
+    'id, patient_id, doctor_staff_id, assistant_staff_id, performed_service_code, ' +
+    'performed_service_name_snapshot, service_date_jalali, local_time, treatment_mode, ' +
+    'clinical_notes, hidden_from_reception, created_by_user_id, creator_label_snapshot, status' +
+    ') VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::dr.jalali_date, $8::time, $9, $10, FALSE, $11::uuid, $12, \'performed\') ' +
+    'RETURNING id::text AS id',
+    [treatmentId, value.patientId, value.doctorStaffId, value.assistantStaffId,
+      value.serviceCode, value.serviceName, value.serviceDateJalali, value.localTime,
+      value.mode, value.clinicalNotes, actor.userId, actor.displayName],
+  );
+  if (value.surfaces.length) {
+    await client.query(
+      'INSERT INTO dr.treatment_surfaces (treatment_id, tooth_number, surface_code) ' +
+      'SELECT $1::uuid, x.tooth_number, x.surface_code FROM jsonb_to_recordset($2::jsonb) ' +
+      'AS x(tooth_number smallint, surface_code text)',
+      [treatmentId, JSON.stringify(value.surfaces.map((x) => ({ tooth_number: x.toothNumber, surface_code: x.surfaceCode })))],
+    );
+  }
+  await client.query(
+    'INSERT INTO dr.treatment_clinical_versions (' +
+    'id, treatment_id, version_number, performed_service_code, performed_service_name, ' +
+    'doctor_staff_id, assistant_staff_id, service_date_jalali, local_time, clinical_notes, ' +
+    'changed_by_user_id, change_reason, is_current' +
+    ') VALUES ($1::uuid, $2::uuid, 1, $3, $4, $5::uuid, $6::uuid, $7::dr.jalali_date, $8::time, $9, $10::uuid, $11, TRUE)',
+    [randomUUID(), treatmentId, value.serviceCode, value.serviceName, value.doctorStaffId,
+      value.assistantStaffId, value.serviceDateJalali, value.localTime, value.clinicalNotes,
+      actor.userId, 'ثبت اولیه درمان'],
+  );
+  return { entityId: created.rows[0].id, patientId: value.patientId, status: 'performed' };
+}
+
+export function registerTreatmentCreateCommand(registry) {
+  if (!(registry instanceof Map) || registry.has(COMMAND_ID)) throw new TypeError('Treatment command registry collision.');
+  registry.set(COMMAND_ID, Object.freeze({
+    permissionId: COMMAND_ID, entityType: 'treatment', resource: 'treatment',
+    maxExecutionMs: 7000, assertScope: async ({ actor }) => actor?.isManager === true,
+    operation: createTreatment,
+  }));
+  return registry;
+}
