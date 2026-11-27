@@ -141,19 +141,33 @@ async function waitForPinnedHostProcess({ child, url, agent, getOutput = () => '
 
 async function stopHostChildProcess(child) {
   if (child.exitCode !== null || child.signalCode !== null) {
-    return { graceful: false, exitCode: child.exitCode, signalCode: child.signalCode };
+    return {
+      graceful: false,
+      alreadyExited: true,
+      exitCode: child.exitCode,
+      signalCode: child.signalCode,
+    };
   }
   const exited = new Promise((resolve) => child.once('exit', (exitCode, signalCode) => {
     resolve({ exitCode, signalCode });
   }));
+  let stopCommandWritten = false;
+  let stdinError = null;
   try {
-    child.stdin?.write('DR_HOST_STOP\n');
-  } catch { /* Fall back to a process signal below. */ }
+    if (!child.stdin || child.stdin.destroyed || child.stdin.writableEnded) {
+      throw new Error('Host stdin pipe is not writable.');
+    }
+    stopCommandWritten = child.stdin.write('DR_HOST_STOP\\n');
+  } catch (error) {
+    stdinError = error?.message || 'Could not write the Host stop command.';
+  }
+  let termination = 'stdin';
   let result = await Promise.race([
     exited,
     new Promise((resolve) => setTimeout(() => resolve(null), 20_000)),
   ]);
   if (!result && child.exitCode === null && child.signalCode === null) {
+    termination = 'SIGTERM';
     child.kill('SIGTERM');
     result = await Promise.race([
       exited,
@@ -161,6 +175,7 @@ async function stopHostChildProcess(child) {
     ]);
   }
   if (!result && child.exitCode === null && child.signalCode === null) {
+    termination = 'forced';
     child.kill();
     result = await Promise.race([
       exited,
@@ -168,7 +183,11 @@ async function stopHostChildProcess(child) {
     ]);
   }
   return {
-    graceful: Boolean(result && result.exitCode === 0 && result.signalCode === null),
+    graceful: Boolean(termination === 'stdin' && result && result.exitCode === 0 && result.signalCode === null),
+    alreadyExited: false,
+    termination,
+    stopCommandWritten,
+    stdinError,
     exitCode: result?.exitCode ?? child.exitCode,
     signalCode: result?.signalCode ?? child.signalCode,
   };
@@ -1751,6 +1770,10 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       let processHost = null;
       let processPinnedAgent = null;
       let processBridge = null;
+      // These diagnostics must outlive the inner try block because teardown
+      // assertions run from its finally clause.
+      let processOutput = '';
+      let processSpawnError = null;
       try {
         await provisionHostTlsIdentity({ filePath: processIdentityPath });
         const processIdentityRecord = JSON.parse(await readFile(processIdentityPath, 'utf8'));
@@ -1796,8 +1819,6 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
           stdio: ['pipe', 'pipe', 'pipe'],
           windowsHide: true,
         });
-        let processOutput = '';
-        let processSpawnError = null;
         const appendProcessOutput = (chunk) => {
           processOutput = (processOutput + chunk.toString('utf8')).slice(-4_000);
         };
@@ -1875,10 +1896,17 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
             shutdownResult.graceful,
             true,
             'Host must honor the same stdin shutdown command used by the Windows SCM supervisor. '
-              + 'exitCode=' + shutdownResult.exitCode
+              + 'alreadyExited=' + shutdownResult.alreadyExited
+              + ', termination=' + (shutdownResult.termination || 'not-sent')
+              + ', stopCommandWritten=' + shutdownResult.stopCommandWritten
+              + ', stdinError=' + (shutdownResult.stdinError || 'none')
+              + ', exitCode=' + shutdownResult.exitCode
               + ', signalCode=' + shutdownResult.signalCode
+              + ', spawnError=' + (processSpawnError || 'none')
               + '. Captured Host output: ' + (processOutput || '(none)'),
           );
+          assert.match(processOutput, /received SERVICE_CONTROL; shutting down/);
+          assert.match(processOutput, /shutdown complete/);
           assert.equal(shutdownResult.exitCode, 0);
         }
         await rm(temporaryHostRoot, { recursive: true, force: true });
