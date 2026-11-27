@@ -528,3 +528,38 @@ This single test now proves the end-to-end relationship among the real Host proc
 ### 20.4 Safety boundary
 
 All new files are created under a random temporary directory and removed in the integration test's `finally` cleanup. The test continues to use only `dr_host_integration_poc`, loopback networking and synthetic identities. It does not touch the persistent `dr_host_poc` database, production SQLite data, the existing Electron application or any installer. LAN exposure, SCM service installation and production certificate trust remain disabled.
+
+
+
+## 21. Windows SCM Host service supervisor — implementation committed, owner Windows verification pending
+
+### 21.1 Implemented
+
+- Added a small .NET Framework Windows Service wrapper (`host/service/DRClinicHostService.cs`) that runs as its own SCM-managed process and starts the pinned Node.js Host as a child process.
+- The wrapper waits up to 20 seconds for the real Host process to report its HTTPS loopback listener before returning success from service startup. It captures bounded operational output into a 5 MiB rotating log under ProgramData.
+- Normal SCM Stop/Shutdown sends the private `DR_HOST_STOP` command through the child stdin pipe. The Node Host handles that command by closing the HTTPS server and PostgreSQL pool gracefully; the wrapper force-terminates the child only if the 20-second stop window expires.
+- If the Node child exits unexpectedly, the wrapper exits with a non-zero status so Windows SCM recovery actions can restart the service. The installer configures delayed automatic startup, service SID access and three restart delays.
+- The service runs as the virtual account `NT SERVICE\\DRClinicHostPoc`, not as the interactive developer account and not as LocalSystem. The virtual account has no administrator-managed password.
+- Added `install-host-service.ps1` and `uninstall-host-service.ps1`. The first-install script checks the pinned Node.js runtime, copies only Host source, dependencies, service scripts and the Node runtime into Program Files (it does not copy `.env`), compiles the service wrapper, provisions a Host TLS identity under ProgramData when absent, grants the service SID read/execute access only where needed, prompts for the Runtime-role database password, and stores service configuration protected by Windows DPAPI LocalMachine with a restrictive ACL.
+- The Windows service process receives only its required environment values. `DR_HOST_SERVICE_MODE=1` prevents the Host preloader from reading a developer `.env` file. PostgreSQL remains loopback-only, uses only `dr_host_runtime`, and the installer rejects the integration-test database and any database not ending in `_poc` or `_test`.
+- Added a non-installing Windows check script that parses both PowerShell service scripts and compiles the C# wrapper to a temporary directory. The local test runner now executes this check before unit/PostgreSQL tests.
+- Added unit coverage for the service stdin-control channel and changed the real Host child-process PostgreSQL integration test to run in service mode and assert a clean supervisor-style graceful shutdown.
+
+### 21.2 Verification status
+
+**Implementation committed; actual Windows SCM installation and lifecycle verification pending.** The prior owner test output (53 unit tests and PostgreSQL integration passing) predates section 21 and does not verify these new files. The next `npm run test:postgres:local` will also:
+- syntax-check `src/service-control.mjs`;
+- run the Windows PowerShell parser against the install/uninstall scripts;
+- compile `DRClinicHostService.cs` with the local .NET Framework compiler;
+- execute the three service-control unit tests;
+- run the PostgreSQL integration test with the actual Host child in service mode and validate graceful stdin shutdown.
+
+After that source gate passes, a separate elevated first-install test is still needed to verify the virtual service account, ProgramData/Program Files ACLs, DPAPI LocalMachine unlock under that account, delayed automatic startup, SCM stop, restart after Windows reboot/logoff, and recovery after an unexpected child-process exit. Do not claim these SCM behaviours verified until that on-machine test is completed.
+
+### 21.3 Explicit boundaries
+
+- This is a POC service installer, not a production clinic installer, and it has not yet been installed on the owner's machine.
+- The service defaults to the synthetic `dr_host_poc` database and loopback address `127.0.0.1:48321`. It creates no firewall rules and does not enable LAN.
+- The installer is intentionally first-install-only and refuses an existing service or Program Files target. The uninstaller removes only the SCM service entry and deliberately preserves encrypted config, Host TLS identity, trust bundle, logs, installation files and PostgreSQL data.
+- TLS certificate renewal/rotation and trust-bundle rollover are still open; the one-shot TLS setup continues to refuse overwriting existing identity material.
+- No Electron UI/IPC integration, business CRUD API, patient schema, migration of the existing SQLite store, production credentials or clinic data are included.
