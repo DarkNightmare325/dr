@@ -22,7 +22,7 @@ async function refreshCalendarDataset({ client, actor, payload }) {
 
   const feedTemplate = process.env.DR_CALENDAR_FEED_URL;
   const publicKeyPem = process.env.DR_CALENDAR_PUBLIC_KEY_PEM;
-  if (typeof feedTemplate !== 'string' || !feedTemplate.includes('{year}')
+  if (typeof feedTemplate !== 'string' || (feedTemplate.match(/\\{year\\}/g) || []).length !== 1
     || typeof publicKeyPem !== 'string' || !publicKeyPem.includes('BEGIN PUBLIC KEY')) {
     fail('CALENDAR_UPDATES_NOT_CONFIGURED', 503);
   }
@@ -40,9 +40,17 @@ async function refreshCalendarDataset({ client, actor, payload }) {
   );
 
   let datasetId;
-  let alreadyInstalled = existing.rowCount === 1;
+  const alreadyInstalled = existing.rowCount === 1;
   if (alreadyInstalled) {
     datasetId = existing.rows[0].id;
+    const stored = await client.query(
+      'SELECT event_date_jalali::text AS date, title, event_type AS type FROM dr.calendar_events ' +
+      'WHERE dataset_version_id = $1::uuid ORDER BY event_date_gregorian, title',
+      [datasetId],
+    );
+    const sameEvents = stored.rowCount === calendar.events.length && stored.rows.every((row, index) =>
+      row.date === calendar.events[index].date && row.title === calendar.events[index].title && row.type === calendar.events[index].type);
+    if (!sameEvents) fail('CALENDAR_REVISION_IMMUTABLE_CONFLICT', 409);
     await client.query('UPDATE dr.calendar_dataset_versions SET is_active = TRUE WHERE id = $1::uuid', [datasetId]);
   } else {
     datasetId = randomUUID();
