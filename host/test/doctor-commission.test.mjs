@@ -151,6 +151,6 @@ test('commission payment reversal is manager-only, reasoned, append-only and sup
     ...base,amountRial:'7000',allocations:[{allocationId:originalAllocationId,amountRial:'7000'}],
   }}));
   assert.equal(over.code,'COMMISSION_REVERSAL_EXCEEDS_UNREVERSED_AMOUNT');
-  await assert.rejects(command.operation({client:makeClient(),actor,payload:{...base,reason:'bad\\nreason'}}),
+  await assert.rejects(command.operation({client:makeClient(),actor,payload:{...base,reason:'bad\nreason'}}),
     {code:'INVALID_COMMISSION_REVERSAL_REASON'});
 });
