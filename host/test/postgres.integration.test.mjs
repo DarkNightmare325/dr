@@ -508,7 +508,9 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       const tamperedBody = '{"probe":"original"}';
       const tamperedOptions = signedDeviceRequestOptions({
         deviceId: enrolledDevice.deviceId, keyPair: deviceKeyPair, method: 'POST',
-        url: identityApiBase + '/api/v1/auth/device-challenge', body: tamperedBody,
+        url: identityApiBase + '/api/v1/auth/device-challenge',
+        headers: { 'content-type': 'application/json' },
+        body: tamperedBody,
       });
       tamperedOptions.body = '{"probe":"modified"}';
       const tamperedRequest = await fetch(identityApiBase + '/api/v1/auth/device-challenge', tamperedOptions);
