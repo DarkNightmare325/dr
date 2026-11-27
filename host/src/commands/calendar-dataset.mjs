@@ -48,8 +48,10 @@ async function refreshCalendarDataset({ client, actor, payload }) {
       'WHERE dataset_version_id = $1::uuid ORDER BY event_date_gregorian, title',
       [datasetId],
     );
-    const sameEvents = stored.rowCount === calendar.events.length && stored.rows.every((row, index) =>
-      row.date === calendar.events[index].date && row.title === calendar.events[index].title && row.type === calendar.events[index].type);
+    const expectedEvents = new Set(calendar.events.map((event) =>
+      event.date + '\\u0000' + event.title + '\\u0000' + event.type));
+    const sameEvents = stored.rowCount === calendar.events.length && stored.rows.every((row) =>
+      expectedEvents.has(row.date + '\\u0000' + row.title + '\\u0000' + row.type));
     if (!sameEvents) fail('CALENDAR_REVISION_IMMUTABLE_CONFLICT', 409);
     await client.query('UPDATE dr.calendar_dataset_versions SET is_active = TRUE WHERE id = $1::uuid', [datasetId]);
   } else {
@@ -61,12 +63,19 @@ async function refreshCalendarDataset({ client, actor, payload }) {
       [datasetId, year, calendar.revision, calendar.publishedAt,
         actor.userId, new URL(feedUrl).origin + new URL(feedUrl).pathname, calendar.events.length],
     );
-    for (const event of calendar.events) {
+    if (calendar.events.length) {
+      const rows = calendar.events.map((event) => ({
+        event_date_jalali: event.date,
+        event_date_gregorian: jalaliToGregorianIsoDate(event.date),
+        title: event.title,
+        event_type: event.type,
+      }));
       await client.query(
         'INSERT INTO dr.calendar_events ' +
         '(dataset_version_id, event_date_jalali, event_date_gregorian, title, event_type) ' +
-        'VALUES ($1::uuid, $2::dr.jalali_date, $3::date, $4, $5)',
-        [datasetId, event.date, jalaliToGregorianIsoDate(event.date), event.title, event.type],
+        'SELECT $1::uuid, x.event_date_jalali::dr.jalali_date, x.event_date_gregorian::date, x.title, x.event_type ' +
+        'FROM jsonb_to_recordset($2::jsonb) AS x(event_date_jalali text, event_date_gregorian text, title text, event_type text)',
+        [datasetId, JSON.stringify(rows)],
       );
     }
   }
