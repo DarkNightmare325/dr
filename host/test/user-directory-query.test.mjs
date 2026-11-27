@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createCoreQueryRegistry } from '../src/queries/user-directory.mjs';
+
+const FIRST_ID = '00000000-0000-4000-8000-000000000001';
+const SECOND_ID = '00000000-0000-4000-8000-000000000002';
+
+function row(userId, username, normalized = username.toLowerCase()) {
+  return {
+    user_id: userId,
+    username,
+    username_normalized: normalized,
+    display_name: username + ' Display',
+    is_active: true,
+    is_manager: username === 'ClinicOwner',
+    created_at: new Date('2026-11-27T10:00:00.000Z'),
+    password_hash: 'must-never-be-selected-or-returned',
+  };
+}
+
+test('core query registry registers only canonical user-directory query with Manager scope', async () => {
+  const registry = createCoreQueryRegistry();
+  assert.deepEqual([...registry.keys()], ['user.directory.view']);
+  const query = registry.get('user.directory.view');
+  assert.equal(query.permissionId, 'user.directory.view');
+  assert.equal(await query.assertScope({ actor: { isManager: true } }), true);
+  assert.equal(await query.assertScope({ actor: { isManager: false } }), false);
+});
+
+test('user directory uses bounded keyset paging and returns a safe projection only', async () => {
+  const query = createCoreQueryRegistry().get('user.directory.view');
+  const calls = [];
+  const firstRows = [row(FIRST_ID, 'ClinicOwner'), row(SECOND_ID, 'Reception')];
+  const firstPage = await query.query({
+    client: {
+      async query(sql, parameters) {
+        calls.push({ sql, parameters });
+        return { rows: firstRows };
+      },
+    },
+    criteria: { search: 'clinic', includeInactive: false },
+    page: { limit: 1, cursor: null },
+  });
+
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].sql, /ORDER BY username_normalized ASC, user_id ASC LIMIT \$5/);
+  assert.match(calls[0].sql, /strpos\(lower\(username\), lower\(\$1\)\)/);
+  assert.deepEqual(calls[0].parameters, ['clinic', false, null, null, 2]);
+  assert.equal(firstPage.items.length, 1);
+  assert.equal(firstPage.items[0].userId, FIRST_ID);
+  assert.equal(firstPage.items[0].username, 'ClinicOwner');
+  assert.equal(firstPage.items[0].createdAt, '2026-11-27T10:00:00.000Z');
+  assert.equal(Object.hasOwn(firstPage.items[0], 'passwordHash'), false);
+  assert.equal(Object.hasOwn(firstPage.items[0], 'username_normalized'), false);
+  assert.equal(typeof firstPage.nextCursor, 'string');
+
+  const secondPage = await query.query({
+    client: {
+      async query(sql, parameters) {
+        calls.push({ sql, parameters });
+        return { rows: [firstRows[1]] };
+      },
+    },
+    criteria: { search: 'clinic' },
+    page: { limit: 1, cursor: firstPage.nextCursor },
+  });
+  assert.deepEqual(calls[1].parameters, ['clinic', false, 'clinicowner', FIRST_ID, 2]);
+  assert.equal(secondPage.items.length, 1);
+  assert.equal(secondPage.items[0].username, 'Reception');
+  assert.equal(secondPage.nextCursor, null);
+});
+
+test('user directory rejects unknown criteria, invalid flags and malformed cursors', async () => {
+  const query = createCoreQueryRegistry().get('user.directory.view');
+  const client = { query: async () => ({ rows: [] }) };
+  await assert.rejects(
+    () => query.query({ client, criteria: { includeSecrets: true }, page: { limit: 10, cursor: null } }),
+    /Unsupported user-directory criterion/,
+  );
+  await assert.rejects(
+    () => query.query({ client, criteria: { includeInactive: 'yes' }, page: { limit: 10, cursor: null } }),
+    /includeInactive must be a boolean/,
+  );
+  await assert.rejects(
+    () => query.query({ client, criteria: {}, page: { limit: 10, cursor: 'not-a-cursor' } }),
+    /Invalid user-directory cursor/,
+  );
+  await assert.rejects(
+    () => query.query({ client, criteria: { search: 'x'.repeat(81) }, page: { limit: 10, cursor: null } }),
+    /at most 80 characters/,
+  );
+});

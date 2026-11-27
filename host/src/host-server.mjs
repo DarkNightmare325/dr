@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { createIdentityApi } from './identity-api.mjs';
+import { createCoreQueryRegistry } from './queries/user-directory.mjs';
 
 const HEALTH_PATHS = new Set(['/health/live', '/health/ready']);
 
@@ -65,7 +66,9 @@ export function createHostServer({
     throw new Error('Plain HTTP is disabled. Supply a protected TLS identity; the HTTP-only option is reserved for isolated tests.');
   }
 
-  const identityApi = typeof pool.connect === 'function' ? createIdentityApi({ pool, onError: onIdentityError }) : null;
+  const identityApi = typeof pool.connect === 'function'
+    ? createIdentityApi({ pool, queries: createCoreQueryRegistry(), onError: onIdentityError })
+    : null;
   const handler = async (request, response) => {
     let pathname;
     try {

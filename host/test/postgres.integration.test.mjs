@@ -1244,6 +1244,19 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         assert.equal(runtimeSession.username, 'ClinicOwner');
         assert.equal(runtimeSession.isManager, true);
 
+        const accountDirectory = await runtimeClient.query('user.directory.view', {
+          criteria: { search: 'ClinicOwner' },
+          page: { limit: 5 },
+        });
+        assert.equal(accountDirectory.version, 1);
+        assert.equal(accountDirectory.queryId, 'user.directory.view');
+        assert.equal(accountDirectory.items.length, 1);
+        assert.equal(accountDirectory.items[0].username, 'ClinicOwner');
+        assert.equal(accountDirectory.items[0].isManager, true);
+        assert.equal(Object.hasOwn(accountDirectory.items[0], 'passwordHash'), false);
+        assert.equal(Object.hasOwn(accountDirectory.items[0], 'username_normalized'), false);
+        assert.equal(accountDirectory.page.nextCursor, null);
+
         const sessionRefresh = await runtimeClient.getSession();
         assert.equal(sessionRefresh.sessionId, runtimeSession.sessionId);
         assert.equal(sessionRefresh.isManager, true);

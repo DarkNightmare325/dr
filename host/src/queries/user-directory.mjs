@@ -1,0 +1,106 @@
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const QUERY_ID = 'user.directory.view';
+
+function encodeCursor(row) {
+  return Buffer.from(JSON.stringify({
+    version: 1,
+    usernameNormalized: row.username_normalized,
+    userId: row.user_id,
+  }), 'utf8').toString('base64url');
+}
+
+function decodeCursor(value) {
+  if (value === null) return null;
+  let decoded;
+  try {
+    const json = Buffer.from(value, 'base64url').toString('utf8');
+    decoded = JSON.parse(json);
+    if (Buffer.from(json, 'utf8').toString('base64url') !== value) throw new Error('Non-canonical cursor.');
+  } catch {
+    throw new TypeError('Invalid user-directory cursor.');
+  }
+  if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)
+    || Object.keys(decoded).sort().join(',') !== 'userId,usernameNormalized,version'
+    || decoded.version !== 1
+    || typeof decoded.usernameNormalized !== 'string'
+    || decoded.usernameNormalized.length < 2 || decoded.usernameNormalized.length > 80
+    || typeof decoded.userId !== 'string' || !UUID_PATTERN.test(decoded.userId)) {
+    throw new TypeError('Invalid user-directory cursor.');
+  }
+  return decoded;
+}
+
+function normalizeCriteria(criteria) {
+  for (const key of Object.keys(criteria)) {
+    if (key !== 'search' && key !== 'includeInactive') {
+      throw new TypeError('Unsupported user-directory criterion.');
+    }
+  }
+  let search = null;
+  if (criteria.search !== undefined) {
+    if (typeof criteria.search !== 'string' || criteria.search.length > 80
+      || /[\u0000-\u001f\u007f]/.test(criteria.search)) {
+      throw new TypeError('User-directory search must be a valid string of at most 80 characters.');
+    }
+    search = criteria.search.trim() || null;
+  }
+  const includeInactive = criteria.includeInactive === undefined ? false : criteria.includeInactive;
+  if (typeof includeInactive !== 'boolean') {
+    throw new TypeError('includeInactive must be a boolean.');
+  }
+  return { search, includeInactive };
+}
+
+/**
+ * The first concrete, permission-bound Host read projection.
+ * It deliberately exposes only account-directory fields; secret/auth columns
+ * are not selected and are never serialized into the response.
+ */
+export function createCoreQueryRegistry() {
+  const registry = new Map();
+  registry.set(QUERY_ID, Object.freeze({
+    permissionId: QUERY_ID,
+    resource: 'user_directory',
+    maxExecutionMs: 3000,
+    assertScope: async ({ actor }) => actor?.isManager === true,
+    query: async ({ client, criteria, page }) => {
+      const normalized = normalizeCriteria(criteria);
+      const cursor = decodeCursor(page.cursor);
+      const result = await client.query(
+        'SELECT user_id::text AS user_id, username, username_normalized, display_name, ' +
+        'is_active, is_manager, created_at ' +
+        'FROM dr.users ' +
+        'WHERE ($1::text IS NULL OR strpos(lower(username), lower($1)) > 0 ' +
+        'OR strpos(lower(display_name), lower($1)) > 0) ' +
+        'AND ($2::boolean = TRUE OR is_active = TRUE) ' +
+        'AND ($3::text IS NULL OR username_normalized > $3 ' +
+        'OR (username_normalized = $3 AND user_id > $4::uuid)) ' +
+        'ORDER BY username_normalized ASC, user_id ASC LIMIT $5',
+        [
+          normalized.search,
+          normalized.includeInactive,
+          cursor?.usernameNormalized ?? null,
+          cursor?.userId ?? null,
+          page.limit + 1,
+        ],
+      );
+      const hasMore = result.rows.length > page.limit;
+      const visible = result.rows.slice(0, page.limit);
+      const items = visible.map((row) => ({
+        userId: row.user_id,
+        username: row.username,
+        displayName: row.display_name,
+        isActive: row.is_active,
+        isManager: row.is_manager,
+        createdAt: row.created_at instanceof Date
+          ? row.created_at.toISOString()
+          : new Date(row.created_at).toISOString(),
+      }));
+      return {
+        items,
+        nextCursor: hasMore ? encodeCursor(visible[visible.length - 1]) : null,
+      };
+    },
+  }));
+  return registry;
+}

@@ -264,6 +264,22 @@ export class HostIdentityClient {
     return true;
   }
 
+  async query(queryId, { criteria = {}, page = {} } = {}) {
+    if (!this.#accessToken) throw new HostApiError(401, 'AUTHENTICATION_REQUIRED');
+    requireText(queryId, 'queryId', 160);
+    if (!/^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*$/.test(queryId)) {
+      throw new TypeError('queryId must be a canonical Host query identifier.');
+    }
+    if (!criteria || typeof criteria !== 'object' || Array.isArray(criteria)
+      || !page || typeof page !== 'object' || Array.isArray(page)) {
+      throw new TypeError('Host query criteria and page must be objects.');
+    }
+    return this.#send('POST', '/api/v1/queries/' + queryId, {
+      body: { version: 1, criteria, page },
+      accessToken: this.#accessToken,
+    });
+  }
+
   async createEnrollmentChallenge({ deviceName, publicKeyPem } = {}) {
     requireText(deviceName, 'deviceName', 120);
     requireText(publicKeyPem, 'publicKeyPem', 16_384);

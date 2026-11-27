@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { verifyDeviceRequest } from './security/identity-crypto.mjs';
+import { executeAuthorizedQuery, QueryAuthorizationError } from './security/query-authorization.mjs';
 import {
   authenticateUserSession,
   completeDeviceEnrollment,
@@ -56,7 +57,7 @@ function methodNotAllowed(response, allowedMethod) {
   writeJson(response, 405, { error: 'METHOD_NOT_ALLOWED' }, { allow: allowedMethod });
 }
 
-async function readJsonBody(request) {
+async function readRequestBodyBytes(request) {
   const declaredLength = request.headers['content-length'];
   if (declaredLength !== undefined) {
     if (!/^\d+$/.test(String(declaredLength))) {
@@ -90,13 +91,18 @@ async function readJsonBody(request) {
   if (tooLarge) throw new HttpError(413, 'REQUEST_TOO_LARGE');
   const bytes = size === 0 ? Buffer.alloc(0) : Buffer.concat(chunks, size);
   request.rawBody = bytes;
-  if (size === 0) return {};
-
-  const contentType = String(request.headers['content-type'] || '');
-  if (!/^application\/json(?:\s*;\s*charset\s*=\s*["']?utf-8["']?)?$/i.test(contentType)) {
-    throw new HttpError(415, 'JSON_REQUIRED');
+  if (size > 0) {
+    const contentType = String(request.headers['content-type'] || '');
+    if (!/^application\/json(?:\s*;\s*charset\s*=\s*["']?utf-8["']?)?$/i.test(contentType)) {
+      throw new HttpError(415, 'JSON_REQUIRED');
+    }
   }
+  return bytes;
+}
 
+async function readJsonBody(request) {
+  const bytes = await readRequestBodyBytes(request);
+  if (bytes.byteLength === 0) return {};
   let parsed;
   try {
     const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -180,6 +186,7 @@ async function requireSession(pool, request) {
 
 function mapIdentityError(error) {
   if (error instanceof HttpError) return { status: error.status, code: error.code };
+  if (error instanceof QueryAuthorizationError) return { status: error.status, code: error.code };
   if (error instanceof IdentityError) {
     const statusByCode = {
       INVALID_INPUT: 400,
@@ -195,9 +202,20 @@ function mapIdentityError(error) {
   return { status: 500, code: 'INTERNAL_ERROR' };
 }
 
-export function createIdentityApi({ pool, onError = () => {} } = {}) {
+export function createIdentityApi({ pool, queries = new Map(), onError = () => {} } = {}) {
   if (!pool || typeof pool.query !== 'function' || typeof pool.connect !== 'function') {
     throw new TypeError('A PostgreSQL-compatible pool is required for the identity API.');
+  }
+
+  if (!(queries instanceof Map)) throw new TypeError('Host query registry must be a Map.');
+  const queryRegistry = new Map();
+  for (const [queryId, definition] of queries) {
+    if (typeof queryId !== 'string' || !/^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*$/.test(queryId)
+      || !definition || definition.permissionId !== queryId
+      || typeof definition.query !== 'function' || typeof definition.assertScope !== 'function') {
+      throw new TypeError('Host query registry entries must use an exact query/permission ID and trusted handlers.');
+    }
+    queryRegistry.set(queryId, Object.freeze({ ...definition }));
   }
 
   return Object.freeze({
@@ -219,14 +237,23 @@ export function createIdentityApi({ pool, onError = () => {} } = {}) {
           route = { method: 'POST', key: 'revokeDevice', deviceId: revokeMatch[1] };
         }
       }
+      if (!route) {
+        const queryMatch = pathname.match(/^\/api\/v1\/queries\/([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*)$/);
+        if (queryMatch) route = { method: 'POST', key: 'query', queryId: queryMatch[1] };
+      }
       if (!route) return false;
+      if (route.key === 'query' && !queryRegistry.has(route.queryId)) {
+        writeJson(response, 404, { error: 'NOT_FOUND' });
+        return true;
+      }
       if (request.method !== route.method) {
         methodNotAllowed(response, route.method);
         return true;
       }
 
       try {
-        const body = await readJsonBody(request);
+        const requestBodyBytes = route.key === 'query' ? await readRequestBodyBytes(request) : null;
+        const body = route.key === 'query' ? {} : await readJsonBody(request);
         // Completing an approved one-time enrollment challenge is the sole route
         // for a not-yet-enrolled device; its Ed25519 challenge proof is its trust.
         if (route.key !== 'completeEnrollment') {
@@ -285,6 +312,22 @@ export function createIdentityApi({ pool, onError = () => {} } = {}) {
             assertAllowedKeys(body, ['challenge', 'signature']);
             const result = await completeDeviceEnrollment(pool, body);
             writeJson(response, 201, result);
+            return true;
+          }
+          case 'query': {
+            const definition = queryRegistry.get(route.queryId);
+            const result = await executeAuthorizedQuery(pool, {
+              accessToken: readBearerToken(request),
+              deviceId: requireDeviceId(request),
+              queryId: route.queryId,
+              permissionId: definition.permissionId,
+              requestBodyBytes,
+              resource: definition.resource,
+              assertScope: definition.assertScope,
+              query: definition.query,
+              maxExecutionMs: definition.maxExecutionMs,
+            });
+            writeJson(response, 200, result);
             return true;
           }
           case 'revokeDevice': {
