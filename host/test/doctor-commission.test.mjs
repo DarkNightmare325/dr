@@ -177,3 +177,13 @@ test('commission payout cannot mix free, franchise and insurance buckets in one 
     amountRial:'20000',method:'transfer',allocations:ids.map(accrualId=>({accrualId,amountRial:'10000'})),
   }}),{code:'MIXED_COMMISSION_PAYOUT_BUCKETS'});
 });
+
+test('commission payment reference rejects control characters before database access',async()=>{
+  const registry=new Map();
+  registerDoctorCommissionCommands(registry);
+  const command=registry.get('payroll.doctor.commission.pay');
+  await assert.rejects(command.operation({client:{query:async()=>{throw new Error('unexpected database access');}},
+    actor,payload:{doctorStaffId:doctorId,periodKey:'1405-02',paymentDateJalali:'1405-02-20',
+      amountRial:'100',method:'transfer',reference:'PAY-1\\n',allocations:[{accrualId,amountRial:'100'}]}}),
+    {code:'INVALID_COMMISSION_PAYMENT_REFERENCE'});
+});
