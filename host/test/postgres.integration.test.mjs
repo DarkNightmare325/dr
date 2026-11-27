@@ -139,7 +139,7 @@ async function waitForPinnedHostProcess({ child, url, agent, getOutput = () => '
     + (lastError?.message || 'timeout'));
 }
 
-async function stopHostChildProcess(child) {
+async function stopHostChildProcess(child, closedPromise) {
   if (child.exitCode !== null || child.signalCode !== null) {
     return {
       graceful: false,
@@ -148,9 +148,10 @@ async function stopHostChildProcess(child) {
       signalCode: child.signalCode,
     };
   }
-  const exited = new Promise((resolve) => child.once('exit', (exitCode, signalCode) => {
-    resolve({ exitCode, signalCode });
-  }));
+  if (!closedPromise || typeof closedPromise.then !== 'function') {
+    throw new TypeError('A Host child close promise is required for complete shutdown diagnostics.');
+  }
+  const exited = closedPromise;
   let stopCommandWritten = false;
   let stdinError = null;
   try {
@@ -1768,6 +1769,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       const processDeviceIdentityPath = path.join(processClientDirectory, 'device-identity.json');
       const processTrustBundlePath = path.join(processClientDirectory, 'host-trust.json');
       let processHost = null;
+      let processClosedPromise = null;
       let processPinnedAgent = null;
       let processBridge = null;
       // These diagnostics must outlive the inner try block because teardown
@@ -1818,6 +1820,11 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
           },
           stdio: ['pipe', 'pipe', 'pipe'],
           windowsHide: true,
+        });
+        // Wait for 'close', not merely 'exit': the close event follows closure
+        // of stdout/stderr, so the final shutdown diagnostics are fully captured.
+        processClosedPromise = new Promise((resolve) => {
+          processHost.once('close', (exitCode, signalCode) => resolve({ exitCode, signalCode }));
         });
         const appendProcessOutput = (chunk) => {
           processOutput = (processOutput + chunk.toString('utf8')).slice(-4_000);
@@ -1891,7 +1898,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         processBridge?.dispose();
         processPinnedAgent?.destroy();
         if (processHost) {
-          const shutdownResult = await stopHostChildProcess(processHost);
+          const shutdownResult = await stopHostChildProcess(processHost, processClosedPromise);
           assert.equal(
             shutdownResult.graceful,
             true,
