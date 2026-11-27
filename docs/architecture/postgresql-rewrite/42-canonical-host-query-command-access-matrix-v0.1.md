@@ -211,6 +211,7 @@ Table lists are the minimum relations read for preflight/query and the intended 
 | 158 | `workday.close` | Mutation command | `workday.close` | WD | Manager; no preset (per-account grant only) | work_days, workday_events, workday_close_totals, appointments, treatment_events, payment_receipts, insurance_receipts, expenses, inventory_movements | work_days, workday_events, workday_close_totals |
 | 159 | `workday.reopen` | Mutation command | `workday.reopen` | WD | Manager; no preset (per-account grant only) | work_days, workday_events, workday_close_totals, appointments, treatment_events, payment_receipts, insurance_receipts, expenses, inventory_movements | work_days, workday_events |
 | 160 | `payroll.doctor.commission.accrual.generate` | Mutation command | `payroll.doctor.commission.accrual.generate` | ADM | Manager; no preset (per-account grant only) | treatment_events, treatment_financial_snapshots, finance_ledger_entries, insurer_settlements, insurer_settlement_allocations, doctor_commission_rate_history | doctor_commission_accruals |
+| 161 | `payroll.doctor.commission.reverse` | Mutation command | `payroll.doctor.commission.reverse` | ADM | Manager; no preset (per-account grant only) | doctor_commission_payments, doctor_commission_payment_allocations | doctor_commission_payments, doctor_commission_payment_allocations |
 
 ## 4. Scope code and row-level filter
 
@@ -262,7 +263,7 @@ Table lists are the minimum relations read for preflight/query and the intended 
 
 ## 7. Status and implementation mapping
 
-- The 160 rows above are the complete target contract, not 160 implemented Host handlers.
+- The 161 rows above are the complete target contract, not 160 implemented Host handlers.
 - Current implementation/owner-tested scope is migrations 0001–0010 and the first patient directory/create slice. Every other table/operation remains pending executable migration, handler, SQL least-privilege grant, tests and UI integration.
 - Do not create permission IDs for internal counters, audit insertion, projection refreshes, linked receipts, inventory movements or generated expenses. They are atomic side effects of the operation listed above.
 - Role presets are starting grants. Manager can customize every assignable command per account; role label does not become a security ceiling.
@@ -270,3 +271,7 @@ Table lists are the minimum relations read for preflight/query and the intended 
 ### Commission accrual generation
 
 `payroll.doctor.commission.accrual.generate` is a Manager-only, idempotent monthly calculation command. It creates separate free, franchise and insurance accrual rows using effective-dated doctor rates and immutable treatment financial snapshots. Free basis is gross value of full-discount treatments; franchise basis is patient share after treatment discount; insurance basis is either the full insurer receivable or actual settlement allocations according to the effective-dated `insurance_payout_basis`. For collected-only insurance, the receipt's explicit Jalali business month determines the accrual month, while the commission rate is selected using the treatment service date. Unique source versions prevent duplicate accruals on reruns.
+
+### Commission payout cadence and reversals
+
+Each generated accrual stores the effective cadence. Monthly/manual payouts are month-bound; quarterly payouts use the first month of a Jalali quarter as the payment period and cannot be recorded until the next quarter begins. A payout batch cannot mix cadence types. The Manager-only `payroll.doctor.commission.reverse` command appends a reasoned reversal payment and links each reversed amount to its original allocation. Partial reversals are allowed; cumulative reversals cannot exceed the original allocation. The original payment/accrual history remains immutable.
