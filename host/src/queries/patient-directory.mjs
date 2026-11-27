@@ -41,7 +41,7 @@ function normalizeCriteria(criteria) {
   }
   return {
     search,
-    digitsOnlySearch: search !== null && /^[0-9+().\s/-]+$/.test(search) ? search.replace(/[^0-9]/g, '') : '',
+    digitsOnlySearch: search !== null && /^[0-9+().\s-]+$/.test(search) ? search.replace(/[^0-9]/g, '') : '',
     includeArchived,
   };
 }
