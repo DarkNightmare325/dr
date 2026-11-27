@@ -207,6 +207,6 @@ Additional item 42 evidence: the commission history query is registered in the c
 
 ## Finance/commission implementation increment — 2026-11-27
 
-- `finance.insurer_receivables.view` now returns separate `claimedRial`, `collectedRial`, and `outstandingRial` aggregates. Unapplied insurer credits remain separate; `receivableRial` remains a compatibility alias for outstanding.
+- `finance.insurer_receivables.view` now returns separate `claimedRial`, `collectedRial` (all remittances), `allocatedToClaimsRial`, `outstandingRial`, and `unappliedCreditRial` aggregates. This keeps actual cash received distinct from amounts applied to claim receivables; `receivableRial` remains a compatibility alias for outstanding.
 - Migration `0048_insurer_settlement_business_date.sql` adds the actual Jalali receipt date and derived Gregorian date to insurer remittances. New settlement commands require the Jalali business date. Historical settlement dates remain NULL until explicitly reconciled; UTC timestamps are not silently used as a substitute.
 - Tests were updated/added and the finance unit test was added to the source syntax-check list. **No checks, tests or migrations were executed.** Item 42 remains IN PROGRESS because accrual generation, discount-source mapping, cadence generation, reversals and UI are still open. Item 44 remains IN PROGRESS. Checklist totals remain 23 verified, 9 in progress, 28 not started.
