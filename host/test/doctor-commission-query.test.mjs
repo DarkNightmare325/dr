@@ -51,5 +51,6 @@ test('doctor commission query returns net allocated payments, rate history and p
   assert.equal(result.items[0].state,'partially_paid');
   assert.equal(result.rateHistory[0].insurancePayoutCadence,'quarterly');
   assert.equal(result.payments[0].amountRial,'5000');
+  assert.match(calls[2].sql, /CASE WHEN a\\.reverses_allocation_id IS NULL THEN a\\.allocated_amount_rial ELSE -a\\.allocated_amount_rial END/);
   assert.equal(calls.length,3);
 });
