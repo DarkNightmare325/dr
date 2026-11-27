@@ -31,6 +31,7 @@ export function attachHostServiceControl({
       if (command !== SERVICE_STOP_COMMAND) continue;
       handled = true;
       input.pause?.();
+      input.destroy?.();
       Promise.resolve()
         .then(() => onStop())
         .catch(() => {
