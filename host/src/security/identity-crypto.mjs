@@ -159,10 +159,11 @@ function deviceRequestMessage({
   if (typeof method !== 'string' || !/^[A-Z]{3,10}$/.test(method)) {
     throw new TypeError('Device request method must be an uppercase HTTP method.');
   }
-  if (typeof path !== 'string' || !path.startsWith('/') || path.length > 2048 || /[\\r\\n]/.test(path)) {
+  if (typeof path !== 'string' || !path.startsWith('/') || path.length > 2048
+    || path.includes('\r') || path.includes('\n')) {
     throw new TypeError('Device request path is invalid.');
   }
-  if (typeof timestamp !== 'string' || !/^\\d{13}$/.test(timestamp)
+  if (typeof timestamp !== 'string' || !/^\d{13}$/.test(timestamp)
     || !Number.isSafeInteger(Number(timestamp))) {
     throw new TypeError('Device request timestamp must be Unix milliseconds.');
   }
@@ -186,9 +187,8 @@ function deviceRequestMessage({
     timestamp,
     nonce,
     bodyHash,
-  ].join('\\n');
+  ].join('\n');
 }
-
 export function signDeviceRequest(privateKeyPem, request) {
   requireNonEmptyText(privateKeyPem, 'privateKeyPem', 16_384);
   return cryptoSign(null, Buffer.from(deviceRequestMessage(request), 'utf8'), privateKeyPem)
