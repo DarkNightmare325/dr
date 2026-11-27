@@ -88,8 +88,9 @@ async function persistTreatment({ client, actor, payload, insuranceOnly = false 
     'INSERT INTO dr.treatment_events (' +
     'id, patient_id, doctor_staff_id, assistant_staff_id, performed_service_code, ' +
     'performed_service_name_snapshot, service_date_jalali, local_time, treatment_mode, ' +
-    'clinical_notes, hidden_from_reception, created_by_user_id, creator_label_snapshot, status' +
-    ') VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::dr.jalali_date, $8::time, $9, $10, FALSE, $11::uuid, $12, \'performed\') ' +
+    'clinical_notes, hidden_from_reception, created_by_user_id, creator_label_snapshot, status, ' +
+    'insurer_name_snapshot, referral_number_snapshot, policy_number_snapshot, referral_expiry_snapshot' +
+    ') VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::dr.jalali_date, $8::time, $9, $10, $13, $11::uuid, $12, \'performed\', $14, $15, $16, $17::dr.jalali_date) ' +
     'RETURNING id::text AS id',
     [treatmentId, value.patientId, value.doctorStaffId, value.assistantStaffId,
       value.serviceCode, value.serviceName, value.serviceDateJalali, value.localTime,

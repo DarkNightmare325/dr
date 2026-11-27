@@ -18,7 +18,7 @@ test('treatment create rejects Mode D and invalid tooth surfaces before database
     client: { query: async () => ({ rowCount: 1, rows: [{ id: patientId }] }) },
     actor: { userId: actorId, displayName: 'Manager' },
     payload: { ...payload, mode: 'D' },
-  }), (error) => error.code === 'INVALID_TREATMENT_MODE');
+  }), (error) => error.code === 'MODE_D_REQUIRES_DEDICATED_COMMAND');
   await assert.rejects(() => createTreatment({
     client: { query: async () => ({ rowCount: 1, rows: [{ id: patientId }] }) },
     actor: { userId: actorId, displayName: 'Manager' },
