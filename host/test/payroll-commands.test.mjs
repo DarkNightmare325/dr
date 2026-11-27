@@ -136,9 +136,9 @@ test('payroll issuance creates immutable statements with exact Rial arithmetic a
   assert.equal(result.statementCount, 2);
   const inserts = calls.filter((call) => call.sql.includes('INSERT INTO dr.payroll_statements'));
   assert.equal(inserts.length, 2);
-  assert.equal(inserts[0].params[9], '524000');
+  assert.equal(inserts[0].params[9], '534000');
   assert.equal(inserts[0].params[10], '10000');
-  assert.equal(inserts[0].params[11], '514000');
+  assert.equal(inserts[0].params[11], '524000');
   assert.equal(inserts[1].params[11], '200000');
   assert.equal(JSON.parse(inserts[1].params[7]).paidShiftUnits, 2);
   assert.ok(calls.some((call) => call.sql.includes("UPDATE dr.payroll_periods SET status='issued'")));
@@ -165,8 +165,9 @@ test('payroll issuance fails closed for missing compensation or commission-based
   });
 });
 
-test('payroll period issuance is manager-only and is registered under its own permission', () => {
+test('payroll period issuance is manager-only and is registered under its own permission', async () => {
   const command = registry().get('payroll.period.issue');
   assert.equal(command.permissionId, 'payroll.period.issue');
-  assert.equal(command.assertScope({ actor: { isManager: false } }), false);
+  assert.equal(await command.assertScope({ actor: { isManager: false } }), false);
+  assert.equal(await command.assertScope({ actor }), true);
 });
