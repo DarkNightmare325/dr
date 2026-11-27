@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { createServer as createTcpServer } from 'node:net';
 import https from 'node:https';
@@ -13,7 +13,12 @@ import { runMigrations } from '../src/migrate.mjs';
 import { createHostServer } from '../src/host-server.mjs';
 import { createHostTrustBundle, createPinnedHttpsAgent } from '../src/security/host-trust.mjs';
 import { provisionHostTlsIdentity } from '../src/security/host-tls-identity.mjs';
-import { completeDeviceEnrollment as completeClientDeviceEnrollment, HostIdentityClient } from '../src/client/identity-client.mjs';
+import {
+  completeDeviceEnrollment as completeClientDeviceEnrollment,
+  createHostIdentityClientFromFiles,
+  HostIdentityClient,
+} from '../src/client/identity-client.mjs';
+import { saveDeviceKeyPair } from '../src/security/device-key-store.mjs';
 import { createDeviceKeyPair, createDeviceRequestNonce, signDeviceChallenge, signDeviceRequest, hashOpaqueToken, hashPassword } from '../src/security/identity-crypto.mjs';
 import {
   authenticateUserSession,
@@ -1086,11 +1091,15 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       }
 
 
-      // Prove that the actual Host entry point can load its DPAPI LocalMachine
-      // identity in a separate Node process, accept a pinned HTTPS Client and
-      // complete a real Runtime-role login/session/logout against PostgreSQL.
+      // Prove the complete Windows trust path: the actual Host entry point
+      // loads a DPAPI LocalMachine TLS identity in a separate process, while
+      // the Client loads its own DPAPI CurrentUser device key from disk and
+      // authenticates over the pinned HTTPS transport as the Runtime DB role.
       const temporaryHostRoot = await mkdtemp(path.join(tmpdir(), 'dr-host-process-e2e-'));
       const processIdentityPath = path.join(temporaryHostRoot, 'Host', 'host-tls-identity.json');
+      const processClientDirectory = path.join(temporaryHostRoot, 'Client');
+      const processDeviceIdentityPath = path.join(processClientDirectory, 'device-identity.json');
+      const processTrustBundlePath = path.join(processClientDirectory, 'host-trust.json');
       let processHost = null;
       let processPinnedAgent = null;
       let processClient = null;
@@ -1100,6 +1109,16 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         const processTrustBundle = createHostTrustBundle({
           certificatePem: processIdentityRecord.certificatePem,
           serverName: '127.0.0.1',
+        });
+        await saveDeviceKeyPair({
+          filePath: processDeviceIdentityPath,
+          deviceId: initialDeviceId,
+          keyPair: initialDeviceKeyPair,
+        });
+        await writeFile(processTrustBundlePath, JSON.stringify(processTrustBundle), {
+          encoding: 'utf8',
+          flag: 'wx',
+          mode: 0o600,
         });
         const processPort = await reserveLoopbackPort();
         const processBaseUrl = 'https://127.0.0.1:' + processPort;
@@ -1147,13 +1166,10 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
           getSpawnError: () => processSpawnError,
         });
 
-        processClient = new HostIdentityClient({
+        processClient = await createHostIdentityClientFromFiles({
           baseUrl: processBaseUrl,
-          trustBundle: processTrustBundle,
-          deviceIdentity: {
-            deviceId: initialDeviceId,
-            privateKeyPem: initialDeviceKeyPair.privateKeyPem,
-          },
+          trustBundleFilePath: processTrustBundlePath,
+          deviceIdentityFilePath: processDeviceIdentityPath,
         });
         const processSession = await processClient.login({
           username: 'ClinicOwner',
