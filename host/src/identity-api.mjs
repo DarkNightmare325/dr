@@ -398,6 +398,7 @@ export function createIdentityApi({ pool, queries = new Map(), commands = new Ma
               entityType: definition.entityType,
               resource: definition.resource,
               assertScope: definition.assertScope,
+              maxExecutionMs: definition.maxExecutionMs,
               operation: (context) => definition.operation({ ...context, payload: envelope.payload }),
             });
             writeJson(response, 200, { version: 1, commandId: route.commandId, result });
