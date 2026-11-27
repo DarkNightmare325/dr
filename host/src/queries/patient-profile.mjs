@@ -1,4 +1,5 @@
 import { QueryAuthorizationError } from '../security/query-authorization.mjs';
+import { hasPatientIdentifierResourceScope } from '../security/resource-scope.mjs';
 
 const QUERY_ID = 'patient.profile.view';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -37,7 +38,7 @@ export function registerPatientProfileQuery(registry) {
     permissionId: QUERY_ID,
     resource: 'patient_profile',
     maxExecutionMs: 3000,
-    assertScope: async () => true,
+    assertScope: async ({ client, actor, criteria }) => hasPatientIdentifierResourceScope(client, actor, criteria),
     query: async ({ client, criteria }) => {
       const normalized = normalizeCriteria(criteria);
       const result = await client.query(

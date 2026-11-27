@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
+import { hasPatientResourceScope, hasDoctorResourceScope, hasInsurerResourceScope } from '../security/resource-scope.mjs';
 
 const COMMAND_ID = 'treatment.create';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -73,6 +74,9 @@ async function persistTreatment({ client, actor, payload, insuranceOnly = false 
     if (value.referralExpirySnapshot !== undefined && value.referralExpirySnapshot !== null
       && (typeof value.referralExpirySnapshot !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.referralExpirySnapshot))) fail('INVALID_REFERRAL_EXPIRY');
   } else if (value.mode === 'D') fail('MODE_D_REQUIRES_DEDICATED_COMMAND');
+  if (!(await hasPatientResourceScope(client, actor, value.patientId))
+    || !(await hasDoctorResourceScope(client, actor, value.doctorStaffId))) fail('RESOURCE_SCOPE_DENIED', 403);
+  if (value.insurerId && !(await hasInsurerResourceScope(client, actor, value.insurerId))) fail('RESOURCE_SCOPE_DENIED', 403);
   const patient = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR SHARE', [value.patientId]);
   if (patient.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
   const doctor = await client.query("SELECT id FROM dr.staff_members WHERE id = $1::uuid AND status = 'active' FOR SHARE", [value.doctorStaffId]);

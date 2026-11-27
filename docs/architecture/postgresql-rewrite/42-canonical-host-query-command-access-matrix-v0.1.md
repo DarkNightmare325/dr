@@ -188,7 +188,7 @@ Table lists are the minimum relations read for preflight/query and the intended 
 | 135 | `user.account.create` | Mutation command | `user.account.create` | ADM | Manager only (fixed) | none (policy/system check) | user_accounts, staff_members |
 | 136 | `user.account.status.change` | Mutation command | `user.account.status.change` | ADM | Manager only (fixed) | none (policy/system check) | user_accounts, user_sessions, security_guard |
 | 137 | `user.permissions.view` | Query | `user.permissions.view` | ADM | Manager only (fixed) | user_accounts, user_permission_grants, permission_catalogue | none |
-| 138 | `user.permissions.edit` | Mutation command | `user.permissions.edit` | ADM | Manager only (fixed) | none (policy/system check) | user_permission_grants, user_permission_grant_events, user_sessions |
+| 138 | `user.permissions.edit` | Mutation command | `user.permissions.edit` | ADM | Manager only (fixed) | none (policy/system check) | user_permission_grants, user_permission_grant_events, user_resource_scope_set_versions, user_patient_scope_grants, user_doctor_scope_grants, user_insurer_scope_grants, user_sessions |
 | 139 | `user.role.label.change` | Mutation command | `user.role.label.change` | ADM | Manager only (fixed) | none (policy/system check) | user_accounts |
 | 140 | `user.role_preset.apply` | Mutation command | `user.role_preset.apply` | ADM | Manager only (fixed) | none (policy/system check) | user_permission_grants, user_permission_grant_events, user_sessions |
 | 141 | `user.password.reset` | Mutation command | `user.password.reset` | ADM | Manager only (fixed) | none (policy/system check) | user_accounts, user_sessions, account_security_events |
@@ -309,3 +309,16 @@ Role presets remain deliberately unimplemented: the legacy \`roleTemplates\` sti
 ### Reviewed role presets
 
 The Host exposes six conservative ordinary-account presets: receptionist, doctor, assistant, insurance manager, accountant and technical administrator. Manager and internal software-support presets are deliberately excluded. Preset application is Manager-only, uses the canonical operation IDs (never the legacy UI permission names), requires an expected grant-set version and a reason. The `preview` mode returns the exact before/after diff without changing grants; a separate `replace` or `add` request applies it under the same exclusive permission-set lock as manual grant editing. \`replace\` mode makes the grant set exactly match the reviewed preset; \`add\` mode adds the preset without removing existing grants. Every target permission is checked against the live catalogue and must be assignable. The response and audit record enumerate all additions and removals.
+
+
+## 2026-11-28 — Explicit per-account resource-scope implementation increment
+
+- Migration `0057_user_resource_scopes.sql` adds foreign-key-backed patient, doctor-staff and insurer scope grant tables plus an independent monotonic scope-set version per account.
+- The Manager-only `user.permissions.edit` command now supports version-checked grant/revoke operations for these three resource types in the same transaction as permission edits. Every scope row records the active Manager issuer and reason; database triggers independently reject Manager targets, non-Manager issuers and in-place updates.
+- `user.permissions.view` returns a bounded resource-scope summary in response metadata (up to 200 IDs per resource type with truncation flags) and the independent scope version.
+- Empty ordinary-account scope sets deny patient/doctor/insurer records. Patient access is the union of an explicit patient assignment and a patient whose primary doctor is explicitly assigned to that account. No implicit clinic-wide ordinary-user scope is created.
+- Row-level scope restrictions are wired into patient directory, full profile, medical history, dental chart, treatment patient history, appointment schedule, patient finance, patient insurance referrals, insurer directory and insurer receivables queries. Appointment and directory SQL apply the scope predicate to each returned row rather than trusting client-supplied filter values.
+- The six role presets still assign operations only; they do not silently create resource scopes. Manager must explicitly assign resource scope after reviewing each account.
+- **Validation:** unit tests were authored/updated; no unit tests, source checks, migrations or PostgreSQL integration were executed in this increment. R-07's broader workflow defaults and the Manager UI remain open. Item 55 remains IN PROGRESS.
+
+- Initial write-side guards are also present in patient profile edit (including primary-doctor reassignment), medical-history and dental-chart edits, treatment creation/clinical edits, appointment create/edit/cancel/archive/link, treatment posting and patient/insurer payments, and insurer contract/tariff/referral changes. These are handler-level checks inside the authorized Host transaction; the 162-operation scope audit remains incomplete.

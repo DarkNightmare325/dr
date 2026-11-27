@@ -59,7 +59,7 @@ test('dental chart edit performs parameterized relational upsert and records act
     client: { query: async (sql, params) => {
       call = { sql, params }; return { rowCount: 1, rows: [{ tooth_number: 16 }] };
     } },
-    actor: { userId: actorId },
+    actor: { userId: actorId, isManager: true },
     payload: { patientId, surfaces: [{ toothNumber: 16, surfaceCode: 'O', surfaceState: 'restored' }] },
   });
   assert.match(call.sql, /jsonb_to_recordset/);

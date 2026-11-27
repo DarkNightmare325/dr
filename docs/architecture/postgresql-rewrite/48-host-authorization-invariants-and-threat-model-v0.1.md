@@ -66,3 +66,18 @@ Tests must assert that denied requests never invoke the business handler and nev
 - This increment adds FOR SHARE locking for an ordinary account's exact command grant and a regression test asserting that the grant lock is acquired before the trusted mutation handler.
 - The matrix/checklist count discrepancy is corrected to 162 operations.
 - Item 55 remains open until exhaustive operation-level allow/deny, scope, projection, revocation, runtime privilege and PostgreSQL concurrency coverage is completed. This is not a claim of complete authorization security or owner acceptance.
+
+
+## Resource-scope implementation increment — 2026-11-28
+
+The Host now has an executable first slice for independent per-account resource scope:
+- PostgreSQL stores direct patient assignments, assigned doctor/staff IDs and selected insurer IDs in separate FK-backed relations. A separate scope-set version prevents stale Manager edits; a shared/exclusive advisory lock serializes scope reads and edits with permission changes.
+- The existing Manager-only `user.permissions.edit` operation applies grants and resource scopes atomically with one reasoned audit record. The database independently validates the active Manager issuer and forbids scope mutation by UPDATE.
+- `user.permissions.view` includes the target account's current scope rows and version in bounded metadata.
+- Queries for patient profile/clinical/dental/treatment history/finance, patient directory/referrals, appointment schedule, insurer directory and insurer receivables now apply explicit row/resource scope rules. Empty ordinary scope sets fail closed; Manager access remains implicit.
+- Role presets do not create scopes, and no ordinary clinic-wide scope has been inferred. Remaining work includes command-side scope enforcement for writes, complete 162-operation scope coverage, query/UI integration, owner review of R-07 workflow policy and PostgreSQL concurrency/privilege verification.
+- Unit tests were written/updated but not executed. This increment is implementation evidence only, not a validated acceptance milestone.
+
+- The doctor commission read query is scope-bound for ordinary accounts: it requires an exact doctor scope matching the account's linked `staff_id`, and applies the same predicate to accrual, rate-history and payment-history rows. A doctor cannot use a filter to inspect another doctor's commission or payroll history. Manager remains able to view the clinic-wide projection.
+
+- Initial write-side guards are also present in patient profile edit (including primary-doctor reassignment), medical-history and dental-chart edits, treatment creation/clinical edits, appointment create/edit/cancel/archive/link, treatment posting and patient/insurer payments, and insurer contract/tariff/referral changes. These are handler-level checks inside the authorized Host transaction; the 162-operation scope audit remains incomplete.

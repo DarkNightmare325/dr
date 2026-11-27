@@ -40,7 +40,7 @@ test('medical-history edit uses parameterized upsert and actor identity', async 
     client: { query: async (sql, params) => {
       call = { sql, params }; return { rowCount: 1, rows: [{ patient_id: patientId }] };
     } },
-    actor: { userId: '223e4567-e89b-12d3-a456-426614174000' },
+    actor: { userId: '223e4567-e89b-12d3-a456-426614174000', isManager: true },
     payload: { patientId, allergies: [], chronicConditions: ['دیابت'], medications: [], notes: 'ثبت شد' },
   });
   assert.match(call.sql, /ON CONFLICT \(patient_id\) DO UPDATE/);

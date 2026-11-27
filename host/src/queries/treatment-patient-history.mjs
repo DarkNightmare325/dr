@@ -1,4 +1,5 @@
 import { QueryAuthorizationError } from '../security/query-authorization.mjs';
+import { hasPatientResourceScope } from '../security/resource-scope.mjs';
 
 const QUERY_ID = 'treatment.patient_history.view';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -7,7 +8,7 @@ export function registerTreatmentPatientHistoryQuery(registry) {
   if (!(registry instanceof Map) || registry.has(QUERY_ID)) throw new TypeError('Treatment query registry collision.');
   registry.set(QUERY_ID, Object.freeze({
     permissionId: QUERY_ID, resource: 'treatment_history', maxExecutionMs: 4000,
-    assertScope: async ({ actor }) => actor?.isManager === true,
+    assertScope: async ({ client, actor, criteria }) => hasPatientResourceScope(client, actor, criteria?.patientId),
     query: async ({ client, actor, criteria }) => {
       if (!criteria || typeof criteria !== 'object' || Array.isArray(criteria)
         || Object.keys(criteria).some((key) => key !== 'patientId')

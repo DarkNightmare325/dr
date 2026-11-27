@@ -101,7 +101,7 @@ A check mark is never awarded for a document alone where the item requires worki
 - [ ] **52.** Host-owned daily backup runs independently of UI lifetime with the approved seven-day retention and integrity verification.
 - [ ] **53.** Restore to an isolated replacement Host, recovery-key handling, attachment recovery and rollback are successfully rehearsed.
 - [ ] **54.** Representative 100k/1m-row synthetic performance and query-plan tests meet agreed response/lock/memory budgets.
-- [~] **55.** Shared/exclusive permission-set locking, Manager-only grant view/edit, optimistic grant-set versioning, reasoned audit detail, database-side assignability/issuer guards, ordinary account lifecycle, password reset/self-change and six reviewed canonical role presets with versioned before/after apply are implemented with focused unit tests. Full 162-operation allow/deny, role/scope, projection, PostgreSQL interleaving, UI and owner verification remain open.
+- [~] **55.** Shared/exclusive permission-set locking, Manager-only grant view/edit, optimistic grant-set versioning, reasoned audit detail, database-side assignability/issuer guards, ordinary account lifecycle, password reset/self-change, six reviewed canonical role presets and the initial FK-backed patient/doctor/insurer resource-scope editor/query enforcement are implemented with focused unit tests. Full 162-operation allow/deny, write-command scope enforcement, role/scope and projection coverage, PostgreSQL interleaving, UI and owner verification remain open.
 - [ ] **56.** Failure-injection and concurrency suites cover business writes, counters, ledger allocation, claims, installments, stock, retries and lost API responses.
 
 ## H. Packaging and sale acceptance
@@ -236,3 +236,15 @@ Additional item 42 evidence: the commission history query is registered in the c
 - Migration 0053 and `finance.insurer_payment.date.reconcile` add append-only, reasoned Jalali business-date corrections for insurer settlements. Accrual generation uses the latest reconciled date. A shared advisory lock serializes reconciliation against accrual generation, and a settlement date cannot be changed after an accrual has been generated for it.
 - Access matrix now contains 162 operation rows. Checklist closure remains **23 / 60 verified (38%)**, 9 in progress and 28 not started; item 42 remains in progress because UI, broader reconciliation and owner acceptance remain open.
 - Unit tests were added/updated for cadence, reversals and settlement-date reconciliation. **No tests, checks, migrations or PostgreSQL integration runs were executed in this increment**, as requested; validation is deferred until implementation is complete.
+
+
+## Resource-scope implementation increment — 2026-11-28 (not yet validated)
+
+- Migration 0057 adds independent per-account direct-patient, assigned-doctor and selected-insurer scope tables with FK constraints, active-Manager issuer checks, immutable grants and a monotonic scope-set version.
+- Manager grant editing now also supports expected-version resource-scope changes and emits the exact added/revoked scope IDs in private audit metadata. Manager scope view returns bounded IDs and truncation flags.
+- Patient-related read queries and appointment/insurance lists now apply server-side scopes; empty ordinary scope sets deny records. Manager remains implicit full-scope. Presets do not assign scopes automatically.
+- Unit tests cover patient/doctor/insurer scope evaluation, Manager bypass, version conflicts and scope-edit audit deltas. Tests and migrations have not been run.
+- **No checklist item is closed by this increment.** Item 55 remains IN PROGRESS; overall evidence counts remain 23 complete, 9 in progress and 28 not started.
+
+
+Additional command-scope coverage in this increment: patient profile, medical-history and dental-chart edits; treatment create/clinical edit; appointment create/edit/cancel/archive/link; treatment posting, patient payments and insurer settlements; and insurer contract/tariff/referral writes now check the target patient, doctor or insurer scope inside the Host transaction. This is only a first write-side slice; the full 162-operation scope review remains open.

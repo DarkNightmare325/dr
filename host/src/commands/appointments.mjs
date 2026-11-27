@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
+import { hasPatientResourceScope, hasDoctorResourceScope, hasAppointmentResourceScope } from '../security/resource-scope.mjs';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -175,6 +176,8 @@ async function appendEvent(client, {
 
 async function createAppointment({ client, actor, payload }) {
   const value = normalizeAppointmentCreatePayload(payload);
+  if (!(await hasDoctorResourceScope(client, actor, value.doctorStaffId))) fail('RESOURCE_SCOPE_DENIED', 403);
+  if (value.patientId && !(await hasPatientResourceScope(client, actor, value.patientId))) fail('RESOURCE_SCOPE_DENIED', 403);
   if (value.patientId) {
     const patient = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR SHARE', [value.patientId]);
     if (patient.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
@@ -217,6 +220,7 @@ async function editAppointment({ client, actor, payload }) {
   );
   if (currentResult.rowCount !== 1) fail('APPOINTMENT_NOT_FOUND', 404);
   const current = currentResult.rows[0];
+  if (!(await hasAppointmentResourceScope(client, actor, appointmentId))) fail('RESOURCE_SCOPE_DENIED', 403);
   if (current.archived_at_utc || current.status === 'cancelled') fail('APPOINTMENT_NOT_EDITABLE', 409);
   if (current.patient_id && (Object.hasOwn(changes, 'prospect_name_snapshot') || Object.hasOwn(changes, 'prospect_phone_snapshot'))) {
     fail('LINKED_PROSPECT_SNAPSHOT_IMMUTABLE', 409);
@@ -230,6 +234,7 @@ async function editAppointment({ client, actor, payload }) {
   if (nextStatus !== current.status && !STATUS_TRANSITIONS[current.status]?.has(nextStatus)) {
     fail('INVALID_APPOINTMENT_STATUS_TRANSITION', 409);
   }
+  if (nextDoctor !== current.doctor_staff_id && !(await hasDoctorResourceScope(client, actor, nextDoctor))) fail('RESOURCE_SCOPE_DENIED', 403);
   const scheduleChanged = nextDoctor !== current.doctor_staff_id || nextDate !== current.date_jalali
     || nextTime !== current.start_time || nextDuration !== current.duration_minutes;
   if (scheduleChanged) {
@@ -295,11 +300,12 @@ async function cancelAppointment({ client, actor, payload }) {
   const reason = cleanText(payload.reason, 'INVALID_CANCELLATION_REASON', 500, { required: true });
   if (reason.length < 3) fail('INVALID_CANCELLATION_REASON');
   const current = await client.query(
-    'SELECT appointment_date_jalali::text AS date_jalali, start_time_local::text AS start_time, status, archived_at_utc ' +
+    'SELECT appointment_date_jalali::text AS date_jalali, start_time_local::text AS start_time, status, archived_at_utc, patient_id::text AS patient_id, doctor_staff_id::text AS doctor_staff_id ' +
     'FROM dr.appointments WHERE id = $1::uuid FOR UPDATE',
     [id],
   );
   if (current.rowCount !== 1) fail('APPOINTMENT_NOT_FOUND', 404);
+  if (!(await hasAppointmentResourceScope(client, actor, id))) fail('RESOURCE_SCOPE_DENIED', 403);
   if (current.rows[0].archived_at_utc || !CANCELLABLE_STATUSES.has(current.rows[0].status)) fail('APPOINTMENT_NOT_CANCELLABLE', 409);
   await client.query("UPDATE dr.appointments SET status = 'cancelled', cancellation_reason = $2 WHERE id = $1::uuid", [id, reason]);
   await appendEvent(client, {
@@ -322,6 +328,7 @@ async function archiveAppointment({ client, actor, payload }) {
     [id],
   );
   if (current.rowCount !== 1) fail('APPOINTMENT_NOT_FOUND', 404);
+  if (!(await hasAppointmentResourceScope(client, actor, id))) fail('RESOURCE_SCOPE_DENIED', 403);
   if (current.rows[0].archived_at_utc) fail('APPOINTMENT_ALREADY_ARCHIVED', 409);
   await client.query('UPDATE dr.appointments SET archived_at_utc = clock_timestamp(), archived_by_user_id = $2::uuid WHERE id = $1::uuid', [id, actor.userId]);
   await appendEvent(client, {
@@ -338,10 +345,12 @@ async function linkAppointmentPatient({ client, actor, payload }) {
   const id = uuid(payload.appointmentId, 'INVALID_APPOINTMENT_ID');
   const patientId = uuid(payload.patientId, 'INVALID_PATIENT_ID');
   const appointment = await client.query(
-    'SELECT patient_id::text AS patient_id, archived_at_utc FROM dr.appointments WHERE id = $1::uuid FOR UPDATE',
+    'SELECT patient_id::text AS patient_id, doctor_staff_id::text AS doctor_staff_id, archived_at_utc FROM dr.appointments WHERE id = $1::uuid FOR UPDATE',
     [id],
   );
   if (appointment.rowCount !== 1) fail('APPOINTMENT_NOT_FOUND', 404);
+  if (!(await hasAppointmentResourceScope(client, actor, id))) fail('RESOURCE_SCOPE_DENIED', 403);
+  if (!(await hasPatientResourceScope(client, actor, patientId))) fail('RESOURCE_SCOPE_DENIED', 403);
   if (appointment.rows[0].archived_at_utc) fail('APPOINTMENT_ARCHIVED', 409);
   if (appointment.rows[0].patient_id) fail('APPOINTMENT_ALREADY_LINKED', 409);
   const patient = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR SHARE', [patientId]);

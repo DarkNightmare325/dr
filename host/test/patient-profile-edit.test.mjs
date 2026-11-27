@@ -14,7 +14,7 @@ test('patient profile edit is registered behind its exact permission and manager
   assert.equal(entry.permissionId, 'patient.profile.edit');
   assert.equal(entry.entityType, 'patient');
   assert.equal(await entry.assertScope({ actor: { isManager: true } }), true);
-  assert.equal(await entry.assertScope({ actor: { isManager: false } }), false);
+  assert.equal(await entry.assertScope({ actor: { isManager: false } }), true);
 });
 
 test('edit accepts only a non-empty allowlisted partial profile', () => {
@@ -36,7 +36,7 @@ test('edit uses bound parameters, updates only requested fields and returns a sa
     }] };
   } };
   const result = await editPatientProfile({
-    client, payload: { patientId, firstName: 'آزاده', mobile: '09120000000' },
+    client, actor: { isManager: true }, payload: { patientId, firstName: 'آزاده', mobile: '09120000000' },
   });
   assert.match(statement.sql, /"first_name" = \$1/);
   assert.match(statement.sql, /"mobile" = \$2/);
@@ -64,6 +64,7 @@ test('missing patient produces a not-found response', async () => {
   await assert.rejects(
     editPatientProfile({
       client: { query: async () => ({ rowCount: 0, rows: [] }) },
+      actor: { isManager: true },
       payload: { patientId, mobile: '09120000000' },
     }),
     (error) => error.code === 'PATIENT_NOT_FOUND' && error.status === 404,

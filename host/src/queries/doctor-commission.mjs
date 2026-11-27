@@ -1,4 +1,5 @@
 import { QueryAuthorizationError } from '../security/query-authorization.mjs';
+import { hasOwnDoctorCommissionScope } from '../security/resource-scope.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const BUCKETS = ['free','franchise','insurance'];
@@ -41,8 +42,16 @@ export function registerDoctorCommissionQuery(registry) {
   if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Doctor commission query registry collision.');
   registry.set(id, Object.freeze({
     permissionId:id, resource:'doctor_commission', maxExecutionMs:8000,
-    assertScope:async ({actor}) => actor?.isManager === true,
-    query:async ({client,criteria,page}) => {
+    assertScope:async ({client,actor,criteria}) => {
+      const f = normalize(criteria ?? {});
+      if (actor?.isManager === true) return true;
+      if (f.doctorStaffId !== null) return hasOwnDoctorCommissionScope(client, actor, f.doctorStaffId);
+      if (!client || typeof client.query !== 'function' || typeof actor?.userId !== 'string') return false;
+      const own = await client.query('SELECT staff_id::text AS staff_id FROM dr.users WHERE user_id=$1::uuid', [actor.userId]);
+      return own.rowCount === 1 && typeof own.rows[0].staff_id === 'string'
+        && await hasOwnDoctorCommissionScope(client, actor, own.rows[0].staff_id);
+    },
+    query:async ({client,actor,criteria,page}) => {
       const f = normalize(criteria);
       const cursor = decodeCursor(page.cursor);
       const result = await client.query(
@@ -62,9 +71,12 @@ export function registerDoctorCommissionQuery(registry) {
         'AND ($4::text IS NULL OR a.period_key<$4 OR (a.period_key=$4 AND a.doctor_staff_id>$5::uuid) ' +
         'OR (a.period_key=$4 AND a.doctor_staff_id=$5::uuid AND a.bucket_code>$6) ' +
         'OR (a.period_key=$4 AND a.doctor_staff_id=$5::uuid AND a.bucket_code=$6 AND a.id<$7::uuid)) ' +
+        'AND ($9::boolean OR (a.doctor_staff_id=(SELECT u.staff_id FROM dr.users u WHERE u.user_id=$10::uuid) ' +
+        'AND EXISTS (SELECT 1 FROM dr.user_doctor_scope_grants ds WHERE ds.user_id=$10::uuid AND ds.doctor_staff_id=a.doctor_staff_id))) ' +
         'ORDER BY a.period_key DESC,a.doctor_staff_id ASC,a.bucket_code ASC,a.id DESC LIMIT $8',
         [f.doctorStaffId,f.periodKey,f.bucketCode,cursor?.periodKey ?? null,
-          cursor?.doctorStaffId ?? null,cursor?.bucketCode ?? null,cursor?.id ?? null,page.limit+1],
+          cursor?.doctorStaffId ?? null,cursor?.bucketCode ?? null,cursor?.id ?? null,page.limit+1,
+          actor?.isManager === true,actor.userId],
       );
       const visible = result.rows.slice(0,page.limit);
       const rateHistory = await client.query(
@@ -76,8 +88,10 @@ export function registerDoctorCommissionQuery(registry) {
         'WHERE ($1::uuid IS NULL OR r.doctor_staff_id=$1::uuid) ' +
         'AND ($2::text IS NULL OR (r.effective_from_jalali::text <= ($2 || \'-32\') ' +
         'AND (r.effective_to_jalali IS NULL OR r.effective_to_jalali::text >= ($2 || \'-01\')))) ' +
+        'AND ($3::boolean OR (r.doctor_staff_id=(SELECT u.staff_id FROM dr.users u WHERE u.user_id=$4::uuid) ' +
+        'AND EXISTS (SELECT 1 FROM dr.user_doctor_scope_grants ds WHERE ds.user_id=$4::uuid AND ds.doctor_staff_id=r.doctor_staff_id))) ' +
         'ORDER BY r.effective_from_jalali DESC,r.doctor_staff_id ASC LIMIT 100',
-        [f.doctorStaffId,f.periodKey],
+        [f.doctorStaffId,f.periodKey,actor?.isManager === true,actor.userId],
       );
       const payments = await client.query(
         'SELECT p.id::text AS payment_id,p.doctor_staff_id::text AS doctor_staff_id,p.doctor_name_snapshot,' +
@@ -86,8 +100,10 @@ export function registerDoctorCommissionQuery(registry) {
         'THEN a.allocated_amount_rial ELSE -a.allocated_amount_rial END),0)::text AS allocated_amount_rial ' +
         'FROM dr.doctor_commission_payments p LEFT JOIN dr.doctor_commission_payment_allocations a ON a.payment_id=p.id ' +
         'WHERE ($1::uuid IS NULL OR p.doctor_staff_id=$1::uuid) AND ($2::text IS NULL OR p.period_key=$2) ' +
+        'AND ($3::boolean OR (p.doctor_staff_id=(SELECT u.staff_id FROM dr.users u WHERE u.user_id=$4::uuid) ' +
+        'AND EXISTS (SELECT 1 FROM dr.user_doctor_scope_grants ds WHERE ds.user_id=$4::uuid AND ds.doctor_staff_id=p.doctor_staff_id))) ' +
         'GROUP BY p.id ORDER BY p.payment_date_gregorian DESC,p.id DESC LIMIT 100',
-        [f.doctorStaffId,f.periodKey],
+        [f.doctorStaffId,f.periodKey,actor?.isManager === true,actor.userId],
       );
       return {
         items:visible.map((r)=>({

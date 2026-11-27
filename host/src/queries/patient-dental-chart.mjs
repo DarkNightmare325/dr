@@ -1,4 +1,5 @@
 import { QueryAuthorizationError } from '../security/query-authorization.mjs';
+import { hasPatientResourceScope } from '../security/resource-scope.mjs';
 
 const QUERY_ID = 'patient.dental_chart.view';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -23,7 +24,7 @@ export function registerPatientDentalChartQuery(registry) {
     permissionId: QUERY_ID,
     resource: 'patient_dental_chart',
     maxExecutionMs: 3000,
-    assertScope: async ({ actor }) => actor?.isManager === true,
+    assertScope: async ({ client, actor, criteria }) => hasPatientResourceScope(client, actor, criteria?.patientId),
     query: async ({ client, criteria }) => {
       const patientId = normalizeCriteria(criteria);
       const result = await client.query(

@@ -1,11 +1,14 @@
 import { QueryAuthorizationError } from '../security/query-authorization.mjs';
+import { hasPatientResourceScope } from '../security/resource-scope.mjs';
+import { hasInsurerResourceScope } from '../security/resource-scope.mjs';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function registerPatientFinanceQuery(registry) {
   const id = 'finance.patient_ledger.view';
   if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Patient finance query registry collision.');
   registry.set(id, Object.freeze({
-    permissionId: id, resource: 'patient_finance', maxExecutionMs: 5000, assertScope: async () => true,
-    query: async ({ client, criteria, page }) => {
+    permissionId: id, resource: 'patient_finance', maxExecutionMs: 5000,
+    assertScope: async ({ client, actor, criteria }) => hasPatientResourceScope(client, actor, criteria?.patientId),
+    query: async ({ client, actor, criteria, page }) => {
       if (!criteria || typeof criteria !== 'object' || Array.isArray(criteria) || Object.getPrototypeOf(criteria) !== Object.prototype
         || Object.keys(criteria).some((k) => k !== 'patientId')) throw new QueryAuthorizationError('INVALID_QUERY_CRITERIA');
       if (typeof criteria.patientId !== 'string' || !UUID.test(criteria.patientId)) throw new QueryAuthorizationError('INVALID_PATIENT_ID');
@@ -26,15 +29,21 @@ export function registerInsurerReceivablesQuery(registry) {
   const id = 'finance.insurer_receivables.view';
   if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Insurer receivables query registry collision.');
   registry.set(id, Object.freeze({
-    permissionId: id, resource: 'insurer_finance', maxExecutionMs: 5000, assertScope: async () => true,
-    query: async ({ client, criteria, page }) => {
+    permissionId: id, resource: 'insurer_finance', maxExecutionMs: 5000,
+    assertScope: async ({ client, actor, criteria }) => {
+      if (actor?.isManager === true) return true;
+      if (criteria?.insurerId) return hasInsurerResourceScope(client, actor, criteria.insurerId);
+      const allowed = await client.query('SELECT EXISTS (SELECT 1 FROM dr.user_insurer_scope_grants WHERE user_id = $1::uuid) AS allowed', [actor.userId]);
+      return allowed.rows?.[0]?.allowed === true;
+    },
+    query: async ({ client, actor, criteria, page }) => {
       if (!criteria || typeof criteria !== 'object' || Array.isArray(criteria) || Object.getPrototypeOf(criteria) !== Object.prototype
         || Object.keys(criteria).some((k) => k !== 'insurerId')) throw new QueryAuthorizationError('INVALID_QUERY_CRITERIA');
       const insurerId = criteria.insurerId ?? null;
       if (insurerId !== null && (typeof insurerId !== 'string' || !UUID.test(insurerId))) throw new QueryAuthorizationError('INVALID_INSURER_ID');
       const result = await client.query(
-        "SELECT i.id::text AS insurer_id, i.name AS insurer_name, count(e.id)::integer AS treatment_count, COALESCE(sum(e.amount_rial),0)::text AS claimed_rial, COALESCE(sum(COALESCE(a.allocated_rial,0)),0)::text AS allocated_to_claims_rial, COALESCE(sum(e.amount_rial - COALESCE(a.allocated_rial,0)),0)::text AS outstanding_rial, COALESCE(sum(e.amount_rial - COALESCE(a.allocated_rial,0)),0)::text AS receivable_rial, COALESCE(max(s.collected_rial),0)::text AS collected_rial, COALESCE(max(s.unapplied_credit_rial),0)::text AS unapplied_credit_rial FROM dr.insurers i LEFT JOIN dr.treatment_events t ON t.insurer_id = i.id LEFT JOIN dr.finance_ledger_entries e ON e.treatment_id = t.id AND e.account_type = 'insurer_receivable' LEFT JOIN LATERAL (SELECT sum(sa.amount_rial) AS allocated_rial FROM dr.insurer_settlement_allocations sa WHERE sa.receivable_entry_id = e.id) a ON TRUE LEFT JOIN LATERAL (SELECT COALESCE(sum(st.amount_rial),0) AS collected_rial, COALESCE(sum(st.amount_rial - COALESCE(x.allocated_rial,0)),0) AS unapplied_credit_rial FROM dr.insurer_settlements st LEFT JOIN LATERAL (SELECT sum(sa.amount_rial) AS allocated_rial FROM dr.insurer_settlement_allocations sa WHERE sa.settlement_id = st.id) x ON TRUE WHERE st.insurer_id = i.id) s ON TRUE WHERE ($1::uuid IS NULL OR i.id = $1::uuid) GROUP BY i.id, i.name ORDER BY i.name, i.id LIMIT $2",
-        [insurerId, page.limit],
+        "SELECT i.id::text AS insurer_id, i.name AS insurer_name, count(e.id)::integer AS treatment_count, COALESCE(sum(e.amount_rial),0)::text AS claimed_rial, COALESCE(sum(COALESCE(a.allocated_rial,0)),0)::text AS allocated_to_claims_rial, COALESCE(sum(e.amount_rial - COALESCE(a.allocated_rial,0)),0)::text AS outstanding_rial, COALESCE(sum(e.amount_rial - COALESCE(a.allocated_rial,0)),0)::text AS receivable_rial, COALESCE(max(s.collected_rial),0)::text AS collected_rial, COALESCE(max(s.unapplied_credit_rial),0)::text AS unapplied_credit_rial FROM dr.insurers i LEFT JOIN dr.treatment_events t ON t.insurer_id = i.id LEFT JOIN dr.finance_ledger_entries e ON e.treatment_id = t.id AND e.account_type = 'insurer_receivable' LEFT JOIN LATERAL (SELECT sum(sa.amount_rial) AS allocated_rial FROM dr.insurer_settlement_allocations sa WHERE sa.receivable_entry_id = e.id) a ON TRUE LEFT JOIN LATERAL (SELECT COALESCE(sum(st.amount_rial),0) AS collected_rial, COALESCE(sum(st.amount_rial - COALESCE(x.allocated_rial,0)),0) AS unapplied_credit_rial FROM dr.insurer_settlements st LEFT JOIN LATERAL (SELECT sum(sa.amount_rial) AS allocated_rial FROM dr.insurer_settlement_allocations sa WHERE sa.settlement_id = st.id) x ON TRUE WHERE st.insurer_id = i.id) s ON TRUE WHERE ($1::uuid IS NULL OR i.id = $1::uuid) AND ($3::boolean OR EXISTS (SELECT 1 FROM dr.user_insurer_scope_grants us WHERE us.user_id = $4::uuid AND us.insurer_id = i.id)) GROUP BY i.id, i.name ORDER BY i.name, i.id LIMIT $2",
+        [insurerId, page.limit, actor?.isManager === true, actor.userId],
       );
       const settlements = await client.query(
         'SELECT st.id::text AS settlement_id,st.insurer_id::text AS insurer_id,st.amount_rial::text AS amount_rial,' +
@@ -50,8 +59,9 @@ export function registerInsurerReceivablesQuery(registry) {
         'LEFT JOIN LATERAL (SELECT sum(sa.amount_rial) AS allocated_rial FROM dr.insurer_settlement_allocations sa ' +
         'WHERE sa.settlement_id=st.id) alloc ON TRUE ' +
         'WHERE ($1::uuid IS NULL OR st.insurer_id=$1::uuid) ' +
+        'AND ($3::boolean OR EXISTS (SELECT 1 FROM dr.user_insurer_scope_grants us WHERE us.user_id=$4::uuid AND us.insurer_id=st.insurer_id)) ' +
         'ORDER BY COALESCE(latest.payment_date_jalali,st.payment_date_jalali) DESC NULLS LAST,st.id DESC LIMIT $2',
-        [insurerId, Math.min(page.limit,100)],
+        [insurerId, Math.min(page.limit,100), actor?.isManager === true, actor.userId],
       );
       const settlementHistory = settlements.rows.map((s)=>({
         settlementId:s.settlement_id,insurerId:s.insurer_id,amountRial:s.amount_rial,

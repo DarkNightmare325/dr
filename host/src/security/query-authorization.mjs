@@ -126,7 +126,7 @@ function serializeQueryResult(value, { queryId, requestId, page }) {
     throw new QueryAuthorizationError('INVALID_QUERY_RESULT', 500);
   }
   for (const key of Object.keys(value)) {
-    if (!['items', 'nextCursor'].includes(key)) {
+    if (!['items', 'nextCursor', 'meta'].includes(key)) {
       throw new QueryAuthorizationError('INVALID_QUERY_RESULT', 500);
     }
   }
@@ -144,12 +144,17 @@ function serializeQueryResult(value, { queryId, requestId, page }) {
     throw new QueryAuthorizationError('INVALID_QUERY_CURSOR_RESULT', 500);
   }
 
+  if (value.meta !== undefined && (!value.meta || typeof value.meta !== 'object'
+    || Array.isArray(value.meta) || Object.getPrototypeOf(value.meta) !== Object.prototype)) {
+    throw new QueryAuthorizationError('INVALID_QUERY_META', 500);
+  }
   const response = {
     version: 1,
     queryId,
     requestId,
     items: value.items,
     page: { limit: page.limit, nextCursor },
+    ...(value.meta === undefined ? {} : { meta: value.meta }),
   };
   let encoded;
   try {

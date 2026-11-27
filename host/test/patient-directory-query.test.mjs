@@ -50,6 +50,7 @@ test('patient directory uses bounded keyset paging and a minimal non-clinical pr
       },
     },
     criteria: { search: '۰۱۲۳۴۵۶۷۸۹' },
+    actor: { isManager: true, userId: SECOND_ID },
     page: { limit: 1, cursor: null },
   });
 
@@ -61,7 +62,7 @@ test('patient directory uses bounded keyset paging and a minimal non-clinical pr
   const selectClause = calls[0].sql.split('FROM dr.patients')[0];
   assert.match(selectClause, /SELECT id::text AS patient_id/);
   assert.doesNotMatch(selectClause, /national_id_normalized|address|notes|balance|primary_doctor_id/);
-  assert.deepEqual(calls[0].parameters, [false, '0123456789', '0123456789', null, null, 2]);
+  assert.deepEqual(calls[0].parameters, [false, '0123456789', '0123456789', null, null, true, SECOND_ID, 2]);
   assert.equal(firstPage.items.length, 1);
   assert.equal(firstPage.items[0].patientId, FIRST_ID);
   assert.equal(firstPage.items[0].fileNumber, '101');
@@ -78,9 +79,10 @@ test('patient directory uses bounded keyset paging and a minimal non-clinical pr
       },
     },
     criteria: {},
+    actor: { isManager: true, userId: SECOND_ID },
     page: { limit: 1, cursor: firstPage.nextCursor },
   });
-  assert.deepEqual(calls[1].parameters, [false, null, '', '101', FIRST_ID, 2]);
+  assert.deepEqual(calls[1].parameters, [false, null, '', '101', FIRST_ID, true, SECOND_ID, 2]);
   assert.equal(secondPage.items[0].fileNumber, '202');
   assert.equal(secondPage.nextCursor, null);
 });

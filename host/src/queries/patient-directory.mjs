@@ -92,7 +92,7 @@ export function registerPatientDirectoryQuery(registry) {
     resource: 'patient_directory',
     maxExecutionMs: 3000,
     assertScope: async () => true,
-    query: async ({ client, criteria, page }) => {
+    query: async ({ client, actor, criteria, page }) => {
       const normalized = normalizeCriteria(criteria);
       const cursor = decodeCursor(page.cursor);
       const result = await client.query(
@@ -109,13 +109,19 @@ export function registerPatientDirectoryQuery(registry) {
         'strpos(last_name_normalized || CHR(32) || first_name_normalized, $2) > 0) ' +
         'AND ($4::text IS NULL OR file_number > $4::bigint ' +
         'OR (file_number = $4::bigint AND id > $5::uuid)) ' +
-        'ORDER BY file_number ASC, id ASC LIMIT $6',
+        'AND ($6::boolean OR EXISTS (SELECT 1 FROM dr.user_patient_scope_grants ps ' +
+        'WHERE ps.user_id = $7::uuid AND ps.patient_id = dr.patients.id) ' +
+        'OR EXISTS (SELECT 1 FROM dr.user_doctor_scope_grants ds ' +
+        'WHERE ds.user_id = $7::uuid AND ds.doctor_staff_id = dr.patients.primary_doctor_id)) ' +
+        'ORDER BY file_number ASC, id ASC LIMIT $8',
         [
           normalized.includeArchived,
           normalized.search,
           normalized.digitsOnlySearch,
           cursor?.fileNumber ?? null,
           cursor?.patientId ?? null,
+          actor?.isManager === true,
+          actor.userId,
           page.limit + 1,
         ],
       );

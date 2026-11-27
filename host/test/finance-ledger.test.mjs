@@ -23,7 +23,7 @@ test('treatment posting derives Mode D split from immutable tariff snapshots', a
   const registry = registerFinanceCommands(new Map());
   const calls = [];
   const result = await registry.get('finance.treatment.post').operation({
-    actor: { userId: actorId },
+    actor: { userId: actorId, isManager: true },
     payload: { treatmentId },
     client: { query: async (sql, params) => {
       calls.push({ sql, params });
@@ -44,7 +44,7 @@ test('treatment posting derives Mode D split from immutable tariff snapshots', a
 test('Mode D refuses an incomplete split rather than inventing a price', async () => {
   const registry = registerFinanceCommands(new Map());
   await assert.rejects(() => registry.get('finance.treatment.post').operation({
-    actor: { userId: actorId }, payload: { treatmentId },
+    actor: { userId: actorId, isManager: true }, payload: { treatmentId },
     client: { query: async (sql) => sql.includes('FROM dr.treatment_events')
       ? { rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'D', status: 'performed', performed_service_name_snapshot: 'درمان', tariff_contract_price_rial_snapshot: '1000', tariff_patient_share_rial_snapshot: null, tariff_patient_share_percent_snapshot: null, tariff_insurer_share_rial_snapshot: null, tariff_insurer_share_percent_snapshot: null }] }
       : sql.includes('FROM dr.patients') ? { rowCount: 1, rows: [{ id: patientId }] } : { rowCount: 0, rows: [] } },
@@ -54,7 +54,7 @@ test('Mode D refuses an incomplete split rather than inventing a price', async (
 test('non-insurance treatment requires immutable financial inputs before posting', async () => {
   const registry = registerFinanceCommands(new Map());
   await assert.rejects(() => registry.get('finance.treatment.post').operation({
-    actor: { userId: actorId }, payload: { treatmentId },
+    actor: { userId: actorId, isManager: true }, payload: { treatmentId },
     client: { query: async (sql) => sql.includes('FROM dr.treatment_events') ? ({ rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'A', status: 'performed', performed_service_name_snapshot: 'درمان' }] }) : sql.includes('FROM dr.patients') ? ({ rowCount: 1, rows: [{ id: patientId }] }) : ({ rowCount: 0, rows: [] }) },
   }), (e) => e.code === 'TREATMENT_FINANCIAL_SNAPSHOT_REQUIRED');
 });
@@ -63,7 +63,7 @@ test('patient payment allocates FIFO and preserves excess as advance credit', as
   const registry = registerFinanceCommands(new Map());
   const inserts = [];
   const result = await registry.get('finance.patient_payment.record').operation({
-    actor: { userId: actorId },
+    actor: { userId: actorId, isManager: true },
     payload: { patientId, amountRial: '900', method: 'card', reference: 'POS-1' },
     client: { query: async (sql, params) => {
       if (sql.includes('SELECT id FROM dr.patients')) return { rowCount: 1, rows: [{ id: patientId }] };
@@ -95,7 +95,7 @@ test('pre-existing advance credit is allocated automatically when a treatment is
   const registry = registerFinanceCommands(new Map());
   const allocations = [];
   const result = await registry.get('finance.treatment.post').operation({
-    actor: { userId: actorId }, payload: { treatmentId, patientAmountRial: '500' },
+    actor: { userId: actorId, isManager: true }, payload: { treatmentId, patientAmountRial: '500' },
     client: { query: async (sql, params) => {
       if (sql.includes('FROM dr.treatment_events')) return { rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'A', status: 'performed', performed_service_name_snapshot: 'درمان' }] };
       if (sql.includes('FROM dr.patients')) return { rowCount: 1, rows: [{ id: patientId }] };
@@ -114,6 +114,7 @@ test('insurer receivables are grouped by insurer and returned as IRR strings', a
   const query = registerInsurerReceivablesQuery(new Map()).get('finance.insurer_receivables.view');
   let aggregateSql='';
   const result = await query.query({
+    actor: { userId: actorId, isManager: true },
     criteria: {}, page: { limit: 25 },
     client: { query: async (_sql, params) => {
       assert.equal(params[0], null);
@@ -146,7 +147,7 @@ test('payment metadata is normalized before being persisted', async () => {
   const registry = registerFinanceCommands(new Map());
   const calls = [];
   const result = await registry.get('finance.patient_payment.record').operation({
-    actor: { userId: actorId },
+    actor: { userId: actorId, isManager: true },
     payload: { patientId, amountRial: '900', method: 'card', reference: '  POS-22  ' },
     client: { query: async (sql, params) => {
       calls.push({ sql, params });
@@ -164,7 +165,7 @@ test('payment metadata is normalized before being persisted', async () => {
 test('duplicate external payment reference is rejected for the same patient', async () => {
   const registry = registerFinanceCommands(new Map());
   await assert.rejects(() => registry.get('finance.patient_payment.record').operation({
-    actor: { userId: actorId }, payload: { patientId, amountRial: '100', method: 'card', reference: 'POS-22' },
+    actor: { userId: actorId, isManager: true }, payload: { patientId, amountRial: '100', method: 'card', reference: 'POS-22' },
     client: { query: async (sql) => {
       if (sql.includes('SELECT id FROM dr.patients')) return { rowCount: 1, rows: [{ id: patientId }] };
       if (sql.includes('payment_reference =')) return { rowCount: 1, rows: [{ id: treatmentId }] };
@@ -178,7 +179,7 @@ test('insurer settlement allocates FIFO against only that insurer receivables', 
   const registry = registerFinanceCommands(new Map());
   const allocations = [];
   const result = await registry.get('finance.insurer_payment.record').operation({
-    actor: { userId: actorId },
+    actor: { userId: actorId, isManager: true },
     payload: { insurerId: patientId, amountRial: '1200', method: 'transfer', reference: 'BANK-9', paymentDateJalali: '1405/02/20' },
     client: { query: async (sql, params) => {
       if (sql.includes('FROM dr.insurers')) return { rowCount: 1, rows: [{ id: patientId }] };
@@ -202,7 +203,7 @@ test('insurer settlement allocates FIFO against only that insurer receivables', 
 test('insurer settlement requires a valid Jalali business date', async () => {
   const command = registerFinanceCommands(new Map()).get('finance.insurer_payment.record');
   await assert.rejects(command.operation({
-    actor: { userId: actorId },
+    actor: { userId: actorId, isManager: true },
     payload: { insurerId: patientId, amountRial: '100', method: 'transfer', paymentDateJalali: '1405-13-01' },
     client: { query: async () => ({ rowCount: 1, rows: [{ id: patientId }] }) },
   }), (error) => error.code === 'INVALID_INSURER_PAYMENT_DATE');
@@ -213,7 +214,7 @@ test('ordinary treatment stores gross, patient discount and net patient receivab
   const registry = registerFinanceCommands(new Map());
   const inserts = [];
   const result = await registry.get('finance.treatment.post').operation({
-    actor: { userId: actorId },
+    actor: { userId: actorId, isManager: true },
     payload: { treatmentId, grossAmountRial: '100000', patientShareBeforeDiscountRial: '100000', treatmentDiscountRial: '15000', discountCategory: 'manager_discount', discountReason: 'تخفیف تأییدشده' },
     client: { query: async (sql, params) => {
       if (sql.includes('FROM dr.treatment_events')) return { rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'A', status: 'performed', performed_service_name_snapshot: 'درمان' }] };
@@ -235,7 +236,7 @@ test('full-discount treatment records gross basis without creating a patient rec
   const registry = registerFinanceCommands(new Map());
   const inserts = [];
   const result = await registry.get('finance.treatment.post').operation({
-    actor: { userId: actorId },
+    actor: { userId: actorId, isManager: true },
     payload: { treatmentId, grossAmountRial: '50000', patientShareBeforeDiscountRial: '50000', treatmentDiscountRial: '50000', isFullDiscount: true, discountCategory: 'free_service', discountReason: 'خدمت رایگان' },
     client: { query: async (sql, params) => {
       if (sql.includes('FROM dr.treatment_events')) return { rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'A', status: 'performed', performed_service_name_snapshot: 'درمان' }] };
@@ -255,7 +256,7 @@ test('full-discount treatment records gross basis without creating a patient rec
 test('treatment financial posting rejects a discount larger than patient share', async () => {
   const registry = registerFinanceCommands(new Map());
   await assert.rejects(registry.get('finance.treatment.post').operation({
-    actor: { userId: actorId },
+    actor: { userId: actorId, isManager: true },
     payload: { treatmentId, grossAmountRial: '100', patientShareBeforeDiscountRial: '100', treatmentDiscountRial: '101', discountReason: 'invalid' },
     client: { query: async (sql) => sql.includes('FROM dr.treatment_events')
       ? { rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'A', status: 'performed', performed_service_name_snapshot: 'درمان' }] }

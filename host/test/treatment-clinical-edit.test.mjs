@@ -9,11 +9,11 @@ const actorId = '323e4567-e89b-12d3-a456-426614174000';
 test('clinical edit requires reason and rejects financial or unknown fields', async () => {
   await assert.rejects(() => editTreatmentClinical({
     client: { query: async () => ({ rowCount: 0, rows: [] }) },
-    actor: { userId: actorId }, payload: { treatmentId, changeReason: 'اصلاح', amount: 100 },
+    actor: { userId: actorId, isManager: true }, payload: { treatmentId, changeReason: 'اصلاح', amount: 100 },
   }), (error) => error.code === 'INVALID_TREATMENT_EDIT_PAYLOAD');
   await assert.rejects(() => editTreatmentClinical({
     client: { query: async () => ({ rowCount: 0, rows: [] }) },
-    actor: { userId: actorId }, payload: { treatmentId, serviceName: 'اصلاح' },
+    actor: { userId: actorId, isManager: true }, payload: { treatmentId, serviceName: 'اصلاح' },
   }), (error) => error.code === 'CHANGE_REASON_REQUIRED');
 });
 
@@ -21,8 +21,8 @@ test('clinical edit appends a version and never updates financial columns', asyn
   const calls = [];
   const client = { query: async (sql, params) => {
     calls.push({ sql, params });
-    if (sql.startsWith('SELECT id, doctor_staff_id')) return { rowCount: 1, rows: [{
-      id: treatmentId, doctor_staff_id: doctorId, assistant_staff_id: null,
+    if (sql.startsWith('SELECT id, patient_id::text AS patient_id, doctor_staff_id')) return { rowCount: 1, rows: [{
+      id: treatmentId, patient_id: '423e4567-e89b-12d3-a456-426614174000', doctor_staff_id: doctorId, assistant_staff_id: null,
       performed_service_code: 'A1', performed_service_name_snapshot: 'قبلی',
       service_date_jalali: '1405-08-06', local_time: null, clinical_notes: null,
       current_clinical_version: 1,
@@ -31,7 +31,7 @@ test('clinical edit appends a version and never updates financial columns', asyn
     return { rowCount: 1, rows: [] };
   } };
   const result = await editTreatmentClinical({
-    client, actor: { userId: actorId },
+    client, actor: { userId: actorId, isManager: true },
     payload: { treatmentId, serviceName: 'ترمیم جدید', changeReason: 'اصلاح عنوان خدمت' },
   });
   assert.equal(result.clinicalVersion, 2);

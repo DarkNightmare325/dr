@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
+import { hasPatientResourceScope, hasInsurerResourceScope } from '../security/resource-scope.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const JALALI = /^\d{4}-\d{2}-\d{2}$/;
@@ -66,6 +67,7 @@ async function createContract({ client, actor, payload }) {
   object(payload);
   for (const k of Object.keys(payload)) if (!['insurerId', 'contractNumber', 'effectiveFromJalali', 'expiryDateJalali', 'notes'].includes(k)) fail('UNEXPECTED_CONTRACT_FIELD');
   const insurerId = uuid(payload.insurerId, 'INVALID_INSURER_ID');
+  if (!(await hasInsurerResourceScope(client, actor, insurerId))) fail('RESOURCE_SCOPE_DENIED', 403);
   const contractNumber = text(payload.contractNumber, 'INVALID_CONTRACT_NUMBER', 120, false);
   const from = jalali(payload.effectiveFromJalali, 'INVALID_EFFECTIVE_DATE');
   const to = jalali(payload.expiryDateJalali, 'INVALID_EXPIRY_DATE');
@@ -85,6 +87,7 @@ async function createTariffVersion({ client, actor, payload }) {
   object(payload);
   for (const k of Object.keys(payload)) if (!['insurerId', 'contractId', 'versionLabel', 'versionOrder', 'effectiveFromJalali', 'effectiveToJalali'].includes(k)) fail('UNEXPECTED_TARIFF_VERSION_FIELD');
   const insurerId = uuid(payload.insurerId, 'INVALID_INSURER_ID');
+  if (!(await hasInsurerResourceScope(client, actor, insurerId))) fail('RESOURCE_SCOPE_DENIED', 403);
   const contractId = uuid(payload.contractId, 'INVALID_CONTRACT_ID', true);
   const label = text(payload.versionLabel, 'INVALID_TARIFF_VERSION_LABEL', 120);
   if (!Number.isSafeInteger(payload.versionOrder) || payload.versionOrder < 1 || payload.versionOrder > 2147483647) fail('INVALID_TARIFF_VERSION_ORDER');
@@ -111,6 +114,9 @@ async function createTariffLine({ client, actor, payload }) {
   const allowed = ['tariffVersionId', 'tariffType', 'serviceCode', 'serviceName', 'freePriceRial', 'contractPriceRial', 'insurerShareRial', 'insurerSharePercent', 'patientShareRial', 'patientSharePercent', 'lineMetadata'];
   for (const k of Object.keys(payload)) if (!allowed.includes(k)) fail('UNEXPECTED_TARIFF_LINE_FIELD');
   const versionId = uuid(payload.tariffVersionId, 'INVALID_TARIFF_VERSION_ID');
+  const versionIdentity = await client.query('SELECT insurer_id::text AS insurer_id FROM dr.tariff_versions WHERE id = $1::uuid', [versionId]);
+  if (versionIdentity.rowCount !== 1) fail('DRAFT_TARIFF_VERSION_NOT_FOUND', 404);
+  if (!(await hasInsurerResourceScope(client, actor, versionIdentity.rows[0].insurer_id))) fail('RESOURCE_SCOPE_DENIED', 403);
   const type = text(payload.tariffType, 'INVALID_TARIFF_TYPE', 80);
   const code = text(payload.serviceCode, 'INVALID_SERVICE_CODE', 80);
   const name = text(payload.serviceName, 'INVALID_SERVICE_NAME', 240);
@@ -143,6 +149,7 @@ async function activateTariffVersion({ client, actor, payload }) {
   const id = uuid(payload.tariffVersionId, 'INVALID_TARIFF_VERSION_ID');
   const version = await client.query("SELECT id, insurer_id FROM dr.tariff_versions WHERE id = $1::uuid AND status = 'draft' FOR UPDATE", [id]);
   if (version.rowCount !== 1) fail('DRAFT_TARIFF_VERSION_NOT_FOUND', 404);
+  if (!(await hasInsurerResourceScope(client, actor, version.rows[0].insurer_id))) fail('RESOURCE_SCOPE_DENIED', 403);
   const count = await client.query('SELECT count(*)::int AS line_count FROM dr.tariff_lines WHERE tariff_version_id = $1::uuid', [id]);
   if (count.rows[0].line_count < 1) fail('EMPTY_TARIFF_VERSION');
   await client.query("UPDATE dr.tariff_versions SET status = 'inactive', deactivated_by_user_id = $2::uuid, deactivated_at_utc = clock_timestamp() WHERE insurer_id = $1::uuid AND status = 'active'", [version.rows[0].insurer_id, actor.userId]);
@@ -154,6 +161,8 @@ async function createPatientReferral({ client, actor, payload }) {
   for (const key of Object.keys(payload)) if (!['patientId','insurerId','contractId','referralNumber','policyNumber','issuedDateJalali','expiryDateJalali','notes'].includes(key)) fail('UNEXPECTED_REFERRAL_FIELD');
   const patientId = uuid(payload.patientId, 'INVALID_PATIENT_ID');
   const insurerId = uuid(payload.insurerId, 'INVALID_INSURER_ID');
+  if (!(await hasPatientResourceScope(client, actor, patientId))
+    || !(await hasInsurerResourceScope(client, actor, insurerId))) fail('RESOURCE_SCOPE_DENIED', 403);
   const contractId = uuid(payload.contractId, 'INVALID_CONTRACT_ID', true);
   const referralNumber = text(payload.referralNumber, 'INVALID_REFERRAL_NUMBER', 120);
   const policyNumber = text(payload.policyNumber, 'INVALID_POLICY_NUMBER', 120);
@@ -185,8 +194,10 @@ async function updatePatientReferralStatus({ client, actor, payload }) {
   if (!['active','inactive','exhausted','cancelled'].includes(payload.status)) fail('INVALID_REFERRAL_STATUS');
   const reason = text(payload.reason, 'INVALID_REFERRAL_STATUS_REASON', 500);
   if (reason.length < 3) fail('INVALID_REFERRAL_STATUS_REASON');
-  const current = await client.query('SELECT id, status FROM dr.patient_insurance_referrals WHERE id = $1::uuid FOR UPDATE', [id]);
+  const current = await client.query('SELECT id, status, patient_id::text AS patient_id, insurer_id::text AS insurer_id FROM dr.patient_insurance_referrals WHERE id = $1::uuid FOR UPDATE', [id]);
   if (current.rowCount !== 1) fail('PATIENT_REFERRAL_NOT_FOUND', 404);
+  if (!(await hasPatientResourceScope(client, actor, current.rows[0].patient_id))
+    || !(await hasInsurerResourceScope(client, actor, current.rows[0].insurer_id))) fail('RESOURCE_SCOPE_DENIED', 403);
   const previous = current.rows[0].status;
   if (previous === payload.status) fail('REFERRAL_STATUS_UNCHANGED');
   if (previous === 'cancelled' || previous === 'exhausted') fail('REFERRAL_STATUS_TERMINAL', 409);

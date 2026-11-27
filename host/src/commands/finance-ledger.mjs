@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
+import { hasPatientResourceScope, hasInsurerResourceScope } from '../security/resource-scope.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_RIAL = 9223372036854775807n;
@@ -61,6 +62,7 @@ async function postTreatment({ client, actor, payload }) {
     [value.treatmentId],
   );
   if (treatmentIdentity.rowCount !== 1) fail('PERFORMED_TREATMENT_NOT_FOUND', 404);
+  if (!(await hasPatientResourceScope(client, actor, treatmentIdentity.rows[0].patient_id))) fail('RESOURCE_SCOPE_DENIED', 403);
   const patientLock = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR UPDATE', [treatmentIdentity.rows[0].patient_id]);
   if (patientLock.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
   const treatmentResult = await client.query(
@@ -145,6 +147,7 @@ async function recordPatientPayment({ client, actor, payload }) {
   object(payload);
   if (Object.keys(payload).some((k) => !['patientId','amountRial','method','reference'].includes(k))) fail('UNEXPECTED_PAYMENT_FIELD');
   if (typeof payload.patientId !== 'string' || !UUID.test(payload.patientId)) fail('INVALID_PATIENT_ID');
+  if (!(await hasPatientResourceScope(client, actor, payload.patientId))) fail('RESOURCE_SCOPE_DENIED', 403);
   const amount = rial(payload.amountRial, 'INVALID_PAYMENT_AMOUNT');
   if (!['cash','card','transfer','other'].includes(payload.method)) fail('INVALID_PAYMENT_METHOD');
   if (payload.reference !== undefined && payload.reference !== null
@@ -186,6 +189,7 @@ async function recordInsurerSettlement({ client, actor, payload }) {
   object(payload);
   if (Object.keys(payload).some((k) => !['insurerId','amountRial','method','reference','paymentDateJalali'].includes(k))) fail('UNEXPECTED_INSURER_PAYMENT_FIELD');
   if (typeof payload.insurerId !== 'string' || !UUID.test(payload.insurerId)) fail('INVALID_INSURER_ID');
+  if (!(await hasInsurerResourceScope(client, actor, payload.insurerId))) fail('RESOURCE_SCOPE_DENIED', 403);
   const amount = rial(payload.amountRial, 'INVALID_PAYMENT_AMOUNT');
   let paymentDateJalali;
   try { paymentDateJalali = normalizeJalaliDateInput(payload.paymentDateJalali); } catch { fail('INVALID_INSURER_PAYMENT_DATE'); }

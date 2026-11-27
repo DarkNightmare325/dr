@@ -1,5 +1,6 @@
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
+import { hasPatientResourceScope, hasDoctorResourceScope } from '../security/resource-scope.mjs';
 
 const COMMAND_ID = 'patient.profile.edit';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -75,12 +76,15 @@ export function normalizePatientEditPayload(payload) {
   return values;
 }
 
-export async function editPatientProfile({ client, payload }) {
+export async function editPatientProfile({ client, actor, payload }) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)
     || Object.getPrototypeOf(payload) !== Object.prototype) fail('PATIENT_PAYLOAD_OBJECT_REQUIRED');
   const { patientId, ...profileChanges } = payload;
   if (typeof patientId !== 'string' || !UUID_PATTERN.test(patientId)) fail('INVALID_PATIENT_ID');
+  if (!(await hasPatientResourceScope(client, actor, patientId))) fail('RESOURCE_SCOPE_DENIED', 403);
   const values = normalizePatientEditPayload(profileChanges);
+  if (Object.hasOwn(values, 'primary_doctor_id') && values.primary_doctor_id !== null
+    && !(await hasDoctorResourceScope(client, actor, values.primary_doctor_id))) fail('RESOURCE_SCOPE_DENIED', 403);
   const entries = Object.entries(values);
   const assignments = entries.map(([column], index) => `"${column}" = $${index + 1}`);
   const params = entries.map(([, value]) => value);
@@ -122,7 +126,7 @@ export function registerPatientProfileEditCommand(registry) {
     entityType: 'patient',
     resource: 'patient_profile',
     maxExecutionMs: 5000,
-    assertScope: async ({ actor }) => actor?.isManager === true,
+    assertScope: async () => true,
     operation: editPatientProfile,
   }));
   return registry;

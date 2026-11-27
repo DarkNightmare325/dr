@@ -45,6 +45,7 @@ test('appointment schedule accepts Jalali date filters and returns only Jalali d
       },
     },
     criteria: { fromDateJalali: '۱۴۰۵/۰۱/۰۱', toDateJalali: '1405-01-01' },
+    actor: { isManager: true, userId: doctorId },
     page: { limit: 20, cursor: null },
   });
   assert.equal(parameters[0], '2026-03-21');
@@ -96,6 +97,8 @@ test('appointment schedule emits a stable keyset cursor', async () => {
   const first = await definition.query({
     client: { query: async () => ({ rows: [row, { ...row, appointment_id: '33333333-3333-4333-8333-333333333333' }] }) },
     criteria: { fromDateJalali: '1405-01-01' },
+    actor: { isManager: true, userId: doctorId },
+    actor: { isManager: true, userId: doctorId },
     page: { limit: 1, cursor: null },
   });
   assert.equal(typeof first.nextCursor, 'string');
@@ -103,6 +106,7 @@ test('appointment schedule emits a stable keyset cursor', async () => {
   const second = await definition.query({
     client: { query: async (_sql, params) => { cursorParams = params; return { rows: [] }; } },
     criteria: { fromDateJalali: '1405-01-01' },
+    actor: { isManager: true, userId: doctorId },
     page: { limit: 1, cursor: first.nextCursor },
   });
   assert.equal(cursorParams[6], '2026-03-21');

@@ -41,7 +41,7 @@ export function registerAppointmentScheduleQuery(registry) {
     resource: 'appointment_schedule',
     maxExecutionMs: 4000,
     assertScope: async () => true,
-    query: async ({ client, criteria, page }) => {
+    query: async ({ client, actor, criteria, page }) => {
       if (!criteria || typeof criteria !== 'object' || Array.isArray(criteria)
         || Object.getPrototypeOf(criteria) !== Object.prototype
         || Object.keys(criteria).some((key) => ![
@@ -81,9 +81,17 @@ export function registerAppointmentScheduleQuery(registry) {
         'AND ($5::text IS NULL OR a.status = $5) ' +
         'AND ($6::boolean OR a.archived_at_utc IS NULL) ' +
         'AND ($7::date IS NULL OR (a.appointment_date_gregorian, a.start_time_local, a.id) > ($7::date, $8::time, $9::uuid)) ' +
-        'ORDER BY a.appointment_date_gregorian, a.start_time_local, a.id LIMIT $10',
+        'AND ($10::boolean OR EXISTS (SELECT 1 FROM dr.user_doctor_scope_grants ds ' +
+        'WHERE ds.user_id = $11::uuid AND ds.doctor_staff_id = a.doctor_staff_id) ' +
+        'OR (a.patient_id IS NOT NULL AND (EXISTS (SELECT 1 FROM dr.user_patient_scope_grants ps ' +
+        'WHERE ps.user_id = $11::uuid AND ps.patient_id = a.patient_id) OR EXISTS (' +
+        'SELECT 1 FROM dr.patients scoped_patient JOIN dr.user_doctor_scope_grants pds ' +
+        'ON pds.doctor_staff_id = scoped_patient.primary_doctor_id ' +
+        'WHERE scoped_patient.id = a.patient_id AND pds.user_id = $11::uuid)))) ' +
+        'ORDER BY a.appointment_date_gregorian, a.start_time_local, a.id LIMIT $12',
         [fromGregorian, toGregorian, doctorStaffId, patientId, status, includeArchived,
-          cursor?.date ?? null, cursor?.time ?? null, cursor?.id ?? null, page.limit + 1],
+          cursor?.date ?? null, cursor?.time ?? null, cursor?.id ?? null,
+          actor?.isManager === true, actor.userId, page.limit + 1],
       );
       const hasMore = result.rows.length > page.limit;
       const visible = result.rows.slice(0, page.limit);

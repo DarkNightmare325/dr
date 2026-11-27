@@ -16,6 +16,10 @@ const PAYLOAD = {
 
 test('permission edit validates bounded, explicit and disjoint changes', () => {
   assert.equal(normalizePermissionEditPayload(PAYLOAD).expectedGrantVersion, '3');
+  const scoped = normalizePermissionEditPayload({ targetUserId: TARGET, expectedGrantVersion: '3', expectedScopeVersion: '7', grantDoctorIds: [REQUEST], reason: 'تخصیص پزشک به حساب' });
+  assert.deepEqual(scoped.scopeChanges.doctor.grants, [REQUEST]);
+  assert.equal(scoped.expectedScopeVersion, '7');
+  assert.throws(() => normalizePermissionEditPayload({ targetUserId: TARGET, expectedGrantVersion: '3', grantPatientIds: [REQUEST], reason: 'تخصیص بیمار به حساب' }), /EXPECTED_SCOPE_VERSION_REQUIRED/);
   for (const bad of [
     { ...PAYLOAD, expectedGrantVersion: 3 },
     { ...PAYLOAD, grantPermissionIds: ['patient.profile.create', 'patient.profile.create'] },
@@ -121,9 +125,14 @@ test('Manager permission view returns catalogue grant state, provenance, and ver
       async query(sql) {
         const statement = String(sql).replace(/\s+/g, ' ').trim();
         calls.push(statement);
+        if (statement.includes('pg_advisory_xact_lock_shared')) return { rowCount: 1, rows: [] };
         if (statement.startsWith('SELECT is_manager FROM dr.users')) {
           return { rowCount: 1, rows: [{ is_manager: false }] };
         }
+        if (statement.startsWith('SELECT scope_set_version::text')) return { rowCount: 1, rows: [{ scope_version: '7' }] };
+        if (statement.startsWith('SELECT patient_id::text')) return { rowCount: 1, rows: [{ scope_id: REQUEST }] };
+        if (statement.startsWith('SELECT doctor_staff_id::text')) return { rowCount: 0, rows: [] };
+        if (statement.startsWith('SELECT insurer_id::text')) return { rowCount: 0, rows: [] };
         if (statement.startsWith('SELECT p.permission_id')) {
           return { rowCount: 2, rows: [
             { permission_id: 'patient.profile.create', description: 'Create', assignable: true, is_granted: true, grant_version: '5', granted_at: '2026-11-27', granted_by_user_id: MANAGER },
@@ -141,5 +150,8 @@ test('Manager permission view returns catalogue grant state, provenance, and ver
   assert.equal(result.items[0].isGranted, true);
   assert.equal(result.items[1].isGranted, false);
   assert.equal(result.nextCursor, null);
-  assert.ok(calls[1].includes('LEFT JOIN dr.user_permission_grants'));
+  assert.equal(result.meta.scopeSetVersion, '7');
+  assert.deepEqual(result.meta.patientIds, [REQUEST]);
+  assert.equal(result.meta.patientIdsTruncated, false);
+  assert.ok(calls.some((statement) => statement.includes('LEFT JOIN dr.user_permission_grants')));
 });

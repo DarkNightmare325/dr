@@ -1,4 +1,5 @@
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
+import { hasPatientResourceScope } from '../security/resource-scope.mjs';
 
 const COMMAND_ID = 'patient.dental_chart.edit';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -54,6 +55,7 @@ export function normalizeDentalChartPayload(payload) {
 
 export async function editPatientDentalChart({ client, actor, payload }) {
   const normalized = normalizeDentalChartPayload(payload);
+  if (!(await hasPatientResourceScope(client, actor, normalized.patientId))) fail('RESOURCE_SCOPE_DENIED', 403);
   const result = await client.query(
     'INSERT INTO dr.patient_dental_chart_surfaces ' +
     '(patient_id, tooth_number, surface_code, surface_state, last_changed_by_user_id, last_changed_at_utc) ' +
@@ -81,7 +83,7 @@ export function registerPatientDentalChartCommand(registry) {
     entityType: 'patient',
     resource: 'patient_dental_chart',
     maxExecutionMs: 5000,
-    assertScope: async ({ actor }) => actor?.isManager === true,
+    assertScope: async () => true,
     operation: editPatientDentalChart,
   }));
   return registry;

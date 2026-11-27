@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
+import { hasPatientResourceScope, hasDoctorResourceScope } from '../security/resource-scope.mjs';
 
 const COMMAND_ID = 'treatment.clinical.edit';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -52,7 +53,7 @@ function normalize(payload) {
 export async function editTreatmentClinical({ client, actor, payload }) {
   const value = normalize(payload);
   const current = await client.query(
-    'SELECT id, doctor_staff_id, assistant_staff_id, performed_service_code, ' +
+    'SELECT id, patient_id::text AS patient_id, doctor_staff_id, assistant_staff_id, performed_service_code, ' +
     'performed_service_name_snapshot, service_date_jalali::text AS service_date_jalali, service_date_gregorian::text AS service_date_gregorian, ' +
     'local_time::text AS local_time, clinical_notes, current_clinical_version ' +
     'FROM dr.treatment_events WHERE id = $1::uuid AND status = \'performed\' FOR UPDATE',
@@ -60,6 +61,7 @@ export async function editTreatmentClinical({ client, actor, payload }) {
   );
   if (current.rowCount !== 1) fail('PERFORMED_TREATMENT_NOT_FOUND', 404);
   const old = current.rows[0];
+  if (!(await hasPatientResourceScope(client, actor, old.patient_id))) fail('RESOURCE_SCOPE_DENIED', 403);
   const next = {
     doctorStaffId: value.fields.doctorStaffId ?? old.doctor_staff_id,
     assistantStaffId: Object.hasOwn(value.fields, 'assistantStaffId') ? value.fields.assistantStaffId : old.assistant_staff_id,
@@ -70,6 +72,7 @@ export async function editTreatmentClinical({ client, actor, payload }) {
     localTime: Object.hasOwn(value.fields, 'localTime') ? value.fields.localTime : old.local_time,
     clinicalNotes: Object.hasOwn(value.fields, 'clinicalNotes') ? value.fields.clinicalNotes : old.clinical_notes,
   };
+  if (!(await hasDoctorResourceScope(client, actor, next.doctorStaffId))) fail('RESOURCE_SCOPE_DENIED', 403);
   const doctor = await client.query("SELECT id FROM dr.staff_members WHERE id = $1::uuid AND status = 'active'", [next.doctorStaffId]);
   if (doctor.rowCount !== 1) fail('ACTIVE_DOCTOR_NOT_FOUND', 404);
   if (next.assistantStaffId) {
@@ -105,7 +108,7 @@ export function registerTreatmentClinicalEditCommand(registry) {
   if (!(registry instanceof Map) || registry.has(COMMAND_ID)) throw new TypeError('Treatment edit registry collision.');
   registry.set(COMMAND_ID, Object.freeze({
     permissionId: COMMAND_ID, entityType: 'treatment', resource: 'treatment',
-    maxExecutionMs: 7000, assertScope: async ({ actor }) => actor?.isManager === true,
+    maxExecutionMs: 7000, assertScope: async () => true,
     operation: editTreatmentClinical,
   }));
   return registry;
