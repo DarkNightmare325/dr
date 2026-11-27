@@ -34,8 +34,8 @@ function normalizeServerName(value) {
   }
   const normalized = value.toLowerCase();
   if (isIP(normalized) !== 0) return normalized;
-  if (/[\\s/:\\\\]/.test(normalized)
-    || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/.test(normalized)) {
+  if (/[\s/:\\]/.test(normalized)
+    || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/.test(normalized)) {
     throw new TypeError('Host server name must be a DNS name or IP address without a port.');
   }
   return normalized;
