@@ -1138,6 +1138,34 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         'FROM dr.patients LIMIT 0',
       );
       assert.equal(runtimePatientProjection.rowCount, 0);
+      // The Host startup backfill runs as dr_host_runtime. PostgreSQL requires
+      // SELECT as well as UPDATE on each Gregorian target column because its
+      // UPDATE predicate checks that the current target value IS NULL.
+      const runtimeDateBackfillPrivileges = await runtimePool.query(
+        "SELECT table_name || '.' || column_name AS column_name " +
+        "FROM (VALUES " +
+        "('dr.patients','birth_date_gregorian'), " +
+        "('dr.patients','registration_date_gregorian'), " +
+        "('dr.treatment_events','service_date_gregorian'), " +
+        "('dr.treatment_events','referral_expiry_snapshot_gregorian'), " +
+        "('dr.treatment_clinical_versions','service_date_gregorian'), " +
+        "('dr.clinic_service_tariff_versions','effective_from_gregorian'), " +
+        "('dr.clinic_service_tariff_versions','effective_to_gregorian'), " +
+        "('dr.insurance_contracts','effective_from_gregorian'), " +
+        "('dr.insurance_contracts','expiry_date_gregorian'), " +
+        "('dr.tariff_versions','effective_from_gregorian'), " +
+        "('dr.tariff_versions','effective_to_gregorian'), " +
+        "('dr.patient_insurance_referrals','issued_date_gregorian'), " +
+        "('dr.patient_insurance_referrals','expiry_date_gregorian') " +
+        ") AS required(table_name, column_name) " +
+        "WHERE NOT has_column_privilege(current_user, table_name, column_name, 'SELECT') " +
+        "   OR NOT has_column_privilege(current_user, table_name, column_name, 'UPDATE') " +
+        "ORDER BY 1",
+      );
+      assert.deepEqual(runtimeDateBackfillPrivileges.rows, []);
+      await runtimePool.query(
+        'SELECT birth_date_gregorian, registration_date_gregorian FROM dr.patients LIMIT 0',
+      );
       await assert.rejects(
         () => runtimePool.query('SELECT created_at_utc FROM dr.patients LIMIT 1'),
         (error) => error.code === '42501',
