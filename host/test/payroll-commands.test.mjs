@@ -150,7 +150,7 @@ test('payroll issuance fails closed for missing compensation or commission-based
     start_jalali: '1405-01-01', end_jalali: '1405-01-31',
     start_gregorian: '2026-03-21', end_gregorian: '2026-04-20', status: 'draft',
   };
-  const command = registry().get('payroll.period.issue');
+  const command = registry().get('payroll.period.manage');
   const missing = { query: async (sql) => sql.includes('FROM dr.payroll_periods')
     ? { rowCount: 1, rows: [period] }
     : { rowCount: 1, rows: [{ compensation_id: null, compensation_model: null }] } };
@@ -166,7 +166,7 @@ test('payroll issuance fails closed for missing compensation or commission-based
 });
 
 test('payroll period issuance is manager-only and is registered under its own permission', async () => {
-  const command = registry().get('payroll.period.issue');
+  const command = registry().get('payroll.period.manage');
   assert.equal(command.permissionId, 'payroll.period.manage');
   assert.equal(await command.assertScope({ actor: { isManager: false } }), false);
   assert.equal(await command.assertScope({ actor }), true);
