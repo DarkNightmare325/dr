@@ -18,6 +18,7 @@ import { registerClinicExpenseCommand } from './clinic-expenses.mjs';
 import { registerUserPermissionEditCommand } from './user-permissions.mjs';
 import { registerUserAccountLifecycleCommands } from './user-account-lifecycle.mjs';
 import { registerUserPasswordCommands } from './user-password.mjs';
+import { registerUserRolePresetCommand } from './user-role-presets.mjs';
 
 export function createCoreCommandRegistry() {
   const registry = new Map();
@@ -41,5 +42,6 @@ export function createCoreCommandRegistry() {
   registerUserPermissionEditCommand(registry);
   registerUserAccountLifecycleCommands(registry);
   registerUserPasswordCommands(registry);
+  registerUserRolePresetCommand(registry);
   return registry;
 }

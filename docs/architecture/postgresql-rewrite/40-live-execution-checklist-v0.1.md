@@ -101,7 +101,7 @@ A check mark is never awarded for a document alone where the item requires worki
 - [ ] **52.** Host-owned daily backup runs independently of UI lifetime with the approved seven-day retention and integrity verification.
 - [ ] **53.** Restore to an isolated replacement Host, recovery-key handling, attachment recovery and rollback are successfully rehearsed.
 - [ ] **54.** Representative 100k/1m-row synthetic performance and query-plan tests meet agreed response/lock/memory budgets.
-- [~] **55.** Shared/exclusive permission-set locking, Manager-only grant view/edit, optimistic grant-set versioning, reasoned audit detail, database-side assignability/issuer guards, ordinary account lifecycle and password reset/self-change commands are implemented with focused unit tests. Full 162-operation allow/deny, role/scope, projection, PostgreSQL interleaving, role-preset mapping, UI and owner verification remain open.
+- [~] **55.** Shared/exclusive permission-set locking, Manager-only grant view/edit, optimistic grant-set versioning, reasoned audit detail, database-side assignability/issuer guards, ordinary account lifecycle, password reset/self-change and six reviewed canonical role presets with versioned before/after apply are implemented with focused unit tests. Full 162-operation allow/deny, role/scope, projection, PostgreSQL interleaving, UI and owner verification remain open.
 - [ ] **56.** Failure-injection and concurrency suites cover business writes, counters, ledger allocation, claims, installments, stock, retries and lost API responses.
 
 ## H. Packaging and sale acceptance
