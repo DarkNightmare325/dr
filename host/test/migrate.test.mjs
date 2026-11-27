@@ -92,6 +92,8 @@ test('loads the complete numbered migration directory in contiguous version orde
     '0008_runtime_query_authorization_read.sql');
   assert.equal(loaded.find((migration) => migration.version === 9)?.name,
     '0009_patient_directory_foundation.sql');
+  assert.equal(loaded.find((migration) => migration.version === 10)?.name,
+    '0010_patient_profile_create_privileges.sql');
   const patientDirectoryMigration = loaded.find((migration) => migration.version === 9);
   assert.ok(patientDirectoryMigration);
   assert.equal(
