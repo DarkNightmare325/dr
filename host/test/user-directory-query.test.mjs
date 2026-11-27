@@ -20,7 +20,7 @@ function row(userId, username, normalized = username.toLowerCase()) {
 
 test('core query registry registers only canonical user-directory query with Manager scope', async () => {
   const registry = createCoreQueryRegistry();
-  assert.deepEqual([...registry.keys()], ['user.directory.view']);
+  assert.deepEqual([...registry.keys()], ['user.directory.view', 'patient.directory.search']);
   const query = registry.get('user.directory.view');
   assert.equal(query.permissionId, 'user.directory.view');
   assert.equal(await query.assertScope({ actor: { isManager: true } }), true);

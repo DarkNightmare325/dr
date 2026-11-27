@@ -41,7 +41,7 @@ function normalizeCriteria(criteria) {
   }
   return {
     search,
-    digitsOnlySearch: search === null ? '' : search.replace(/[^0-9]/g, ''),
+    digitsOnlySearch: search !== null && /^[0-9+().\\s/-]+$/.test(search) ? search.replace(/[^0-9]/g, '') : '',
     includeArchived,
   };
 }
@@ -103,10 +103,10 @@ export function registerPatientDirectoryQuery(registry) {
         'WHERE ($1::boolean = TRUE OR is_active = TRUE) ' +
         'AND ($2::text IS NULL OR ' +
         'strpos(file_number::text, $2) > 0 OR ' +
-        'strpos(COALESCE(national_id_normalized, \\'\\'), $2) > 0 OR ' +
-        '($3::text <> \\'\\' AND (strpos(mobile_search, $3) > 0 OR strpos(phone_search, $3) > 0)) OR ' +
-        'strpos(first_name_normalized || \\' \\' || last_name_normalized, $2) > 0 OR ' +
-        'strpos(last_name_normalized || \\' \\' || first_name_normalized, $2) > 0) ' +
+        'strpos(COALESCE(national_id_normalized, CHR(32)), $2) > 0 OR ' +
+        '(length($3::text) > 0 AND (strpos(mobile_search, $3) > 0 OR strpos(phone_search, $3) > 0)) OR ' +
+        'strpos(first_name_normalized || CHR(32) || last_name_normalized, $2) > 0 OR ' +
+        'strpos(last_name_normalized || CHR(32) || first_name_normalized, $2) > 0) ' +
         'AND ($4::text IS NULL OR file_number > $4::bigint ' +
         'OR (file_number = $4::bigint AND id > $5::uuid)) ' +
         'ORDER BY file_number ASC, id ASC LIMIT $6',
