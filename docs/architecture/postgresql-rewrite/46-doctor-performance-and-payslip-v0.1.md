@@ -11,3 +11,15 @@ The query uses the explicit report.doctor.performance.view permission and is Man
 
 ## Professional payroll statement
 A payslip is an immutable period snapshot, not a live recalculation. It should contain clinic branding, employee identity and position, Jalali payroll period, compensation model and effective rate, approved shifts and attendance, normal/overtime units, gross base pay, commissions, bonuses, allowances, additions, deductions, advances, prior balance, paid-to-date and net payable. Every line carries category, explanation, Rial amount and source reference. Corrections are append-only with reason and actor; an issued slip retains its exact calculation inputs and totals. Sensitive bank/card details are excluded from the printed slip. PDF output includes issue date, page number, employee acknowledgement and manager approval fields.
+
+## Separate doctor commission buckets and insurer settlement policy
+
+Doctor commission is tracked independently in three buckets: **free**, **franchise/patient share**, and **insurance**. Each bucket has its own rate and payout cadence; its accrual and payment allocations must remain distinguishable in statements and reports.
+
+For the insurance bucket, the manager selects an effective-dated policy:
+- `collected_only`: commission basis is the actual insurer settlement amount allocated to that treatment's insurer receivable.
+- `full_claimed`: commission basis is the full insurer receivable posted for the treatment, even while some or all of that receivable remains outstanding.
+
+This policy changes only the doctor's commission basis. It never changes the insurer's actual financial state. Reports must always show insurer claimed/receivable, actually collected, and outstanding amounts separately. The default for new rate records is `collected_only`; changing the policy affects only treatment periods covered by that rate-history record and must not rewrite existing accruals or payments.
+
+The existing `insurance_basis` field remains the basis selector for the legacy/older calculation mode; `insurance_payout_basis` is the explicit manager choice for whether insurance commission waits for actual insurer collection or is calculated on the full claim. They are not interchangeable.
