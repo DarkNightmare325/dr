@@ -17,10 +17,10 @@ A check mark is never awarded for a document alone where the item requires worki
 ## Current progress snapshot — 2026-11-27
 
 - Implementation branch: `implementation/postgresql-host-poc-20261127`
-- Last owner-verified test baseline: `87c29ead992eed042d6a568586963ed1dd04afa9`
-- Current implementation head: `75c74c9f6536e3c46faee8669bfa4886098668c1` (query batch verification pending)
-- Checklist closure: **21 / 60 items verified (35%)**
-- In progress: **4 items**
+- Last owner-verified test baseline: `2fa8cc7d51538c0c163ecea9cd73db8e1dd5785f`
+- Current implementation head: `aef40bd066fd2991591bfa1e11c8813ad1966560` (HTTPS query route verification pending)
+- Checklist closure: **23 / 60 items verified (38%)**
+- In progress: **2 items**
 - Not started: **35 items**
 - The percentage is the count of checklist deliverables closed, with each line counted once. It is not an effort-weighted estimate and does **not** mean the product is 35% sale-ready. Business modules, migration, installer and final acceptance are still outstanding.
 
@@ -50,8 +50,8 @@ A check mark is never awarded for a document alone where the item requires worki
 
 - [x] **17.** The 159-command permission catalogue, command contract matrix and role presets are documented and reconciled. **Design artifact verified; runtime coverage is tracked separately in item 55.**
 - [x] **18.** The base Host mutation authorization path checks permission/scope before the handler and tests transaction, audit and idempotency behavior.
-- [~] **19.** A typed read/query envelope foundation is implemented (version, criteria, bounded page size/cursor and response cap); HTTP routing and query-specific schemas remain open.
-- [~] **20.** A read-only Host query executor now resolves session/actor, checks exact permission and mandatory scope, applies a statement timeout and caps results; HTTP route integration and production safe projections remain open.
+- [x] **19.** Typed read/query envelope is implemented and unit-tested: versioned criteria, bounded page/cursor, strict fields and request/response caps. HTTPS routing is added in the current batch and awaits owner verification.
+- [x] **20.** Read-only Host query executor is implemented and tested: server-resolved session/actor, exact permission, mandatory scope, read-only transaction, statement timeout and bounded response. Signed HTTPS routing and a Manager-scoped first projection are added; owner verification is pending.
 - [x] **21.** Electron Main/Preload Host bridge is opt-in, disabled by default and fails closed.
 - [x] **22.** IPC rejects untrusted renderer calls and renderer-supplied identity/permission/URL authority; access tokens are not returned to the renderer.
 - [x] **23.** Real Host child process + PostgreSQL + DPAPI-backed Client + Electron bridge IPC-harness login/session/logout integration passes; database session revocation is verified.
@@ -110,25 +110,25 @@ A check mark is never awarded for a document alone where the item requires worki
 
 ## Latest verified batch — 2026-11-27
 
-Commit: `87c29ead992eed042d6a568586963ed1dd04afa9`
+Commit: `2fa8cc7d51538c0c163ecea9cd73db8e1dd5785f`
 
 Owner ran `npm run test:postgres:local` successfully:
 - `npm run check`: PASS.
 - `npm run check:windows-service`: PASS; temporary C# wrapper compiled. This is a source/compile check, not a service installation/reboot test.
-- `npm test`: 86 tests discovered, 85 passed, 0 failed, 1 expected PostgreSQL integration skip in the unit phase.
+- `npm test`: 101 tests discovered, 100 passed, 0 failed, 1 expected PostgreSQL integration skip in the unit phase.
 - `npm run test:postgres`: 1 real PostgreSQL 18 integration test passed, 0 failed, 0 skipped.
 - End-to-end bridge test used a real spawned HTTPS Host child, the actual file-backed Client factory, DPAPI-protected device key, pinned Host trust and PostgreSQL runtime role. Login, session retrieval and logout succeeded; token was not returned over IPC and the session row was revoked.
 - Only disposable `dr_host_integration_poc` was used. The persistent `dr_host_poc`, production SQLite data, production install, native Electron packaged runtime and LAN listener were not changed/tested.
 
-## Current implementation batch — query/read authorization foundation
+## Current implementation batch — signed HTTPS query route and first safe projection
 
-- Added a typed version-1 query envelope with strict top-level/page fields, criteria object, bounded cursor pagination and response-size validation.
-- Added a Host-only query executor using a repeatable-read, read-only PostgreSQL transaction, server-resolved session/actor, exact permission, mandatory resource scope and statement timeout. It now emits a versioned response envelope and rejects more result rows than the requested limit, malformed cursors, non-object rows, extra result fields and responses above 64 KiB.
-- Added unit cases for versioning, malformed/oversized inputs, exact permission, denial-before-handler, scope enforcement, invalid session/device, timeout, rollback and result caps.
-- **Status:** implementation is committed, but the owner Windows validation is still pending. Items 19–20 remain IN PROGRESS until that command passes; HTTP routing and query-specific business projections remain later work.
+- Added the Host-owned \`user.directory.view\` query registry entry mapped to the existing canonical permission with the identical ID.
+- Added \`POST /api/v1/queries/{queryId}\`; exact raw request bytes are verified with the enrolled device signature and replay-protected nonce before the read-only executor runs.
+- Added a Manager-only account directory projection with strict criteria, stable keyset paging and an explicit minimal field allowlist. Password hashes and authentication/session/device secrets are not selected or returned.
+- Added \`HostIdentityClient.query()\` for signed requests over pinned HTTPS and a live disposable PostgreSQL integration call.
+- **Status:** source committed at \`aef40bd066fd2991591bfa1e11c8813ad1966560\`; owner Windows/PostgreSQL verification is pending. Items 19–20 are closed for the already-verified envelope/executor foundation; new route/projection evidence will be added after this run.
 
 ## Next execution batch
 
-After the owner test passes, the next batch will integrate the typed query registry into the Host HTTPS API and add a first synthetic read projection. No patient/appointment production UI or SQLite cutover will be wired in this step.
-
+After the query-route validation passes, implement the patient-directory query only after reconciling its data fields, search keys, national-ID handling, permission and pagination with the approved field dictionary. Patient DDL and UI remain separate gates; no SQLite cutover in this batch.
 Every batch closes its code, affected tests and execution-log entry before moving on. The user is only asked to run a local command when owner-machine evidence is needed; previously passed install/login evidence is reused unless the artifact or test path changes.

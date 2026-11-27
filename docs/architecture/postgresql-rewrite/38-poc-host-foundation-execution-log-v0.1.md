@@ -844,3 +844,23 @@ The increment adds an internal authorization executor only. It does not yet add 
 ### 31.3 Safety boundary
 
 The new transaction is read-only. It does not alter any clinic record, the persistent POC database, the legacy SQLite database, the installed Windows service or the production application.
+
+
+## 33. HTTPS typed-query route and first safe projection — implementation committed, owner verification pending
+
+Commit: \`aef40bd066fd2991591bfa1e11c8813ad1966560\`
+
+### 33.1 Added
+
+- Added a Host-owned query registry and registered \`user.directory.view\` under the existing canonical permission with the identical ID.
+- Integrated \`POST /api/v1/queries/{queryId}\` into the HTTPS identity API. The Host verifies the enrolled device signature over the exact raw request bytes and consumes the one-time nonce before invoking the read-only query executor.
+- Unknown query IDs fail closed. Registry entries require exact query/permission ID identity and trusted Host-owned query and scope handlers.
+- Added the first account-directory projection using only approved display columns from \`dr.users\`. It is Manager-scoped, validates strict search/include-inactive criteria, uses stable keyset pagination and returns a bounded minimal response. Password hashes, authentication versions, grants, device secrets and session/token material are not selected.
+- Added \`HostIdentityClient.query()\` to submit versioned query envelopes over the existing pinned HTTPS transport and device-signature mechanism.
+- Extended the disposable PostgreSQL integration test to execute the signed HTTPS query through the real Client. Added unit tests for Manager-only scope, safe projection, criteria validation and cursor paging.
+
+### 33.2 Verification status
+
+**Implementation committed; owner Windows/PostgreSQL validation pending.** The next \`npm run test:postgres:local\` run must verify the new HTTP route and real PostgreSQL projection. Expected additions are three user-directory unit tests and a signed HTTPS integration call.
+
+No patient schema or patient data, production SQLite database, persistent POC database, renderer login switch, LAN listener, installer or Windows service lifecycle change is included. The existing SQLite application remains unchanged.
