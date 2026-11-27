@@ -389,9 +389,18 @@ function registerHostPocIdentityBridge({
         if (disposed) throw new HostPocBridgeError('BRIDGE_CLOSED');
         onError(error);
         if (error instanceof HostPocBridgeError) throw error;
-        throw new HostPocBridgeError(error?.code === 'AUTHENTICATION_REQUIRED'
-          ? 'AUTHENTICATION_REQUIRED'
-          : 'HOST_UNAVAILABLE');
+        // The Host deliberately uses one generic 401 for unknown users, wrong
+        // passwords, invalid device proof and unavailable/revoked devices.
+        if (error?.status === 401) {
+          throw new HostPocBridgeError('AUTHENTICATION_FAILED', 401);
+        }
+        if (error?.status === 400 && error?.code === 'INVALID_INPUT') {
+          throw new HostPocBridgeError('INVALID_CREDENTIALS', 400);
+        }
+        if (error instanceof TypeError || error instanceof RangeError) {
+          throw new HostPocBridgeError('INVALID_CREDENTIALS', 400);
+        }
+        throw new HostPocBridgeError('HOST_UNAVAILABLE', 503);
       }
     } finally {
       loginInProgress = false;

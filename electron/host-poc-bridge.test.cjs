@@ -298,6 +298,75 @@ test('Host POC bridge exposes only authenticated, permission-bound Host queries 
   assert.equal(closeCount, 1);
 });
 
+test('Host POC login maps rejected credentials distinctly and permits a clean retry', async () => {
+  for (const failure of [
+    { status: 401, code: 'AUTHENTICATION_FAILED' },
+    { status: 401, code: 'DEVICE_UNAVAILABLE' },
+  ]) {
+    let calls = 0;
+    let closeCount = 0;
+    const fakeClient = {
+      async login() {
+        calls += 1;
+        if (calls === 1) throw Object.assign(new Error('private upstream details'), failure);
+        return safeSession;
+      },
+      async getSession() { return safeSession; },
+      async query() { throw new Error('not expected'); },
+      async command() { throw new Error('not expected'); },
+      async logout() { return true; },
+      close() { closeCount += 1; },
+    };
+    const { ipcMain, bridge } = makeBridge({ loadClient: async () => fakeClient });
+    try {
+      await assert.rejects(
+        () => ipcMain.invoke('clinic-host-poc:login', trustedEvent, { username: 'manager', password: 'wrong-password' }),
+        (error) => error instanceof HostPocBridgeError
+          && error.code === 'AUTHENTICATION_FAILED'
+          && error.status === 401
+          && !error.message.includes('private upstream details'),
+      );
+      assert.deepEqual(await ipcMain.invoke('clinic-host-poc:status', trustedEvent), {
+        enabled: true, configured: true, authenticated: false,
+      });
+      assert.deepEqual(await ipcMain.invoke('clinic-host-poc:login', trustedEvent, {
+        username: 'manager', password: 'correct-password',
+      }), safeSession);
+      assert.equal(calls, 2);
+    } finally {
+      bridge.dispose();
+    }
+    assert.equal(closeCount, 1);
+  }
+});
+
+test('Host POC login keeps infrastructure failures separate from invalid credentials', async () => {
+  let closeCount = 0;
+  const fakeClient = {
+    async login() { throw new Error('upstream unavailable'); },
+    async getSession() { return safeSession; },
+    async query() { throw new Error('not expected'); },
+    async command() { throw new Error('not expected'); },
+    async logout() { return true; },
+    close() { closeCount += 1; },
+  };
+  const { ipcMain, bridge } = makeBridge({ loadClient: async () => fakeClient });
+  try {
+    await assert.rejects(
+      () => ipcMain.invoke('clinic-host-poc:login', trustedEvent, { username: 'manager', password: 'secret' }),
+      (error) => error instanceof HostPocBridgeError
+        && error.code === 'HOST_UNAVAILABLE'
+        && error.status === 503,
+    );
+    assert.deepEqual(await ipcMain.invoke('clinic-host-poc:status', trustedEvent), {
+      enabled: true, configured: true, authenticated: false,
+    });
+  } finally {
+    bridge.dispose();
+  }
+  assert.equal(closeCount, 1);
+});
+
 test('Host POC bridge validates complete Query and Command response envelopes and clears a malformed session', async () => {
   for (const malformedKind of ['query', 'command']) {
     let closeCount = 0;
