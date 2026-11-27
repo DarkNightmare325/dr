@@ -252,9 +252,16 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         'UPDATE dr.users SET is_active = FALSE WHERE user_id = $1',
         [concurrentManagerTwo],
       );
+      // Attach the rejection assertion immediately. The database is expected to
+      // reject this competing update after the first transaction commits; delaying
+      // the handler makes Node report a transient unhandled rejection.
+      const competingDisableAssertion = assert.rejects(
+        competingDisable,
+        (error) => error.code === '23514',
+      );
       await new Promise((resolve) => setTimeout(resolve, 75));
       await firstClient.query('COMMIT');
-      await assert.rejects(() => competingDisable, (error) => error.code === '23514');
+      await competingDisableAssertion;
       await secondClient.query('ROLLBACK');
       const activeAfterRace = await pool.query(
         `SELECT
