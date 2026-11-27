@@ -293,3 +293,9 @@ Payroll period safety: migration 0062 adds the missing canonical `payroll.period
 - Draft tariff-line edit rejects lines already used by treatment. Migration 0064 gives only column-scoped UPDATE privileges and a PostgreSQL trigger independently rejects edits of non-draft or already-used lines. Treatment tariff selection already holds shared locks on insurer/version/line, serializing with this guard.
 - Tariff version deactivation is separate; activation requires an active insurer and (when linked) active contract.
 - Focused tests and migration assertions were authored/updated. No tests, syntax checks or migrations were executed. Claims, claim batches, claim decisions/evidence and insurance receipt allocation remain open. No checklist item was closed; totals remain 23 complete, 11 in progress, 26 not started.
+
+
+2026-11-28 — Treatment/insurance lock-order alignment:
+- Mode D treatment tariff selection now locks the linked active contract and validates the service date against its Jalali effective/expiry dates before locking insurer, tariff version and line.
+- Contract-dependent tariff-version creation, tariff-line creation and patient-referral creation use the same parent-first order. Activation/deactivation serializes on the insurer before the version row.
+- This is still implementation evidence only. Tests and PostgreSQL integration checks have not been run; claim workflows and UI remain open.

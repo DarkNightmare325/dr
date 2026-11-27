@@ -177,3 +177,17 @@ test('any patient-or-doctor scope is required for dashboard patient/appointment 
   const manager = { query: async () => { throw new Error('Manager bypass must not query'); } };
   assert.equal(await hasAnyPatientOrDoctorResourceScope(manager, { isManager: true }), true);
 });
+
+test('any insurer scope is required for the unfiltered insurer directory', async () => {
+  const { hasAnyInsurerResourceScope } = await import('../src/security/resource-scope.mjs');
+  const client = { async query(sql, params) {
+    assert.match(String(sql), /user_insurer_scope_grants/);
+    assert.deepEqual(params, [TARGET]);
+    return { rows: [{ allowed: true }] };
+  } };
+  assert.equal(await hasAnyInsurerResourceScope(client, { userId: TARGET }), true);
+  const denied = { query: async () => ({ rows: [{ allowed: false }] }) };
+  assert.equal(await hasAnyInsurerResourceScope(denied, { userId: TARGET }), false);
+  const manager = { query: async () => { throw new Error('Manager bypass must not query resource grants'); } };
+  assert.equal(await hasAnyInsurerResourceScope(manager, { isManager: true }), true);
+});

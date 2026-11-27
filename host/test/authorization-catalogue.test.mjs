@@ -169,3 +169,13 @@ test('insurance contract terms are append-only and tariff edit SQL privileges ar
   assert.match(migration,/FROM dr\.treatment_events WHERE tariff_line_id = OLD\.id/);
   assert.match(migration,/FOR UPDATE/);
 });
+
+test('insurance migration uses valid PL/pgSQL delimiters and labels legacy contract baselines', async () => {
+  const migrationUrl = new URL('../migrations/0064_insurance_contract_and_tariff_edit_privileges.sql', import.meta.url);
+  const migration = await readFile(migrationUrl, 'utf8');
+  assert.match(migration, /CREATE FUNCTION dr\.validate_draft_tariff_line_edit\(\)[\s\S]*?RETURNS TRIGGER LANGUAGE plpgsql AS \$\$[\s\S]*?END;\n\$\$;/);
+  assert.doesNotMatch(migration, /RETURNS TRIGGER LANGUAGE plpgsql AS \$(?:\n|;)/);
+  assert.match(migration, /baselineCapturedByMigration/);
+  assert.match(migration, /Baseline snapshot captured by migration 0064/);
+  assert.match(migration, /WHERE NOT EXISTS \([\s\S]*insurance_contract_term_versions/);
+});

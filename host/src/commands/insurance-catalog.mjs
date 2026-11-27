@@ -195,6 +195,18 @@ async function createTariffVersion({ client, actor, payload }) {
   const insurerId = uuid(payload.insurerId, 'INVALID_INSURER_ID');
   if (!(await hasInsurerResourceScope(client, actor, insurerId))) fail('RESOURCE_SCOPE_DENIED', 403);
   const contractId = uuid(payload.contractId, 'INVALID_CONTRACT_ID', true);
+  if(contractId!==null){
+    const contract=await client.query(
+      "SELECT id FROM dr.insurance_contracts WHERE id=$1::uuid AND insurer_id=$2::uuid AND status='active' FOR SHARE",
+      [contractId,insurerId],
+    );
+    if(contract.rowCount!==1)fail('ACTIVE_INSURER_OR_CONTRACT_NOT_FOUND',404);
+  }
+  const insurerLock=await client.query(
+    "SELECT id FROM dr.insurers WHERE id=$1::uuid AND status='active' FOR SHARE",
+    [insurerId],
+  );
+  if(insurerLock.rowCount!==1)fail('ACTIVE_INSURER_OR_CONTRACT_NOT_FOUND',404);
   const label = text(payload.versionLabel, 'INVALID_TARIFF_VERSION_LABEL', 120);
   if (!Number.isSafeInteger(payload.versionOrder) || payload.versionOrder < 1 || payload.versionOrder > 2147483647) fail('INVALID_TARIFF_VERSION_ORDER');
   const from = jalali(payload.effectiveFromJalali, 'INVALID_EFFECTIVE_DATE', true);
@@ -221,13 +233,32 @@ async function createTariffLine({ client, actor, payload }) {
   for (const k of Object.keys(payload)) if (!allowed.includes(k)) fail('UNEXPECTED_TARIFF_LINE_FIELD');
   const versionId = uuid(payload.tariffVersionId, 'INVALID_TARIFF_VERSION_ID');
   const versionIdentity = await client.query(
-    'SELECT v.insurer_id::text AS insurer_id,v.status FROM dr.tariff_versions v JOIN dr.insurers i ON i.id=v.insurer_id '+
-    'LEFT JOIN dr.insurance_contracts c ON c.id=v.contract_id WHERE v.id=$1::uuid AND v.status=\'draft\' '+
-    'AND i.status=\'active\' AND (v.contract_id IS NULL OR c.status=\'active\') '+
-    'AND ($2::boolean OR EXISTS (SELECT 1 FROM dr.user_insurer_scope_grants s WHERE s.user_id=$3::uuid AND s.insurer_id=v.insurer_id)) FOR UPDATE OF v',
+    'SELECT v.insurer_id::text AS insurer_id,v.contract_id::text AS contract_id FROM dr.tariff_versions v '+
+    'JOIN dr.insurers i ON i.id=v.insurer_id LEFT JOIN dr.insurance_contracts c ON c.id=v.contract_id '+
+    "WHERE v.id=$1::uuid AND v.status='draft' AND i.status='active' "+
+    "AND (v.contract_id IS NULL OR c.status='active') "+
+    'AND ($2::boolean OR EXISTS (SELECT 1 FROM dr.user_insurer_scope_grants s WHERE s.user_id=$3::uuid AND s.insurer_id=v.insurer_id))',
     [versionId,actor?.isManager===true,actor?.userId??null],
   );
   if (versionIdentity.rowCount !== 1) fail('DRAFT_TARIFF_VERSION_NOT_FOUND', 404);
+  if(versionIdentity.rows[0].contract_id!==null){
+    const contract=await client.query(
+      "SELECT id FROM dr.insurance_contracts WHERE id=$1::uuid AND insurer_id=$2::uuid AND status='active' FOR SHARE",
+      [versionIdentity.rows[0].contract_id,versionIdentity.rows[0].insurer_id],
+    );
+    if(contract.rowCount!==1)fail('DRAFT_TARIFF_VERSION_NOT_FOUND',404);
+  }
+  const insurerLock=await client.query(
+    "SELECT id FROM dr.insurers WHERE id=$1::uuid AND status='active' FOR SHARE",
+    [versionIdentity.rows[0].insurer_id],
+  );
+  if(insurerLock.rowCount!==1)fail('DRAFT_TARIFF_VERSION_NOT_FOUND',404);
+  const versionLock=await client.query(
+    "SELECT id FROM dr.tariff_versions v WHERE v.id=$1::uuid AND v.insurer_id=$2::uuid AND v.status='draft' "+
+    'AND ($3::boolean OR EXISTS (SELECT 1 FROM dr.user_insurer_scope_grants s WHERE s.user_id=$4::uuid AND s.insurer_id=v.insurer_id)) FOR UPDATE',
+    [versionId,versionIdentity.rows[0].insurer_id,actor?.isManager===true,actor?.userId??null],
+  );
+  if(versionLock.rowCount!==1)fail('DRAFT_TARIFF_VERSION_NOT_FOUND',404);
   const type = text(payload.tariffType, 'INVALID_TARIFF_TYPE', 80);
   const code = text(payload.serviceCode, 'INVALID_SERVICE_CODE', 80);
   const name = text(payload.serviceName, 'INVALID_SERVICE_NAME', 240);
@@ -329,7 +360,7 @@ async function activateTariffVersion({ client, actor, payload }) {
     if(contract.rowCount!==1)fail('CONTRACT_NOT_ACTIVE',409);
   }
   const insurer=await client.query(
-    "SELECT id FROM dr.insurers WHERE id=$1::uuid AND status='active' FOR SHARE",
+    "SELECT id FROM dr.insurers WHERE id=$1::uuid AND status='active' FOR UPDATE",
     [insurerId],
   );
   if(insurer.rowCount!==1)fail('INSURER_NOT_ACTIVE',409);
@@ -350,12 +381,22 @@ async function deactivateTariffVersion({client,actor,payload}) {
   for(const key of Object.keys(payload))if(!['tariffVersionId','reason'].includes(key))fail('UNEXPECTED_TARIFF_DEACTIVATION_FIELD');
   const id=uuid(payload.tariffVersionId,'INVALID_TARIFF_VERSION_ID');
   const reason=text(payload.reason,'INVALID_TARIFF_DEACTIVATION_REASON',500);
-  const version=await client.query(
-    "SELECT v.id::text AS id,v.insurer_id::text AS insurer_id,v.status FROM dr.tariff_versions v WHERE v.id=$1::uuid AND ($2::boolean OR EXISTS (SELECT 1 FROM dr.user_insurer_scope_grants s WHERE s.user_id=$3::uuid AND s.insurer_id=v.insurer_id)) FOR UPDATE OF v",
+  const identity=await client.query(
+    'SELECT v.insurer_id::text AS insurer_id FROM dr.tariff_versions v WHERE v.id=$1::uuid '+
+    'AND ($2::boolean OR EXISTS (SELECT 1 FROM dr.user_insurer_scope_grants s WHERE s.user_id=$3::uuid AND s.insurer_id=v.insurer_id))',
     [id,actor?.isManager===true,actor?.userId??null],
   );
-  if(version.rowCount!==1)fail('TARIFF_VERSION_NOT_FOUND',404);
-  if(version.rows[0].status!=='active')fail('TARIFF_VERSION_NOT_ACTIVE',409);
+  if(identity.rowCount!==1)fail('TARIFF_VERSION_NOT_FOUND',404);
+  const insurerLock=await client.query(
+    'SELECT id FROM dr.insurers WHERE id=$1::uuid FOR UPDATE',[identity.rows[0].insurer_id],
+  );
+  if(insurerLock.rowCount!==1)fail('INSURER_NOT_FOUND',404);
+  const version=await client.query(
+    "SELECT v.id::text AS id,v.insurer_id::text AS insurer_id,v.status FROM dr.tariff_versions v WHERE v.id=$1::uuid AND v.status='active' "+
+    'AND ($2::boolean OR EXISTS (SELECT 1 FROM dr.user_insurer_scope_grants s WHERE s.user_id=$3::uuid AND s.insurer_id=v.insurer_id)) FOR UPDATE OF v',
+    [id,actor?.isManager===true,actor?.userId??null],
+  );
+  if(version.rowCount!==1)fail('TARIFF_VERSION_NOT_ACTIVE',409);
   await client.query(
     "UPDATE dr.tariff_versions SET status='inactive',deactivated_by_user_id=$2::uuid,deactivated_at_utc=clock_timestamp() WHERE id=$1::uuid",
     [id,actor.userId],
@@ -371,6 +412,18 @@ async function createPatientReferral({ client, actor, payload }) {
   if (!(await hasPatientResourceScope(client, actor, patientId))
     || !(await hasInsurerResourceScope(client, actor, insurerId))) fail('RESOURCE_SCOPE_DENIED', 403);
   const contractId = uuid(payload.contractId, 'INVALID_CONTRACT_ID', true);
+  if(contractId!==null){
+    const contract=await client.query(
+      "SELECT id FROM dr.insurance_contracts WHERE id=$1::uuid AND insurer_id=$2::uuid AND status='active' FOR SHARE",
+      [contractId,insurerId],
+    );
+    if(contract.rowCount!==1)fail('ACTIVE_PATIENT_INSURER_OR_CONTRACT_NOT_FOUND',404);
+  }
+  const insurerLock=await client.query(
+    "SELECT id FROM dr.insurers WHERE id=$1::uuid AND status='active' FOR SHARE",
+    [insurerId],
+  );
+  if(insurerLock.rowCount!==1)fail('ACTIVE_PATIENT_INSURER_OR_CONTRACT_NOT_FOUND',404);
   const referralNumber = text(payload.referralNumber, 'INVALID_REFERRAL_NUMBER', 120);
   const policyNumber = text(payload.policyNumber, 'INVALID_POLICY_NUMBER', 120);
   const issued = jalali(payload.issuedDateJalali, 'INVALID_ISSUED_DATE');

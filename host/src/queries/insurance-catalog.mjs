@@ -1,12 +1,17 @@
 import { QueryAuthorizationError } from '../security/query-authorization.mjs';
-import { hasPatientResourceScope } from '../security/resource-scope.mjs';
+import { hasPatientResourceScope, hasInsurerResourceScope, hasAnyInsurerResourceScope } from '../security/resource-scope.mjs';
 const QUERY_ID = 'insurance.directory.view';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function registerInsuranceDirectoryQuery(registry) {
   if (!(registry instanceof Map) || registry.has(QUERY_ID)) throw new TypeError('Insurance query registry collision.');
   registry.set(QUERY_ID, Object.freeze({
     permissionId: QUERY_ID, resource: 'insurance_catalog', maxExecutionMs: 4000,
-    assertScope: async () => true,
+    assertScope: async ({ client, actor, criteria }) => {
+      if(actor?.isManager===true)return true;
+      if(typeof criteria?.insurerId==='string' && UUID.test(criteria.insurerId))
+        return hasInsurerResourceScope(client,actor,criteria.insurerId);
+      return hasAnyInsurerResourceScope(client,actor);
+    },
     query: async ({ client, actor, criteria }) => {
       if (!criteria || typeof criteria !== 'object' || Array.isArray(criteria) || Object.getPrototypeOf(criteria) !== Object.prototype
         || Object.keys(criteria).some((k) => !['insurerId', 'includeInactive'].includes(k))) throw new QueryAuthorizationError('INVALID_QUERY_CRITERIA', 400);
@@ -18,7 +23,8 @@ export function registerInsuranceDirectoryQuery(registry) {
         'SELECT i.id::text AS insurer_id,i.name,i.notes,i.status,'+
         'c.id::text AS contract_id,c.contract_number,'+
         'c.effective_from_jalali::text AS effective_from_jalali,'+
-        'c.expiry_date_jalali::text AS expiry_date_jalali,c.status AS contract_status '+
+        'c.expiry_date_jalali::text AS expiry_date_jalali,c.status AS contract_status,'+
+        'c.updated_at_utc::text AS contract_updated_at_utc '+
         'FROM dr.insurers i LEFT JOIN dr.insurance_contracts c ON c.insurer_id=i.id '+
         'WHERE ($1::uuid IS NULL OR i.id=$1::uuid) AND ($2::boolean OR i.status=\'active\') '+
         'AND ($3::boolean OR EXISTS (SELECT 1 FROM dr.user_insurer_scope_grants s WHERE s.user_id=$4::uuid AND s.insurer_id=i.id)) '+
@@ -30,7 +36,7 @@ export function registerInsuranceDirectoryQuery(registry) {
         contract:r.contract_id?{
           contractId:r.contract_id,contractNumber:r.contract_number,
           effectiveFromJalali:r.effective_from_jalali,expiryDateJalali:r.expiry_date_jalali,
-          status:r.contract_status,
+          status:r.contract_status,updatedAtUtc:r.contract_updated_at_utc,
         }:null,
       })),nextCursor:null};
     },

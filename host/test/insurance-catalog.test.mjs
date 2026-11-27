@@ -61,24 +61,36 @@ test('tariff activation rejects empty versions after locking active insurer and 
     }},
   }), (e) => e.code === 'EMPTY_TARIFF_VERSION');
   assert.equal(calls.length,4);
-  assert.ok(calls[1].sql.endsWith('FOR SHARE'));
+  assert.ok(calls[1].sql.endsWith('FOR UPDATE'));
   assert.ok(calls[2].sql.endsWith('FOR UPDATE'));
 });
 
-test('insurance directory query returns only insurer and contract fields, not tariff details', async () => {
+test('insurance directory query returns contract optimistic version but no tariff details', async () => {
   const query = registerInsuranceDirectoryQuery(new Map()).get('insurance.directory.view');
   let params,sql;
   const result = await query.query({
     client: { query: async (statement, values) => { sql=String(statement);params = values; return { rows: [{
-      insurer_id: insurerId,name: 'بیمه نمونه',status: 'active',contract_id: null,
+      insurer_id: insurerId,name: 'بیمه نمونه',status: 'active',contract_id: versionId,
+      contract_number:'C-1405',effective_from_jalali:'1405-01-01',expiry_date_jalali:'1405-12-29',
+      contract_status:'active',contract_updated_at_utc:'2026-11-28 01:00:00+00',
     }] }; } },
     criteria: { includeInactive: false }, actor: { userId: actorId, isManager: true },
   });
   assert.deepEqual(params, [null, false, true, actorId]);
   assert.equal(result.items[0].name, 'بیمه نمونه');
-  assert.equal(result.items[0].contract, null);
+  assert.equal(result.items[0].contract.updatedAtUtc,'2026-11-28 01:00:00+00');
   assert.equal(Object.hasOwn(result.items[0],'tariffVersion'),false);
   assert.equal(sql.includes('dr.tariff_lines'),false);
+  assert.match(sql,/contract_updated_at_utc/);
+  const scopeQuery=registerInsuranceDirectoryQuery(new Map()).get('insurance.directory.view');
+  assert.equal(await scopeQuery.assertScope({
+    client:{query:async(sql,values)=>{assert.match(String(sql),/user_insurer_scope_grants/);assert.deepEqual(values,[actorId,insurerId]);return{rows:[{allowed:true}]};}},
+    actor:{userId:actorId,isManager:false},criteria:{insurerId},
+  }),true);
+  assert.equal(await scopeQuery.assertScope({
+    client:{query:async()=>({rows:[{allowed:false}]})},
+    actor:{userId:actorId,isManager:false},criteria:{insurerId},
+  }),false);
 });
 
 test('patient referral insert binds patient, insurer, contract, referral, policy and dates in the correct order', async () => {
@@ -282,4 +294,91 @@ test('contract activation is insurer-scoped and appends a versioned status snaps
  assert.equal(result.status,'active');
  assert.equal(result.termsVersion,3);
  assert.ok(calls.some(x=>x.sql.includes('INSERT INTO dr.insurance_contract_term_versions')));
+});
+
+
+test('tariff version creation locks its active contract and insurer before inserting the version',async()=>{
+ const command=registerInsuranceCatalogCommands(new Map()).get('insurance.tariff_version.create');
+ const calls=[];
+ const result=await command.operation({
+  actor:{userId:actorId,isManager:true},
+  payload:{insurerId,contractId:versionId,versionLabel:'۱۴۰۵',versionOrder:5,
+   effectiveFromJalali:'1405-01-01',effectiveToJalali:'1405-12-29'},
+  client:{query:async(sql,params)=>{
+   calls.push({sql:String(sql),params});
+   if(String(sql).includes('FROM dr.insurance_contracts WHERE'))return{rowCount:1,rows:[{id:versionId}]};
+   if(String(sql).includes('FROM dr.insurers WHERE'))return{rowCount:1,rows:[{id:insurerId}]};
+   return{rowCount:1,rows:[{id:'423e4567-e89b-12d3-a456-426614174000'}]};
+  }},
+ });
+ assert.equal(result.status,'draft');
+ assert.match(calls[0].sql,/FROM dr\.insurance_contracts/);
+ assert.ok(calls[0].sql.endsWith('FOR SHARE'));
+ assert.match(calls[1].sql,/FROM dr\.insurers/);
+ assert.ok(calls[1].sql.endsWith('FOR SHARE'));
+ assert.match(calls[2].sql,/INSERT INTO dr\.tariff_versions/);
+});
+
+test('tariff line creation locks active contract and insurer before locking the draft version',async()=>{
+ const command=registerInsuranceCatalogCommands(new Map()).get('insurance.tariff_line.create');
+ const calls=[];
+ const result=await command.operation({
+  actor:{userId:actorId,isManager:true},
+  payload:{tariffVersionId:versionId,tariffType:'عمومی',serviceCode:'S-99',serviceName:'ترمیم',
+   freePriceRial:'1000000',insurerSharePercent:'70',patientSharePercent:'30'},
+  client:{query:async(sql,params)=>{
+   calls.push({sql:String(sql),params});
+   if(String(sql).includes('FROM dr.tariff_versions v JOIN dr.insurers'))return{rowCount:1,rows:[{insurer_id:insurerId,contract_id:actorId}]};
+   if(String(sql).includes('FROM dr.insurance_contracts WHERE'))return{rowCount:1,rows:[{id:actorId}]};
+   if(String(sql).includes('FROM dr.insurers WHERE'))return{rowCount:1,rows:[{id:insurerId}]};
+   if(String(sql).includes('FROM dr.tariff_versions v WHERE v.id'))return{rowCount:1,rows:[{id:versionId}]};
+   return{rowCount:1,rows:[{id:'423e4567-e89b-12d3-a456-426614174000'}]};
+  }},
+ });
+ assert.equal(result.serviceCode,'S-99');
+ assert.ok(calls[0].sql.includes('FOR UPDATE')===false);
+ assert.ok(calls[1].sql.endsWith('FOR SHARE'));
+ assert.ok(calls[2].sql.endsWith('FOR SHARE'));
+ assert.ok(calls[3].sql.endsWith('FOR UPDATE'));
+ assert.match(calls[4].sql,/INSERT INTO dr\.tariff_lines/);
+});
+
+test('tariff deactivation serializes on the insurer before locking the active version',async()=>{
+ const command=registerInsuranceCatalogCommands(new Map()).get('insurance.tariff_version.deactivate');
+ const calls=[];
+ const result=await command.operation({
+  actor:{userId:actorId,isManager:true},
+  payload:{tariffVersionId:versionId,reason:'پایان اعتبار نسخه'},
+  client:{query:async(sql,params)=>{
+   calls.push({sql:String(sql),params});
+   if(String(sql).includes('FROM dr.tariff_versions v WHERE')&&calls.length===1)return{rowCount:1,rows:[{insurer_id:insurerId}]};
+   if(String(sql).includes('FROM dr.insurers WHERE'))return{rowCount:1,rows:[{id:insurerId}]};
+   if(String(sql).includes('FROM dr.tariff_versions v WHERE'))return{rowCount:1,rows:[{id:versionId,insurer_id:insurerId,status:'active'}]};
+   return{rowCount:1,rows:[]};
+  }},
+ });
+ assert.equal(result.status,'inactive');
+ assert.ok(calls[1].sql.endsWith('FOR UPDATE'));
+ assert.ok(calls[2].sql.endsWith('FOR UPDATE'));
+ assert.match(calls[3].sql,/UPDATE dr\.tariff_versions/);
+});
+
+test('referral creation locks active contract and insurer before inserting the referral',async()=>{
+ const command=registerInsuranceCatalogCommands(new Map()).get('patient.referral.create');
+ const calls=[];
+ const result=await command.operation({
+  actor:{userId:actorId,isManager:true},
+  payload:{patientId:versionId,insurerId,contractId:actorId,referralNumber:'R-100',policyNumber:'P-100',
+   issuedDateJalali:'1405-01-01',expiryDateJalali:'1405-12-29'},
+  client:{query:async(sql,params)=>{
+   calls.push({sql:String(sql),params});
+   if(String(sql).includes('FROM dr.insurance_contracts WHERE'))return{rowCount:1,rows:[{id:actorId}]};
+   if(String(sql).includes('FROM dr.insurers WHERE'))return{rowCount:1,rows:[{id:insurerId}]};
+   return{rowCount:1,rows:[{id:versionId}]};
+  }},
+ });
+ assert.equal(result.referralNumber,'R-100');
+ assert.ok(calls[0].sql.endsWith('FOR SHARE'));
+ assert.ok(calls[1].sql.endsWith('FOR SHARE'));
+ assert.match(calls[2].sql,/INSERT INTO dr\.patient_insurance_referrals/);
 });

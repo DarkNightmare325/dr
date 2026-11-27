@@ -259,3 +259,8 @@ Current `Staff` also includes legacy single commission rate and nested payroll a
 The current Host branch now implements initial contract terms versioning, optimistic-version contract edits, contract activation/deactivation, dedicated insurer-scoped tariff view, draft-only unused tariff-line edits and tariff-version deactivation. Term versions are append-only; historical treatments retain the tariff snapshots captured when they were created. A database trigger independently blocks tariff-line updates once a version is active or a treatment references the line.
 
 This is not claim workflow completion. Claim creation/worklists, batch submission, evidence state, review decisions (including transfer-to-patient/discount/receivable), insurer receipt allocations and insurer receivable projection/ledger are still separate work. They must be implemented from the clinic's approved current workflow; they must not duplicate the existing insurer-settlement financial ledger.
+
+
+### Host POC — date-valid contract checks
+
+The PostgreSQL Host treatment path now requires a linked contract to be active on the service date for a contract-bound Mode D tariff. It locks the contract before insurer/version/line rows, and the same parent-first lock order is used by tariff version and referral creation. This closes the gap where a tariff version could remain marked active after its contract validity window ended.

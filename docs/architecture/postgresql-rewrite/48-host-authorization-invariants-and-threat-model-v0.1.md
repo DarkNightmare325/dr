@@ -129,3 +129,7 @@ The Host now has an executable first slice for independent per-account resource 
 - Claim workflows and insurer receipt reconciliation remain separate unimplemented operation families; no claim or receivable state is inferred from tariff management.
 
 - Tariff state lock order is contract (shared) → insurer (shared) → tariff version (exclusive) for activation. Contract state changes take an exclusive contract lock and inspect active linked versions; treatment creation takes shared locks on insurer/version/line. The database draft-line trigger takes an exclusive version lock before checking treatment usage, so activation, line edit and treatment snapshot creation serialize instead of observing stale catalogue state.
+
+
+- Mode D treatment creation now validates the selected tariff's contract date range against the treatment service date while holding the contract shared lock. Its lock order is contract → insurer → tariff version → line, matching the insurer/contract workflow's creation and activation order.
+- Treatment snapshots remain immutable; changing a contract or tariff later cannot rewrite the terms captured by existing treatment events.
