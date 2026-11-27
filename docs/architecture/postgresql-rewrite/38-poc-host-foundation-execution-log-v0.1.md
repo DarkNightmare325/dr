@@ -449,7 +449,25 @@ The certificate/key used by this integration path are the explicitly documented 
 
 ### 18.2 Verification status
 
-**Implementation committed; owner Windows/PostgreSQL verification pending.** Run `npm run test:postgres:local` after syncing this commit. In addition to the in-process pinned HTTPS Client/Runtime integration, the PostgreSQL phase now provisions a temporary LocalMachine-DPAPI Host identity, starts `src/main.mjs` as a separate Node process with the Runtime role, waits for pinned HTTPS health, logs in, reads the session, logs out and confirms the revocation in PostgreSQL. The same dedicated integration database is used; no persistent Host identity or clinic data is created.
+**VERIFIED LOCALLY on Windows/PostgreSQL 18 (2026-11-27).** The owner ran `npm run test:postgres:local` after fast-forwarding the implementation branch through commit `0f3279002158d49e7a502aab3e63178f3167fc4b`.
+
+### 18.2.1 Owner Windows verification evidence
+
+| Check | Result | Evidence |
+|---|---|---|
+| Syntax/configuration | PASS | `npm run check` completed successfully, including `host/src/client/identity-client.mjs` |
+| Unit suite | PASS | 51 discovered; 50 passed, 0 failed, 1 expected PostgreSQL integration skip during the unit phase |
+| Windows DPAPI CurrentUser | PASS | Real device-key protect/unprotect round trip passed |
+| Windows DPAPI LocalMachine | PASS | Protected Host TLS identity provisioning/load round trip passed |
+| Pinned HTTPS Client | PASS | Certificate/name/pin verification and signed login/session/logout unit path passed |
+| PostgreSQL 18 integration | PASS | 1 passed, 0 failed, 0 skipped |
+| Full local validation | PASS | Script ended with `SUCCESS: all local Host checks and PostgreSQL integration tests passed.` |
+
+The PostgreSQL integration test exercised both the in-process HTTPS Host/Runtime-role Client path and the real `host/src/main.mjs` entry point in a separate Node process. For the separate process, the test provisioned a temporary Host TLS identity protected with Windows DPAPI LocalMachine, started the Host against the disposable integration database using `dr_host_runtime`, waited for pinned HTTPS health, logged in through `HostIdentityClient`, retrieved the authenticated session, logged out and queried PostgreSQL to confirm that the session was revoked. The test also confirmed the expected Host HTTPS startup output and clean child-process shutdown.
+
+The initial child-process attempt exposed a Windows ESM preload-path defect: Node treated a raw `D:\\...` path passed to `--import` as an unsupported URL scheme. Commit `0f3279002158d49e7a502aab3e63178f3167fc4b` corrected this by passing the preload module as an explicit `file://` URL. The subsequent full local test run passed.
+
+The one unit-phase skip is intentional because the PostgreSQL test is executed separately in phase 3; the integration phase itself reported zero skips. The destructive integration harness targeted only `dr_host_integration_poc`. The persistent `dr_host_poc` database, production SQLite store, clinic records, existing application and installer were not modified.
 
 ### 18.3 Boundary
 
