@@ -4,15 +4,42 @@ import { createHostServer } from '../src/host-server.mjs';
 
 async function withServer(pool, run, options = {}) {
   const server = createHostServer({ pool, allowPlainHttpForTests: true, ...options });
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const address = server.address();
+  let base;
   try {
-    await run(`http://127.0.0.1:${address.port}`);
+    // Fetch follows the browser forbidden-port list. Some customized OS
+    // ephemeral-port ranges can return one of those ports even for listen(0).
+    // Probe once and retry only that condition so the HTTP tests remain portable.
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      await new Promise((resolve, reject) => {
+        const onError = (error) => reject(error);
+        server.once('error', onError);
+        server.listen(0, '127.0.0.1', () => {
+          server.removeListener('error', onError);
+          resolve();
+        });
+      });
+      const address = server.address();
+      if (!address || typeof address !== 'object' || !Number.isInteger(address.port)) {
+        throw new Error('Test Host did not expose a valid loopback TCP port.');
+      }
+      base = `http://127.0.0.1:${address.port}`;
+      try {
+        const probe = await fetch(`${base}/health/live`);
+        await probe.arrayBuffer();
+        break;
+      } catch (error) {
+        await new Promise((resolve, reject) => server.close((closeError) => closeError ? reject(closeError) : resolve()));
+        const causeMessage = error?.cause?.message || error?.message || '';
+        if (!/bad port/i.test(causeMessage) || attempt === 11) throw error;
+        base = null;
+      }
+    }
+    if (!base) throw new Error('Could not allocate a Fetch-compatible loopback port for the Host test.');
+    await run(base);
   } finally {
-    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    if (server.listening) {
+      await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    }
   }
 }
 
