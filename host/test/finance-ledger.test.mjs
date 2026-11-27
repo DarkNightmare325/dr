@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerFinanceCommands } from '../src/commands/finance-ledger.mjs';
-import { registerPatientFinanceQuery } from '../src/queries/patient-finance.mjs';
+import { registerPatientFinanceQuery, registerInsurerReceivablesQuery } from '../src/queries/patient-finance.mjs';
 
 const patientId = '123e4567-e89b-12d3-a456-426614174000';
 const treatmentId = '223e4567-e89b-12d3-a456-426614174000';
@@ -102,4 +102,36 @@ test('pre-existing advance credit is allocated automatically when a treatment is
   assert.equal(result.patientAmountRial, '500');
   assert.equal(allocations.length, 1);
   assert.equal(allocations[0][3], '500');
+});
+
+test('insurer receivables are grouped by insurer and returned as IRR strings', async () => {
+  const query = registerInsurerReceivablesQuery(new Map()).get('finance.insurer_receivables.view');
+  const result = await query.query({
+    criteria: {}, page: { limit: 25 },
+    client: { query: async (_sql, params) => {
+      assert.equal(params[0], null);
+      return { rows: [{ insurer_id: '523e4567-e89b-12d3-a456-426614174000', insurer_name: 'بیمه نمونه', treatment_count: 3, receivable_rial: '1250000' }] };
+    } },
+  });
+  assert.equal(result.items[0].receivableRial, '1250000');
+  assert.equal(result.items[0].treatmentCount, 3);
+});
+
+test('payment metadata is normalized before being persisted', async () => {
+  const registry = registerFinanceCommands(new Map());
+  const calls = [];
+  const result = await registry.get('finance.patient_payment.record').operation({
+    actor: { userId: actorId },
+    payload: { patientId, amountRial: '900', method: 'card', reference: '  POS-22  ' },
+    client: { query: async (sql, params) => {
+      calls.push({ sql, params });
+      if (sql.includes('SELECT id FROM dr.patients')) return { rowCount: 1, rows: [{ id: patientId }] };
+      if (sql.includes('INSERT INTO dr.finance_ledger_entries')) return { rowCount: 1, rows: [{ id: params[0] }] };
+      return { rowCount: 0, rows: [] };
+    } },
+  });
+  const insert = calls.find((x) => x.sql.includes('INSERT INTO dr.finance_ledger_entries'));
+  assert.equal(insert.params[5], 'card');
+  assert.equal(insert.params[6], 'POS-22');
+  assert.equal(result.creditRial, '900');
 });
