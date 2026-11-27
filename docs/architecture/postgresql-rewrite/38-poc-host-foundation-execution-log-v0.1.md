@@ -563,3 +563,39 @@ After that source gate passes, a separate elevated first-install test is still n
 - The installer is intentionally first-install-only and refuses an existing service or Program Files target. The uninstaller removes only the SCM service entry and deliberately preserves encrypted config, Host TLS identity, trust bundle, logs, installation files and PostgreSQL data.
 - TLS certificate renewal/rotation and trust-bundle rollover are still open; the one-shot TLS setup continues to refuse overwriting existing identity material.
 - No Electron UI/IPC integration, business CRUD API, patient schema, migration of the existing SQLite store, production credentials or clinic data are included.
+
+
+## 22. Windows Node.js 26/OpenSSL CSPRNG service failure — diagnosis and runtime mitigation
+
+### 22.1 Owner-observed failure
+
+The owner successfully installed the SCM service, created the Host TLS identity and public trust bundle, and confirmed that the service runs as the intended virtual account `NT SERVICE\\DRClinicHostPoc`. The service then exited during Node module initialization at `identity-store.mjs` while creating its dummy login password:
+
+```text
+ERR_OSSL_ENTROPY_SOURCE_STRENGTH_TOO_WEAK
+error:1200006C:random number generator::error instantiating drbg
+error:1C8000BD:Provider routines::error retrieving entropy
+```
+
+The service wrapper's direct Windows CNG preflight succeeded (`BCryptGenRandom` NTSTATUS `0x00000000`), while Node.js v26.13.1's OpenSSL CSPRNG initialization failed. The wrapper also reported no `OPENSSL_CONF`, `OPENSSL_MODULES` or `NODE_OPTIONS` overrides in the process or machine environment. Therefore the observed failure is not evidence of an absent Windows CNG service, an incorrect PostgreSQL password or a damaged Host certificate.
+
+### 22.2 External issue correlation
+
+A Windows Node.js community incident from October/November 2026 reproduces the same OpenSSL error with Node.js 26.10–26.12 on Windows. The Node.js staff response identifies it as a Node.js 26 Windows issue and reports that the same workload succeeds with Node.js 24 LTS. This is external corroboration, not a claim that the service account itself was tested by that report.
+
+The selected fallback is Node.js v24.22.3 (LTS), released 2026-11-11 as a security release. The application source uses APIs available in Node 24; the package engine declaration now permits the development shell on Node 24.22.3 or Node 26.13.1.
+
+### 22.3 Runtime mitigation implementation
+
+- The system-wide Node installation and current development shell are not changed.
+- The Windows Host service private runtime path remains `%ProgramFiles%\\DR Clinic\\Host POC\\runtime\\node.exe`, so the DPAPI-protected service configuration does not need to be decrypted, rewritten or re-protected.
+- The service installer and in-place repair path call `install-host-node-runtime.ps1`.
+- The helper downloads the official `node-v24.22.3-win-x64.zip`, verifies its pinned SHA-256 digest `e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f`, extracts the x64 executable, executes a `crypto.randomBytes(64)` preflight before replacement, preserves the previous service runtime executable, and performs a second CSPRNG check after installation.
+- The repair command updates the private Node service runtime and service wrapper only. It preserves the LocalMachine DPAPI configuration, TLS identity, public trust bundle, service registration, PostgreSQL data and all application source/database state.
+- The non-installing Windows source gate parses the new runtime helper along with the service install/repair/uninstall scripts.
+
+### 22.4 Verification status
+
+**Mitigation committed; Node 24 runtime installation and Host service startup under the virtual account still require owner verification.** The previous Node 26 service failure must not be marked fixed until the repair command reports `HOST_NODE_RUNTIME_READY: v24.22.3` and `HOST_SERVICE_RUNNING`, and the Host service log confirms HTTPS listening on `127.0.0.1:48321`.
+
+After it starts, still verify service stop/start and SCM recovery. Keep LAN disabled. Do not uninstall or delete the existing service configuration, TLS identity/trust bundle or PostgreSQL volumes during this verification.
