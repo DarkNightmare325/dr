@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:https';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { saveDeviceKeyPair } from '../src/security/device-key-store.mjs';
 import {
   createDeviceKeyPair,
   signDeviceChallenge,
@@ -11,6 +14,7 @@ import {
 import { createHostTrustBundle } from '../src/security/host-trust.mjs';
 import {
   completeDeviceEnrollment,
+  createHostIdentityClientFromFiles,
   HostApiError,
   HostIdentityClient,
 } from '../src/client/identity-client.mjs';
@@ -37,9 +41,9 @@ async function close(server) {
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
 
-function verifyRequest(request, body, publicKeyPem) {
+function verifyRequest(request, body, publicKeyPem, expectedDeviceId = deviceId) {
   const headers = request.headers;
-  assert.equal(headers['x-dr-device-id'], deviceId);
+  assert.equal(headers['x-dr-device-id'], expectedDeviceId);
   assert.equal(verifyDeviceRequest(publicKeyPem, {
     deviceId: headers['x-dr-device-id'],
     method: request.method,
@@ -171,5 +175,83 @@ test('new device completes only the Manager-approved Ed25519 challenge over pinn
     assert.equal(seenProofHeaders, false);
   } finally {
     await close(server);
+  }
+});
+
+
+
+test('file-backed Host Client unlocks a DPAPI-protected device identity and authenticates over pinned HTTPS', {
+  skip: process.platform !== 'win32',
+}, async () => {
+  const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'dr-stored-host-client-'));
+  const trustBundlePath = path.join(temporaryDirectory, 'host-trust.json');
+  const deviceIdentityPath = path.join(temporaryDirectory, 'device-identity.json');
+  const keyFileContents = [];
+  const sessionToken = Buffer.alloc(32, 37).toString('base64url');
+  let client;
+  let server;
+  let serverErrors = [];
+  try {
+    const provisionedDevice = await saveDeviceKeyPair({ filePath: deviceIdentityPath });
+    const trustBundle = createHostTrustBundle({ certificatePem, serverName: '127.0.0.1' });
+    await writeFile(trustBundlePath, JSON.stringify(trustBundle), { encoding: 'utf8', flag: 'wx' });
+    const storedRecord = JSON.parse(await readFile(deviceIdentityPath, 'utf8'));
+    keyFileContents.push(storedRecord);
+    assert.equal(storedRecord.deviceId, provisionedDevice.deviceId);
+    assert.equal(typeof storedRecord.encryptedPrivateKey, 'string');
+    assert.equal(Object.hasOwn(storedRecord, 'privateKeyPem'), false);
+    assert.equal(JSON.stringify(storedRecord).includes('PRIVATE KEY-----'), false);
+
+    server = createServer({ key: privateKeyPem, cert: certificatePem }, async (request, response) => {
+      try {
+        const bodyBytes = await readBody(request);
+        verifyRequest(request, bodyBytes, provisionedDevice.publicKeyPem, provisionedDevice.deviceId);
+        const body = bodyBytes.length ? JSON.parse(bodyBytes.toString('utf8')) : {};
+        response.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+        if (request.url === '/api/v1/auth/device-challenge') {
+          response.end(JSON.stringify({ challenge: 'persisted-device-challenge-2026' }));
+        } else if (request.url === '/api/v1/auth/login') {
+          assert.equal(body.username, 'manager');
+          assert.equal(body.password, 'test-password-only');
+          assert.equal(verifyDeviceChallenge(provisionedDevice.publicKeyPem, body.challenge, body.signature), true);
+          response.end(JSON.stringify({ accessToken: sessionToken }));
+        } else if (request.url === '/api/v1/auth/session') {
+          assert.equal(request.headers.authorization, 'Bearer ' + sessionToken);
+          response.end(JSON.stringify({
+            sessionId: 'persisted-session',
+            userId: 'manager-1',
+            deviceId: provisionedDevice.deviceId,
+            username: 'manager',
+            displayName: 'Manager',
+            isManager: true,
+          }));
+        } else if (request.url === '/api/v1/auth/logout') {
+          assert.equal(request.headers.authorization, 'Bearer ' + sessionToken);
+          response.end(JSON.stringify({ loggedOut: true }));
+        } else {
+          response.writeHead(404, { 'content-type': 'application/json' });
+          response.end(JSON.stringify({ error: 'NOT_FOUND' }));
+        }
+      } catch (error) {
+        serverErrors.push(error);
+        if (!response.headersSent) response.writeHead(500, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ error: 'TEST_FAILURE' }));
+      }
+    });
+    const baseUrl = await listen(server);
+    client = await createHostIdentityClientFromFiles({
+      baseUrl,
+      trustBundleFilePath: trustBundlePath,
+      deviceIdentityFilePath: deviceIdentityPath,
+    });
+    const session = await client.login({ username: 'manager', password: 'test-password-only' });
+    assert.equal(session.sessionId, 'persisted-session');
+    assert.equal(session.deviceId, provisionedDevice.deviceId);
+    assert.equal(await client.logout(), true);
+    assert.deepEqual(serverErrors, []);
+  } finally {
+    client?.close();
+    if (server?.listening) await close(server);
+    await rm(temporaryDirectory, { recursive: true, force: true });
   }
 });
