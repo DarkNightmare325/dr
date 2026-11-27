@@ -43,7 +43,7 @@ Rates are converted to integer basis points and commissions are rounded to the n
 
 ## Payout cadence enforcement
 
-Every generated accrual stores the cadence copied from the effective-dated rate record. Monthly and manual payouts allocate only accruals from the exact selected Jalali month; manual cadence removes the schedule restriction but does not permit payment against an unaccrued period. Quarterly payouts use the quarter's first month as `periodKey` (01, 04, 07 or 10), may allocate monthly accruals from all three months of that quarter, and are rejected until the first day of the following quarter. One payment batch cannot mix cadence types. Legacy accrual rows are conservatively marked `manual`; their historical cadence is not guessed.
+Every generated accrual stores the cadence copied from the effective-dated rate record. Monthly and manual payouts allocate only accruals from the exact selected Jalali month; manual cadence removes the schedule restriction but does not permit payment against an unaccrued period. Quarterly payouts use the quarter's first month as `periodKey` (01, 04, 07 or 10), may allocate monthly accruals from all three months of that quarter, and are rejected until the first day of the following quarter. One payment batch cannot mix cadence types or commission buckets; free, franchise and insurance are paid separately. Legacy accrual rows are conservatively marked `manual`; their historical cadence is not guessed.
 
 ## Append-only payment reversal
 
