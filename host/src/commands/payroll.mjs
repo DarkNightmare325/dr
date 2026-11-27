@@ -37,7 +37,7 @@ async function createPeriod({ client, actor, payload }) {
   }
   const start = date(payload.startDateJalali, 'INVALID_PAYROLL_PERIOD_START');
   const end = date(payload.endDateJalali, 'INVALID_PAYROLL_PERIOD_END');
-  if (start.slice(0, 7) !== payload.periodKey || end < start) fail('PAYROLL_PERIOD_DATE_MISMATCH');
+  if (start.slice(0, 7) !== payload.periodKey || end.slice(0, 7) !== payload.periodKey || end < start) fail('PAYROLL_PERIOD_DATE_MISMATCH');
   const startGregorian = jalaliToGregorianIsoDate(start);
   const endGregorian = jalaliToGregorianIsoDate(end);
   const id = randomUUID();
