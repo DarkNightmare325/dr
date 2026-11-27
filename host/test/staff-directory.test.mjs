@@ -9,9 +9,9 @@ function command(){const map=new Map();registerStaffDirectoryCommand(map);return
 test('staff create normalizes Persian national ID and Jalali date',async()=>{
  const calls=[];
  const client={query:async(sql,params)=>{calls.push({sql,params});if(sql.includes('SELECT id FROM dr.staff_members'))return{rowCount:0,rows:[]};return{rowCount:1,rows:[]};}};
- const result=await command().operation({client,actor,payload:{operation:'create',fullName:'دستیار نمونه',nationalId:'۰۰۱۲۳۴۵۶۷۸۹',phone:'02112345678',mobile:'09120000000',positionCode:'assistant',startDateJalali:'۱۴۰۵/۰۱/۰۱'}});
+ const result=await command().operation({client,actor,payload:{operation:'create',fullName:'دستیار نمونه',nationalId:'۱۲۳۴۵۶۷۸۹۱',phone:'02112345678',mobile:'09120000000',positionCode:'assistant',startDateJalali:'۱۴۰۵/۰۱/۰۱'}});
  assert.equal(result.status,'active');
- assert.equal(calls[0].params[0],'00123456789');
+ assert.equal(calls[0].params[0],'1234567891');
  assert.equal(calls[1].params[6],'1405-01-01');
 });
 test('staff directory rejects duplicate national IDs and invalid payloads',async()=>{
