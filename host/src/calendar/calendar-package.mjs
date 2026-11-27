@@ -96,13 +96,18 @@ export async function downloadCalendarPackage(urlValue, {
     || !Number.isInteger(maxBytes) || maxBytes < 1024 || maxBytes > MAX_PACKAGE_BYTES) {
     fail('INVALID_CALENDAR_FEED_URL');
   }
-  const response = await fetchImpl(url, {
-    method: 'GET',
-    redirect: 'error',
-    headers: { accept: 'application/json' },
-    signal: AbortSignal.timeout(7000),
-  });
-  if (!response.ok) fail('CALENDAR_DOWNLOAD_FAILED');
+  let response;
+  try {
+    response = await fetchImpl(url, {
+      method: 'GET',
+      redirect: 'error',
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(7000),
+    });
+  } catch {
+    fail('CALENDAR_DOWNLOAD_FAILED');
+  }
+  if (!response?.ok) fail('CALENDAR_DOWNLOAD_FAILED');
   const contentType = response.headers?.get?.('content-type') ?? '';
   if (!/^application\/(json|[a-z0-9.+-]+\+json)(?:\s*;|$)/i.test(contentType)) {
     fail('INVALID_CALENDAR_CONTENT_TYPE');
@@ -126,12 +131,14 @@ export async function downloadCalendarPackage(urlValue, {
         }
         chunks.push(Buffer.from(value));
       }
+    } catch {
+      fail('CALENDAR_DOWNLOAD_FAILED');
     } finally {
       reader.releaseLock?.();
     }
     text = Buffer.concat(chunks).toString('utf8');
   } else {
-    text = await response.text();
+    try { text = await response.text(); } catch { fail('CALENDAR_DOWNLOAD_FAILED'); }
     if (Buffer.byteLength(text, 'utf8') > maxBytes) fail('CALENDAR_PACKAGE_TOO_LARGE');
   }
 
