@@ -73,7 +73,13 @@ async function applyPreset({client,actor,payload}){
   const grantIds=after.filter(id=>!beforeSet.has(id));
   const revokeIds=before.filter(id=>!afterSet.has(id));
   const catalogue=await client.query('SELECT permission_id,assignable FROM dr.permission_catalogue WHERE permission_id=ANY($1::text[]) ORDER BY permission_id',[after]);
-  if(catalogue.rowCount!==after.length||catalogue.rows.some(row=>row.assignable!==true))fail('ROLE_PRESET_CONTAINS_UNASSIGNABLE_PERMISSION',500);
+  const cataloguedIds=catalogue.rows.map(row=>row.permission_id).sort();
+  if(catalogue.rowCount!==after.length
+    || catalogue.rows.some(row=>row.assignable!==true)
+    || cataloguedIds.length!==after.length
+    || cataloguedIds.some((id,index)=>id!==after[index])) {
+    fail('ROLE_PRESET_CONTAINS_UNASSIGNABLE_PERMISSION',500);
+  }
   if(value.mode==='preview')return {result:{entityId:value.targetUserId,presetId:value.presetId,mode:'preview',grantVersion:version.rows[0].version,grantedPermissionIds:grantIds,revokedPermissionIds:revokeIds},auditDetails:{presetId:value.presetId,mode:'preview',grantVersion:version.rows[0].version,grantedPermissionIds:grantIds,revokedPermissionIds:revokeIds,previewOnly:true}};
   if(grantIds.length===0&&revokeIds.length===0)fail('ROLE_PRESET_NO_CHANGE',409);
   if(revokeIds.length)await client.query('DELETE FROM dr.user_permission_grants WHERE user_id=$1::uuid AND permission_id=ANY($2::text[])',[value.targetUserId,revokeIds]);
