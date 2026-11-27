@@ -34,8 +34,8 @@ test('rejects a PostgreSQL endpoint outside loopback', () => {
 });
 
 test('accepts an explicit Host TLS identity file path', () => {
-  const config = loadConfig({ ...validEnv, DR_HOST_TLS_IDENTITY_FILE: 'D:\\Clinic\host-identity.json' });
-  assert.equal(config.host.tlsIdentityFile, 'D:\\Clinic\host-identity.json');
+  const config = loadConfig({ ...validEnv, DR_HOST_TLS_IDENTITY_FILE: 'D:\\Clinic\\host-identity.json' });
+  assert.equal(config.host.tlsIdentityFile, 'D:\\Clinic\\host-identity.json');
   assert.throws(
     () => loadConfig({ ...validEnv, DR_HOST_TLS_IDENTITY_FILE: '  ' }),
     /must be a non-empty path/,
