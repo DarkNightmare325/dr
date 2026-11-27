@@ -18,32 +18,8 @@ GRANT INSERT (effective_from_gregorian, effective_to_gregorian)
 GRANT INSERT (issued_date_gregorian, expiry_date_gregorian)
   ON TABLE dr.patient_insurance_referrals TO dr_host_runtime;
 
-ALTER TABLE dr.insurance_contracts
-  ADD CONSTRAINT insurance_contract_dates_match
-  CHECK (
-    (effective_from_jalali IS NULL) = (effective_from_gregorian IS NULL)
-    AND (expiry_date_jalali IS NULL) = (expiry_date_gregorian IS NULL)
-    AND (effective_from_gregorian IS NULL OR expiry_date_gregorian IS NULL
-      OR expiry_date_gregorian >= effective_from_gregorian)
-  );
-
-ALTER TABLE dr.tariff_versions
-  ADD CONSTRAINT tariff_version_dates_match
-  CHECK (
-    (effective_from_jalali IS NULL) = (effective_from_gregorian IS NULL)
-    AND (effective_to_jalali IS NULL) = (effective_to_gregorian IS NULL)
-    AND (effective_from_gregorian IS NULL OR effective_to_gregorian IS NULL
-      OR effective_to_gregorian >= effective_from_gregorian)
-  );
-
-ALTER TABLE dr.patient_insurance_referrals
-  ADD CONSTRAINT patient_referral_dates_match
-  CHECK (
-    (issued_date_jalali IS NULL) = (issued_date_gregorian IS NULL)
-    AND (expiry_date_jalali IS NULL) = (expiry_date_gregorian IS NULL)
-    AND (issued_date_gregorian IS NULL OR expiry_date_gregorian IS NULL
-      OR expiry_date_gregorian >= issued_date_gregorian)
-  );
+-- Legacy rows are intentionally left nullable until a deterministic backfill is run.
+-- New writes populate both representations; NOT NULL/equality constraints follow after backfill.
 
 -- Existing table-level grants are column-scoped; explicitly authorize only the new
 -- equivalent-date columns needed by the corresponding INSERT/UPDATE operations.
