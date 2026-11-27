@@ -12,7 +12,7 @@ function decodeCursor(value){
   if(value===null)return null; let decoded;
   try{const json=Buffer.from(value,'base64url').toString('utf8');decoded=JSON.parse(json);if(Buffer.from(json,'utf8').toString('base64url')!==value)throw new Error('Non-canonical cursor');}
   catch{throw new QueryAuthorizationError('INVALID_QUERY_CURSOR',400);}
-  if(!decoded||typeof decoded!=='object'||Array.isArray(decoded)||Object.keys(decoded).sort().join(',')!=='permissionId,version'||decoded.version!==1||typeof decoded.permissionId!=='string'||!/^[a-z][a-z0-9_]*(?:\\.[a-z0-9_]+)*$/.test(decoded.permissionId)) throw new QueryAuthorizationError('INVALID_QUERY_CURSOR',400);
+  if(!decoded||typeof decoded!=='object'||Array.isArray(decoded)||Object.keys(decoded).sort().join(',')!=='permissionId,version'||decoded.version!==1||typeof decoded.permissionId!=='string'||!/^[a-z][a-z0-9_]*(?:[.][a-z0-9_]+)*$/.test(decoded.permissionId)) throw new QueryAuthorizationError('INVALID_QUERY_CURSOR',400);
   return decoded.permissionId;
 }
 export function registerUserPermissionViewQuery(registry){
