@@ -51,7 +51,7 @@ A check mark is never awarded for a document alone where the item requires worki
 
 ## C. Authorization, API and Electron client boundary
 
-- [x] **17.** The 162-operation permission catalogue, command contract matrix and role presets are documented and reconciled. **Design artifact verified; runtime coverage is tracked separately in item 55.**
+- [x] **17.** The 178-operation permission catalogue, command contract matrix and role presets are documented and reconciled. **Design artifact verified; runtime coverage is tracked separately in item 55.**
 - [x] **18.** The base Host mutation authorization path checks permission/scope before the handler and tests transaction, audit and idempotency behavior.
 - [x] **19.** Typed read/query envelope is implemented and unit-tested: versioned criteria, bounded page/cursor, strict fields and request/response caps. Signed HTTPS query routing passed the owner PostgreSQL 18 integration run on 2026-11-27.
 - [x] **20.** Read-only Host query executor is implemented and tested: server-resolved session/actor, exact permission, mandatory scope, read-only transaction, statement timeout and bounded response. The signed HTTPS route and Manager-scoped account-directory query passed the owner PostgreSQL 18 integration run on 2026-11-27.
@@ -101,7 +101,7 @@ A check mark is never awarded for a document alone where the item requires worki
 - [ ] **52.** Host-owned daily backup runs independently of UI lifetime with the approved seven-day retention and integrity verification.
 - [ ] **53.** Restore to an isolated replacement Host, recovery-key handling, attachment recovery and rollback are successfully rehearsed.
 - [ ] **54.** Representative 100k/1m-row synthetic performance and query-plan tests meet agreed response/lock/memory budgets.
-- [~] **55.** Shared/exclusive permission-set locking, Manager-only grant view/edit, optimistic grant-set versioning, reasoned audit detail, database-side assignability/issuer guards, ordinary account lifecycle, password reset/self-change, six reviewed canonical role presets and the initial FK-backed patient/doctor/insurer resource-scope editor/query enforcement are implemented with focused unit tests. Full 162-operation allow/deny, write-command scope enforcement, role/scope and projection coverage, PostgreSQL interleaving, UI and owner verification remain open.
+- [~] **55.** Shared/exclusive permission-set locking, Manager-only grant view/edit, optimistic grant-set versioning, reasoned audit detail, database-side assignability/issuer guards, ordinary account lifecycle, password reset/self-change, six reviewed canonical role presets and the initial FK-backed patient/doctor/insurer resource-scope editor/query enforcement are implemented with focused unit tests. Full 178-operation allow/deny, write-command scope enforcement, role/scope and projection coverage, PostgreSQL interleaving, UI and owner verification remain open.
 - [ ] **56.** Failure-injection and concurrency suites cover business writes, counters, ledger allocation, claims, installments, stock, retries and lost API responses.
 
 ## H. Packaging and sale acceptance
@@ -209,14 +209,14 @@ Additional item 42 evidence: the commission history query is registered in the c
 
 - `finance.insurer_receivables.view` now returns separate `claimedRial`, `collectedRial` (all remittances), `allocatedToClaimsRial`, `outstandingRial`, and `unappliedCreditRial` aggregates. This keeps actual cash received distinct from amounts applied to claim receivables; `receivableRial` remains a compatibility alias for outstanding.
 - Migration `0048_insurer_settlement_business_date.sql` adds the actual Jalali receipt date and derived Gregorian date to insurer remittances. New settlement commands require the Jalali business date. Historical settlement dates remain NULL until explicitly reconciled; UTC timestamps are not silently used as a substitute.
-- Tests were updated/added and the finance unit test was added to the source syntax-check list. **No checks, tests or migrations were executed.** Item 42 remains IN PROGRESS because accrual generation, discount-source mapping, cadence generation, reversals and UI are still open. Item 44 remains IN PROGRESS. Checklist totals remain 23 verified, 9 in progress, 28 not started.
+- Tests were updated/added and the finance unit test was added to the source syntax-check list. **No checks, tests or migrations were executed.** Item 42 remains IN PROGRESS because accrual generation, discount-source mapping, cadence generation, reversals and UI are still open. Item 44 remains IN PROGRESS. Checklist totals remain 23 verified, 11 in progress, 26 not started.
 
 
 ## Treatment financial source increment — 2026-11-27
 
 - Migration `0049_treatment_financial_snapshots.sql` adds one immutable financial snapshot per posted treatment, reconciling gross amount, patient share before/after discount, insurer share, discount amount and full-discount flag.
 - Ordinary treatment posting now requires gross/patient-before-discount inputs, derives the net patient receivable, validates discount bounds/reason and rejects conflicting net amounts. Full-discount treatments preserve gross basis with no patient receivable. Mode D uses only its tariff snapshot and stores a zero-discount snapshot.
-- Unit tests were added for discount arithmetic, full-discount handling, and invalid discount amounts. They have not been run. Item 42 remains IN PROGRESS until accrual generation, cadence, reversals, and UI are completed. Checklist totals remain unchanged: 23 complete, 9 in progress, 28 not started.
+- Unit tests were added for discount arithmetic, full-discount handling, and invalid discount amounts. They have not been run. Item 42 remains IN PROGRESS until accrual generation, cadence, reversals, and UI are completed. Checklist totals remain unchanged: 23 complete, 11 in progress, 26 not started.
 
 
 ## Automatic doctor commission accrual increment — 2026-11-27
@@ -224,7 +224,7 @@ Additional item 42 evidence: the commission history query is registered in the c
 - Added Manager-only `payroll.doctor.commission.accrual.generate` and permission migration `0050`. It generates separate monthly free, franchise and insurance accrual rows, keyed by stable source version for idempotency.
 - Free basis = gross full-discount treatment value; franchise basis = patient share after treatment discount; insurance basis = full posted insurer receivable or actual settlement allocations under the manager's effective-dated policy. Collected-only recognition uses the remittance's explicit Jalali business month and the treatment-date commission rate.
 - Calculations use integer basis points and Rial rounding. Unit tests cover role guard, period validation, all three buckets, exact amounts, rerun idempotency and invalid stored rates. Tests/checks/migrations have not been executed.
-- Item 42 remains IN PROGRESS: payout cadence enforcement, correction/reversal flow, historical date reconciliation, UI, and end-to-end integration remain. Totals unchanged: 23 complete, 9 in progress, 28 not started.
+- Item 42 remains IN PROGRESS: payout cadence enforcement, correction/reversal flow, historical date reconciliation, UI, and end-to-end integration remain. Totals unchanged: 23 complete, 11 in progress, 26 not started.
 
 - Commission bucket safety: insurance-only Mode D treatments are excluded from free/franchise patient-side accruals and contribute only to insurance commission. This preserves the legacy exclusion of insurance-only rows from patient-side commission.
 
@@ -234,7 +234,7 @@ Additional item 42 evidence: the commission history query is registered in the c
 - Payment posting enforces exact-month monthly/manual payouts and quarter-start quarterly payout periods; quarterly allocations can span the three months only after the next quarter begins. Mixed cadence batches are rejected.
 - Migration 0052 and `payroll.doctor.commission.reverse` add Manager-only, reasoned, partial reversals linked to original allocation rows. Cumulative reversals cannot exceed the original allocation; source payment/accrual rows remain immutable.
 - Migration 0053 and `finance.insurer_payment.date.reconcile` add append-only, reasoned Jalali business-date corrections for insurer settlements. Accrual generation uses the latest reconciled date. A shared advisory lock serializes reconciliation against accrual generation, and a settlement date cannot be changed after an accrual has been generated for it.
-- Access matrix now contains 162 operation rows. Checklist closure remains **23 / 60 verified (38%)**, 9 in progress and 28 not started; item 42 remains in progress because UI, broader reconciliation and owner acceptance remain open.
+- Access matrix now contains 178 operation rows. Checklist closure remains **23 / 60 verified (38%)**, 11 in progress and 26 not started; item 42 remains in progress because UI, broader reconciliation and owner acceptance remain open.
 - Unit tests were added/updated for cadence, reversals and settlement-date reconciliation. **No tests, checks, migrations or PostgreSQL integration runs were executed in this increment**, as requested; validation is deferred until implementation is complete.
 
 
@@ -247,4 +247,13 @@ Additional item 42 evidence: the commission history query is registered in the c
 - **No checklist item is closed by this increment.** Item 55 remains IN PROGRESS; the current checklist markers remain 23 complete, 11 in progress and 26 not started (38% verified).
 
 
-Additional command-scope coverage in this increment: patient profile, medical-history and dental-chart edits; treatment create/clinical edit; appointment create/edit/cancel/archive/link; treatment posting, patient payments and insurer settlements; and insurer contract/tariff/referral writes now check the target patient, doctor or insurer scope inside the Host transaction. This is only a first write-side slice; the full 162-operation scope review remains open.
+Additional command-scope coverage in this increment: patient profile, medical-history and dental-chart edits; treatment create/clinical edit; appointment create/edit/cancel/archive/link; treatment posting, patient payments and insurer settlements; and insurer contract/tariff/referral writes now check the target patient, doctor or insurer scope inside the Host transaction. This is only a first write-side slice; the full 178-operation scope review remains open.
+
+
+Canonical permission registry alignment: the active Host handlers now use matrix operation IDs; former dotted/monolithic payroll, referral, report and staff-directory aliases are retired as non-assignable by migration 0058 while historical grant rows are retained. This is implementation cleanup only; row-level scope coverage, PostgreSQL verification and UI acceptance remain open.
+
+
+HR write safety: migration 0059 keeps staff profile create/edit/deactivate non-assignable and their Host command scope Manager-only until staff-specific resource grants and the Manager UI exist. The generic staff directory projection remains a separate permission. This does not close the HR workflow or authorization checklist.
+
+
+Finance/commission scope extension: commission rate edits, payouts, reversals and accrual generation now apply the actor's explicit doctor scopes inside the command transaction; non-Manager accrual candidates are filtered in every source branch. Insurer settlement date reconciliation is assignable but requires explicit insurer scope. Unit tests were authored/updated for scoped allow/deny paths; none were executed. Item 55 remains IN PROGRESS.

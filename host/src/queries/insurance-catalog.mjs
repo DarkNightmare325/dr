@@ -46,7 +46,7 @@ export function registerInsuranceDirectoryQuery(registry) {
 }
 
 export function registerPatientInsuranceReferralQuery(registry) {
-  const id = 'insurance.referral.directory.view';
+  const id = 'patient.referral.view';
   if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Patient insurance referral query registry collision.');
   registry.set(id, Object.freeze({
     permissionId: id, resource: 'patient_insurance', maxExecutionMs: 4000, assertScope: async ({ client, actor, criteria }) => hasPatientResourceScope(client, actor, criteria?.patientId),

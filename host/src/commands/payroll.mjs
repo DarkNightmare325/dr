@@ -397,11 +397,11 @@ async function voidStaffShift({ client, actor, payload }) {
 
 export function registerPayrollCommands(registry) {
   register(registry, 'payroll.period.create', createPeriod);
-  register(registry, 'payroll.payment.record', recordEmployeePayment);
+  register(registry, 'payroll.employee_payment.record', recordEmployeePayment);
   register(registry, 'payroll.period.manage', issuePeriod);
-  register(registry, 'payroll.compensation.manage', createCompensationTerm);
-  register(registry, 'payroll.adjustment.manage', createPayrollAdjustment);
-  register(registry, 'staff.shift.manage', createStaffShift);
-  register(registry, 'staff.shift.correct', voidStaffShift);
+  register(registry, 'staff.compensation.edit', createCompensationTerm);
+  register(registry, 'payroll.adjustment.create', createPayrollAdjustment);
+  register(registry, 'shift.create', createStaffShift);
+  register(registry, 'shift.attendance.change', voidStaffShift);
   return registry;
 }

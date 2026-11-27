@@ -14,11 +14,11 @@ const candidates = [
   { doctor_staff_id: doctorId, bucket_code: 'insurance', period_key: '1405-02', basis_amount_rial: '50000', applied_rate: '15.75', rate_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', treatment_id: '33333333-3333-4333-8333-333333333333', source_ref: 'settlement:44444444-4444-4444-8444-444444444444', payout_cadence: 'quarterly' },
 ];
 
-test('commission accrual generation is manager-only', async () => {
+test('commission accrual generation uses its exact permission and row scope', async () => {
   const command = setup();
   assert.equal(command.permissionId, 'payroll.doctor.commission.accrual.generate');
   assert.equal(await command.assertScope({ actor: { isManager: true } }), true);
-  assert.equal(await command.assertScope({ actor: { isManager: false } }), false);
+  assert.equal(await command.assertScope({ actor: { isManager: false } }), true);
 });
 
 test('commission accrual generation validates period before database access', async () => {
@@ -69,4 +69,45 @@ test('commission accrual generation rejects malformed persisted rates', async ()
     ? { rowCount: 1, rows: invalid } : { rowCount: 1, rows: [] } };
   await assert.rejects(command.operation({ client, actor: { isManager: true }, payload: { periodKey: '1405-02' } }),
     (error) => error.code === 'INVALID_STORED_COMMISSION_RATE');
+});
+
+test('ordinary user accrual generation is restricted to assigned doctors before candidate aggregation', async () => {
+  const command = setup();
+  const calls = [];
+  const client = { query: async (sql, params = []) => {
+    const query = String(sql);
+    calls.push({ query, params });
+    if (query.includes('FROM dr.user_doctor_scope_grants')) {
+      return { rowCount: 1, rows: [{ doctor_staff_id: doctorId }] };
+    }
+    if (query.includes('pg_advisory_xact_lock')) return { rowCount: 1, rows: [] };
+    if (query.includes('WITH candidates AS')) return { rowCount: candidates.length, rows: candidates };
+    if (query.includes('INSERT INTO dr.doctor_commission_accruals')) return { rowCount: 1, rows: [] };
+    throw new Error('Unexpected SQL: ' + query);
+  } };
+  const result = await command.operation({
+    client,
+    actor: { userId: '11111111-1111-4111-8111-111111111111', isManager: false },
+    payload: { periodKey: '1405-02' },
+  });
+  const candidateCall = calls.find((call) => call.query.includes('WITH candidates AS'));
+  assert.ok(candidateCall.query.includes('t.doctor_staff_id = ANY($2::uuid[])'));
+  assert.deepEqual(candidateCall.params, ['1405-02', [doctorId]]);
+  assert.equal(result.candidateCount, 3);
+});
+
+test('ordinary user without an assigned doctor cannot generate clinic-wide accruals', async () => {
+  const command = setup();
+  const calls = [];
+  const client = { query: async (sql) => {
+    calls.push(String(sql));
+    if (String(sql).includes('FROM dr.user_doctor_scope_grants')) return { rowCount: 0, rows: [] };
+    throw new Error('No candidate or write SQL should run');
+  } };
+  await assert.rejects(command.operation({
+    client,
+    actor: { userId: '11111111-1111-4111-8111-111111111111', isManager: false },
+    payload: { periodKey: '1405-02' },
+  }), { code: 'RESOURCE_SCOPE_DENIED', status: 403 });
+  assert.equal(calls.some((sql) => sql.includes('WITH candidates AS')), false);
 });

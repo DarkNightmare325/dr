@@ -4,7 +4,7 @@ import { acquireUserPermissionSetExclusiveTransactionLock } from '../security/pe
 const COMMAND_ID = 'user.permissions.edit';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PERMISSION_ID_PATTERN = /^[a-z][a-z0-9_]*(?:[.][a-z0-9_]+)*$/;
-const MAX_PERMISSION_COUNT = 162;
+const MAX_PERMISSION_COUNT = 256;
 const MAX_SCOPE_IDS = 500;
 const MAX_BIGINT = 9_223_372_036_854_775_807n;
 const SCOPE_TYPES = Object.freeze([
@@ -116,7 +116,10 @@ async function editUserPermissions({ client, actor, payload }) {
     [requestedIds],
   );
   if (catalogue.rowCount !== requestedIds.length) throw new CommandAuthorizationError('UNKNOWN_PERMISSION_ID', 400);
-  if (catalogue.rows.some((row) => row.assignable !== true)) throw new CommandAuthorizationError('PERMISSION_NOT_ASSIGNABLE', 403);
+  const assignableById = new Map(catalogue.rows.map((row) => [row.permission_id, row.assignable === true]));
+  if (value.grantPermissionIds.some((permissionId) => assignableById.get(permissionId) !== true)) {
+    throw new CommandAuthorizationError('PERMISSION_NOT_ASSIGNABLE', 403);
+  }
 
   let granted = { rows: [] }, revoked = { rows: [] };
   if (value.grantPermissionIds.length > 0) {

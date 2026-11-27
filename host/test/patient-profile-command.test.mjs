@@ -150,3 +150,55 @@ test('duplicate national ID becomes a conflict and preserves transaction rollbac
       && error.status === 409,
   );
 });
+
+test('patient create cannot assign a patient to a doctor outside the actor resource scope', async () => {
+  const registry = createCoreCommandRegistry();
+  const command = registry.get('patient.profile.create');
+  const doctorId = '33333333-3333-4333-8333-333333333333';
+  let scopeCalls = 0;
+  const client = {
+    async query(sql) {
+      scopeCalls += 1;
+      assert.match(String(sql), /user_doctor_scope_grants/);
+      return { rowCount: 1, rows: [{ allowed: false }] };
+    },
+  };
+  await assert.rejects(
+    () => command.operation({
+      client,
+      actor: { userId: '44444444-4444-4444-8444-444444444444', isManager: false },
+      payload: { ...VALID_PAYLOAD, primaryDoctorId: doctorId },
+    }),
+    (error) => error.code === 'RESOURCE_SCOPE_DENIED' && error.status === 403,
+  );
+  assert.equal(scopeCalls, 1);
+});
+
+test('Manager can create a patient linked to any active doctor without a resource grant row', async () => {
+  const registry = new Map();
+  registerPatientProfileCreateCommand(registry);
+  const command = registry.get('patient.profile.create');
+  const doctorId = '33333333-3333-4333-8333-333333333333';
+  const calls = [];
+  const client = {
+    async query(sql, values = []) {
+      const normalized = String(sql).replace(/\s+/g, ' ').trim();
+      calls.push({ sql: normalized, values });
+      if (normalized.startsWith('SELECT time_zone FROM dr.clinic_instance')) return { rowCount: 1, rows: [{ time_zone: 'Asia/Tehran' }] };
+      if (normalized.startsWith('INSERT INTO dr.business_number_counters')) return { rowCount: 1, rows: [] };
+      if (normalized.startsWith('UPDATE dr.business_number_counters')) return { rowCount: 1, rows: [{ file_number: '13' }] };
+      if (normalized.startsWith('INSERT INTO dr.patients')) return { rowCount: 1, rows: [{
+        patient_id: values[0], file_number: values[1], registration_date_jalali: values[19],
+        first_name: values[3], last_name: values[4],
+      }] };
+      throw new Error('Unexpected patient-command SQL: ' + normalized);
+    },
+  };
+  const result = await command.operation({
+    client, actor: { userId: '11111111-1111-4111-8111-111111111111', isManager: true },
+    payload: { ...VALID_PAYLOAD, primaryDoctorId: doctorId },
+  });
+  assert.equal(result.fileNumber, '13');
+  assert.equal(calls.length, 4, 'Manager bypass should not read scope grants');
+  assert.equal(calls[3].values[18], doctorId);
+});

@@ -39,11 +39,11 @@ function decodeCursor(value) {
 }
 
 export function registerDoctorPerformanceReportQuery(registry) {
-  const id = 'report.doctor.performance.view';
+  const id = 'report.doctor_performance.view';
   if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Doctor report query registry collision.');
   registry.set(id, Object.freeze({
     permissionId: id, resource: 'doctor_performance_report', maxExecutionMs: 9000,
-    assertScope: async ({ actor }) => actor?.isManager === true,
+    assertScope: async () => true,
     query: async ({ client, criteria, page }) => {
       const f = normalizeCriteria(criteria);
       const cursor = decodeCursor(page.cursor);

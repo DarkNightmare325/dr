@@ -155,3 +155,67 @@ test('Manager permission view returns catalogue grant state, provenance, and ver
   assert.equal(result.meta.patientIdsTruncated, false);
   assert.ok(calls.some((statement) => statement.includes('LEFT JOIN dr.user_permission_grants')));
 });
+
+test('Manager can revoke a retired non-assignable permission but cannot grant it again', async () => {
+  const registry = new Map();
+  registerUserPermissionEditCommand(registry);
+  const command = registry.get('user.permissions.edit');
+  const retiredId = 'payroll.payment.record';
+  const calls = [];
+  let versionReads = 0;
+  const client = {
+    async query(sql, values = []) {
+      const query = String(sql).replace(/\s+/g, ' ').trim();
+      calls.push({ query, values });
+      if (query.includes('FROM dr.users WHERE user_id = $1::uuid FOR UPDATE')) {
+        return { rowCount: 1, rows: [{ user_id: TARGET, is_manager: false }] };
+      }
+      if (query.includes('pg_advisory_xact_lock(hashtextextended')) return { rowCount: 1, rows: [] };
+      if (query.includes('FROM dr.user_permission_set_versions')) {
+        versionReads += 1;
+        return { rowCount: 1, rows: [{ grant_version: versionReads === 1 ? '4' : '5' }] };
+      }
+      if (query.startsWith('SELECT permission_id, assignable')) {
+        return { rowCount: 1, rows: [{ permission_id: retiredId, assignable: false }] };
+      }
+      if (query.startsWith('DELETE FROM dr.user_permission_grants')) {
+        return { rowCount: 1, rows: [{ permission_id: retiredId }] };
+      }
+      throw new Error('Unexpected SQL: ' + query);
+    },
+  };
+  const out = await command.operation({
+    client, actor: { userId: MANAGER, isManager: true }, requestId: REQUEST,
+    payload: {
+      targetUserId: TARGET, expectedGrantVersion: '4',
+      grantPermissionIds: [], revokePermissionIds: [retiredId],
+      reason: 'لغو مجوز قدیمی و منسوخ',
+    },
+  });
+  assert.deepEqual(out.result.revokedPermissionIds, [retiredId]);
+  assert.equal(calls.some((call) => call.query.startsWith('DELETE FROM dr.user_permission_grants')), true);
+  assert.equal(calls.some((call) => call.query.startsWith('INSERT INTO dr.user_permission_grants')), false);
+
+  const grantClient = {
+    async query(sql) {
+      const query = String(sql).replace(/\s+/g, ' ').trim();
+      if (query.includes('FROM dr.users WHERE user_id = $1::uuid FOR UPDATE')) {
+        return { rowCount: 1, rows: [{ user_id: TARGET, is_manager: false }] };
+      }
+      if (query.includes('pg_advisory_xact_lock(hashtextextended')) return { rowCount: 1, rows: [] };
+      if (query.includes('FROM dr.user_permission_set_versions')) return { rowCount: 1, rows: [{ grant_version: '4' }] };
+      if (query.startsWith('SELECT permission_id, assignable')) {
+        return { rowCount: 1, rows: [{ permission_id: retiredId, assignable: false }] };
+      }
+      throw new Error('Unexpected SQL: ' + query);
+    },
+  };
+  await assert.rejects(command.operation({
+    client: grantClient, actor: { userId: MANAGER, isManager: true }, requestId: REQUEST,
+    payload: {
+      targetUserId: TARGET, expectedGrantVersion: '4',
+      grantPermissionIds: [retiredId], revokePermissionIds: [],
+      reason: 'تلاش برای اعطای مجوز قدیمی',
+    },
+  }), (error) => error.code === 'PERMISSION_NOT_ASSIGNABLE' && error.status === 403);
+});

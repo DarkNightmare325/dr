@@ -236,7 +236,7 @@ function reconcileInsurerSettlementBusinessDate(registry) {
   registry.set(id,Object.freeze({
     permissionId:id,entityType:'insurer_settlement_date_reconciliation',resource:'insurer_receivable',
     maxExecutionMs:7000,
-    assertScope:async ({actor})=>actor?.isManager===true,
+    assertScope:async ()=>true,
     operation:async ({client,actor,payload})=>{
       object(payload);
       if(Object.keys(payload).some((key)=>!['settlementId','paymentDateJalali','reason'].includes(key))) fail('UNEXPECTED_INSURER_SETTLEMENT_DATE_FIELD');
@@ -247,10 +247,11 @@ function reconcileInsurerSettlementBusinessDate(registry) {
       if(typeof payload.reason!=='string' || !payload.reason.trim() || payload.reason.trim().length>500 || /[\u0000-\u001f\u007f]/.test(payload.reason)) fail('INVALID_INSURER_SETTLEMENT_DATE_REASON');
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended('dr.insurer-settlement-business-date',0))");
       const settlement=await client.query(
-        'SELECT id,payment_date_jalali::text AS original_date FROM dr.insurer_settlements WHERE id=$1::uuid',
+        'SELECT id,insurer_id::text AS insurer_id,payment_date_jalali::text AS original_date FROM dr.insurer_settlements WHERE id=$1::uuid',
         [payload.settlementId],
       );
       if(settlement.rowCount!==1) fail('INSURER_SETTLEMENT_NOT_FOUND',404);
+      if (!(await hasInsurerResourceScope(client, actor, settlement.rows[0].insurer_id))) fail('RESOURCE_SCOPE_DENIED', 403);
       const latest=await client.query(
         'SELECT payment_date_jalali::text AS reconciled_date FROM dr.insurer_settlement_date_reconciliations WHERE settlement_id=$1::uuid ORDER BY created_at_utc DESC,id DESC LIMIT 1',
         [payload.settlementId],

@@ -16,7 +16,7 @@ test('finance commands register exact per-user permissions without manager-only 
   const reconcile=registry.get('finance.insurer_payment.date.reconcile');
   assert.equal(reconcile.permissionId,'finance.insurer_payment.date.reconcile');
   assert.equal(await reconcile.assertScope({actor:{isManager:true}}),true);
-  assert.equal(await reconcile.assertScope({actor:{isManager:false}}),false);
+  assert.equal(await reconcile.assertScope({actor:{isManager:false}}),true);
 });
 
 test('treatment posting derives Mode D split from immutable tariff snapshots', async () => {
@@ -269,15 +269,15 @@ test('insurer settlement business date reconciliation is manager-only and append
   const command=registry.get('finance.insurer_payment.date.reconcile');
   const settlementId='423e4567-e89b-12d3-a456-426614174000';
   assert.equal(await command.assertScope({actor:{isManager:true}}),true);
-  assert.equal(await command.assertScope({actor:{isManager:false}}),false);
+  assert.equal(await command.assertScope({actor:{isManager:false}}),true);
   const calls=[];
   const client={query:async(sql,params)=>{
     calls.push({sql,params});
-    if(sql.includes('FROM dr.insurer_settlements')) return {rowCount:1,rows:[{id:settlementId,original_date:null}]};
+    if(sql.includes('FROM dr.insurer_settlements')) return {rowCount:1,rows:[{id:settlementId,insurer_id:'523e4567-e89b-12d3-a456-426614174000',original_date:null}]};
     if(sql.includes('FROM dr.insurer_settlement_date_reconciliations')) return {rowCount:0,rows:[]};
     return {rowCount:1,rows:[]};
   }};
-  const result=await command.operation({client,actor:{userId:actorId,displayName:'مدیر'},payload:{
+  const result=await command.operation({client,actor:{userId:actorId,displayName:'مدیر',isManager:true},payload:{
     settlementId,paymentDateJalali:'۱۴۰۵/۰۲/۲۰',reason:'تطبیق با رسید بانکی',
   }});
   assert.equal(result.status,'reconciled');
@@ -293,12 +293,12 @@ test('insurer settlement date reconciliation rejects unchanged dates and malform
   const command=registry.get('finance.insurer_payment.date.reconcile');
   const settlementId='423e4567-e89b-12d3-a456-426614174000';
   const client={query:async(sql)=>sql.includes('FROM dr.insurer_settlements')
-    ? {rowCount:1,rows:[{id:settlementId,original_date:'1405-02-20'}]}
+    ? {rowCount:1,rows:[{id:settlementId,insurer_id:'523e4567-e89b-12d3-a456-426614174000',original_date:'1405-02-20'}]}
     : {rowCount:0,rows:[]}};
-  await assert.rejects(command.operation({client,actor:{userId:actorId,displayName:'مدیر'},payload:{
+  await assert.rejects(command.operation({client,actor:{userId:actorId,displayName:'مدیر',isManager:true},payload:{
     settlementId,paymentDateJalali:'1405-02-20',reason:'همان تاریخ',
   }}),{code:'INSURER_SETTLEMENT_DATE_UNCHANGED'});
-  await assert.rejects(command.operation({client,actor:{userId:actorId,displayName:'مدیر'},payload:{
+  await assert.rejects(command.operation({client,actor:{userId:actorId,displayName:'مدیر',isManager:true},payload:{
     settlementId,paymentDateJalali:'1405-02-21',reason:'bad\nreason',
   }}),{code:'INVALID_INSURER_SETTLEMENT_DATE_REASON'});
 });
@@ -313,7 +313,41 @@ test('insurer settlement date cannot be changed after commission accrual has bee
     if(sql.includes('FROM dr.doctor_commission_accruals')) return {rowCount:1,rows:[{one:1}]};
     return {rowCount:1,rows:[]};
   }};
-  await assert.rejects(command.operation({client,actor:{userId:actorId,displayName:'مدیر'},payload:{
+  await assert.rejects(command.operation({client,actor:{userId:actorId,displayName:'مدیر',isManager:true},payload:{
     settlementId,paymentDateJalali:'1405-02-20',reason:'تطبیق رسید',
   }}),{code:'INSURER_SETTLEMENT_DATE_ALREADY_ACCRUED'});
+});
+
+test('ordinary insurer operator may reconcile only an assigned insurer settlement', async () => {
+  const registry = registerFinanceCommands(new Map());
+  const command = registry.get('finance.insurer_payment.date.reconcile');
+  const settlementId = '423e4567-e89b-12d3-a456-426614174000';
+  const insurerId = '523e4567-e89b-12d3-8222-526614174000';
+  const actor = { userId: actorId, displayName: 'مسئول بیمه', isManager: false };
+  let wrote = false;
+  const allowedClient = { query: async (sql) => {
+    if (String(sql).includes('FROM dr.insurer_settlements')) return { rowCount: 1, rows: [{ id: settlementId, insurer_id: insurerId, original_date: null }] };
+    if (String(sql).includes('user_insurer_scope_grants')) return { rowCount: 1, rows: [{ allowed: true }] };
+    if (String(sql).includes('FROM dr.insurer_settlement_date_reconciliations')) return { rowCount: 0, rows: [] };
+    if (String(sql).includes('FROM dr.doctor_commission_accruals')) return { rowCount: 0, rows: [] };
+    if (String(sql).includes('INSERT INTO dr.insurer_settlement_date_reconciliations')) { wrote = true; return { rowCount: 1, rows: [] }; }
+    return { rowCount: 1, rows: [] };
+  } };
+  const result = await command.operation({ client: allowedClient, actor, payload: {
+    settlementId, paymentDateJalali: '1405-02-20', reason: 'تطبیق با رسید بانکی',
+  } });
+  assert.equal(result.status, 'reconciled');
+  assert.equal(wrote, true);
+
+  let businessWrites = 0;
+  const deniedClient = { query: async (sql) => {
+    if (String(sql).includes('FROM dr.insurer_settlements')) return { rowCount: 1, rows: [{ id: settlementId, insurer_id: insurerId, original_date: null }] };
+    if (String(sql).includes('user_insurer_scope_grants')) return { rowCount: 1, rows: [{ allowed: false }] };
+    businessWrites += 1;
+    throw new Error('reconciliation must stop before reading/writing reconciliation history');
+  } };
+  await assert.rejects(command.operation({ client: deniedClient, actor, payload: {
+    settlementId, paymentDateJalali: '1405-02-21', reason: 'تاریخ اصلاحی',
+  } }), { code: 'RESOURCE_SCOPE_DENIED', status: 403 });
+  assert.equal(businessWrites, 0);
 });

@@ -28,6 +28,7 @@ WITH candidates AS (
     AND (r.effective_to_jalali IS NULL OR t.service_date_jalali <= r.effective_to_jalali)
   WHERE t.status='performed' AND t.treatment_mode <> 'D' AND fs.is_full_discount=TRUE
     AND substring(t.service_date_jalali::text,1,7)=$1
+    AND ($2::uuid[] IS NULL OR t.doctor_staff_id = ANY($2::uuid[]))
 
   UNION ALL
 
@@ -43,6 +44,7 @@ WITH candidates AS (
   WHERE t.status='performed' AND t.treatment_mode <> 'D' AND fs.is_full_discount=FALSE
     AND fs.patient_share_after_discount_rial > 0
     AND substring(t.service_date_jalali::text,1,7)=$1
+    AND ($2::uuid[] IS NULL OR t.doctor_staff_id = ANY($2::uuid[]))
 
   UNION ALL
 
@@ -57,6 +59,7 @@ WITH candidates AS (
     AND (r.effective_to_jalali IS NULL OR t.service_date_jalali <= r.effective_to_jalali)
   WHERE t.status='performed' AND r.insurance_payout_basis='full_claimed'
     AND substring(t.service_date_jalali::text,1,7)=$1
+    AND ($2::uuid[] IS NULL OR t.doctor_staff_id = ANY($2::uuid[]))
 
   UNION ALL
 
@@ -75,6 +78,7 @@ WITH candidates AS (
   WHERE t.status='performed' AND r.insurance_payout_basis='collected_only'
     AND COALESCE(reconciled_date.payment_date_jalali, st.payment_date_jalali) IS NOT NULL
     AND substring(COALESCE(reconciled_date.payment_date_jalali, st.payment_date_jalali)::text,1,7)=$1
+    AND ($2::uuid[] IS NULL OR t.doctor_staff_id = ANY($2::uuid[]))
 )
 SELECT doctor_staff_id::text, bucket_code, period_key, basis_amount_rial,
   applied_rate, rate_id, treatment_id, source_ref, payout_cadence
@@ -88,14 +92,23 @@ export function registerDoctorCommissionAccrualCommand(registry) {
   registry.set(id, Object.freeze({
     permissionId: id, entityType: 'doctor_commission_accrual', resource: 'doctor_commission',
     maxExecutionMs: 15000,
-    assertScope: async ({ actor }) => actor?.isManager === true,
+    assertScope: async () => true,
     operation: async ({ client, actor, payload }) => {
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)
         || Object.getPrototypeOf(payload) !== Object.prototype
         || Object.keys(payload).some((key) => key !== 'periodKey')) fail('INVALID_COMMISSION_ACCRUAL_PAYLOAD');
       if (typeof payload.periodKey !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(payload.periodKey)) fail('INVALID_COMMISSION_ACCRUAL_PERIOD');
+      let scopedDoctorIds = null;
+      if (actor?.isManager !== true) {
+        const scopeRows = await client.query(
+          'SELECT doctor_staff_id::text AS doctor_staff_id FROM dr.user_doctor_scope_grants WHERE user_id=$1::uuid ORDER BY doctor_staff_id',
+          [actor.userId],
+        );
+        scopedDoctorIds = scopeRows.rows.map((row) => row.doctor_staff_id);
+        if (scopedDoctorIds.length === 0) fail('RESOURCE_SCOPE_DENIED', 403);
+      }
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended('dr.insurer-settlement-business-date',0))");
-      const candidates = await client.query(CANDIDATES_SQL, [payload.periodKey]);
+      const candidates = await client.query(CANDIDATES_SQL, [payload.periodKey, scopedDoctorIds]);
       let inserted = 0;
       let skipped = 0;
       const totals = { free: 0n, franchise: 0n, insurance: 0n };

@@ -211,8 +211,8 @@ async function updatePatientReferralStatus({ client, actor, payload }) {
 
 export function registerInsuranceCatalogCommands(registry) {
   register(registry, 'insurance.insurer.create', createInsurer);
-  register(registry, 'insurance.referral.create', createPatientReferral);
-  register(registry, 'insurance.referral.status.update', updatePatientReferralStatus);
+  register(registry, 'patient.referral.create', createPatientReferral);
+  register(registry, 'patient.referral.edit', updatePatientReferralStatus);
   register(registry, 'insurance.contract.create', createContract);
   register(registry, 'insurance.tariff_version.create', createTariffVersion);
   register(registry, 'insurance.tariff_line.create', createTariffLine);

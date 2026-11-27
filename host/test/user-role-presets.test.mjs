@@ -58,6 +58,40 @@ test('only reviewed ordinary staff presets are exposed; Manager/internal presets
   }
   assert.equal(presets.some((preset) => preset.id === 'software_support'), false);
   assert.equal(presets.some((preset) => preset.id === 'manager'), false);
+  const expected = {
+    receptionist: [
+      'patient.directory.search','patient.profile.view','patient.profile.create','patient.profile.edit',
+      'patient.referral.view','patient.referral.create','appointment.schedule.view','appointment.create',
+      'appointment.edit','appointment.cancel','appointment.archive','appointment.patient_link','treatment.create',
+    ],
+    doctor: [
+      'patient.directory.search','patient.profile.view','patient.medical_history.view','patient.dental_chart.view',
+      'patient.dental_chart.edit','appointment.schedule.view','treatment.history.view_today',
+      'treatment.history.view_all','treatment.patient_history.view','treatment.create','treatment.clinical.edit',
+    ],
+    assistant: [
+      'patient.directory.search','patient.profile.view','patient.medical_history.view','patient.dental_chart.view',
+      'appointment.schedule.view','treatment.history.view_today','treatment.patient_history.view','shift.roster.view',
+    ],
+    insurance_manager: [
+      'patient.referral.view','patient.referral.create','patient.referral.edit',
+      'insurance.directory.view','insurance.claims.view','insurance.claim.batch.submit',
+    ],
+    accountant: [
+      'payment.receipts.view_patient','payment.register.view_today','payment.history.view_all','payment.receipt.print',
+      'installment.patient.view','installment.register.view_all','accounting.summary.view','accounting.ledger.view',
+      'accounting.data.export','expense.register.view','expense.create','payroll.employee.view',
+      'payroll.doctor_commission.view','dashboard.financial_summary.view','dashboard.patient_debt_summary.view',
+      'report.appointments.view','report.expenses.view','report.insurance_receipts.view','report.debtors.view',
+      'report.doctor_performance.view','report.period_financials.view','report.appointments.export',
+      'report.expenses.export','report.insurance_receipts.export','report.debtors.export',
+      'report.doctor_performance.export','report.period_financials.export','document.installment.preview',
+      'document.installment.print','document.payroll.preview','document.payroll.print',
+      'document.expense.preview','document.expense.print',
+    ],
+    tech_admin: ['clinic.feature_lock.view','clinic.feature_lock.change'],
+  };
+  for (const preset of presets) assert.deepEqual(preset.permissionIds, expected[preset.id]);
 });
 
 test('role preset command is Manager-only', async () => {

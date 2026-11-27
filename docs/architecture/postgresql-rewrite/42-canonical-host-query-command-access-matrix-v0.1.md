@@ -1,6 +1,6 @@
 # 42 — Canonical Host Query/Command and Access Matrix v0.1
 
-**Status:** complete logical authorization map for the 162 user-invokable Host operations; implementation is partial. Source: permission catalogue 22-v0.3, command matrix 23-v0.2, role presets 24-v0.1, and schema 41-v0.2.
+**Status:** complete logical authorization map for the 178 user-invokable Host operations; implementation is partial. Source: permission catalogue 22-v0.3, command matrix 23-v0.2, role presets 24-v0.1, and schema 41-v0.2.
 
 ## 1. Non-negotiable authorization model
 
@@ -15,7 +15,7 @@
 
 ## 2. Default role access
 
-Manager = all 162 operations and all approved scopes, subject to independent recovery/device proofs for restore/transfer/recovery. Eight account-security commands are fixed Manager-only and cannot be added to ordinary users. The six role presets below are defaults only; Manager may add/remove any assignable business permission per account regardless of role label (D-016). No role inherits permissions dynamically.
+Manager = all 178 operations and all approved scopes, subject to independent recovery/device proofs for restore/transfer/recovery. Eight account-security commands are fixed Manager-only and cannot be added to ordinary users. The six role presets below are defaults only; Manager may add/remove any assignable business permission per account regardless of role label (D-016). No role inherits permissions dynamically.
 
 | Role preset | Default access |
 |---|---|
@@ -45,7 +45,7 @@ Manager = all 162 operations and all approved scopes, subject to independent rec
 - Manager password recovery and temporary support recovery are separate trust workflows, not among the 160 permissions.
 - `dr_host_runtime` is the only application runtime database role and receives required SQL privileges only. `dr_host_migrator` is used only by installer/upgrade. Neither is a person/role permission. Ordinary clinic accounts never connect directly to PostgreSQL.
 
-## 3. Full 160-operation access map
+## 3. Full 178-operation access map
 
 Table lists are the minimum relations read for preflight/query and the intended relations changed by the operation. Every mutation additionally writes `audit_events` and `idempotency_records`; financial mutations also write `financial_source_events` and the listed ledger/projection relations where required. Internal counter/permission/audit/ledger rows do not get independent permissions.
 
@@ -122,9 +122,9 @@ Table lists are the minimum relations read for preflight/query and the intended 
 | 69 | `expense.register.view` | Query | `expense.register.view` | FIN | Manager; حسابدار | financial_source_events, patient_ledger_entries, patient_balance_projections, insurer_ledger_entries, insurer_receivable_projections, payment_receipts, insurance_receipts, expenses, employee_payroll_payments, doctor_commission_payments | none |
 | 70 | `expense.create` | Mutation command | `expense.create` | FIN | Manager; حسابدار | financial_source_events, patient_ledger_entries, patient_balance_projections, insurer_ledger_entries, insurer_receivable_projections, payment_receipts, insurance_receipts, expenses, employee_payroll_payments, doctor_commission_payments | expenses, financial_source_events |
 | 71 | `staff.directory.view` | Query | `staff.directory.view` | HR | Manager; no preset (per-account grant only) | staff_members, staff_compensation_terms, staff_payment_details, staff_shifts, shift_doctor_assignments, payroll_adjustments, payroll_deduction_decisions, employee_payroll_payments, doctor_commission_rate_history, doctor_commission_accruals, doctor_commission_payments, doctor_commission_payment_allocations, expenses | none |
-| 72 | `staff.profile.create` | Mutation command | `staff.profile.create` | HR | Manager; no preset (per-account grant only) | staff_members, staff_compensation_terms, staff_payment_details, staff_shifts, shift_doctor_assignments, payroll_adjustments, payroll_deduction_decisions, employee_payroll_payments, doctor_commission_rate_history, doctor_commission_accruals, doctor_commission_payments, doctor_commission_payment_allocations, expenses | staff_members, staff_compensation_terms |
-| 73 | `staff.profile.edit` | Mutation command | `staff.profile.edit` | HR | Manager; no preset (per-account grant only) | staff_members, staff_compensation_terms, staff_payment_details, staff_shifts, shift_doctor_assignments, payroll_adjustments, payroll_deduction_decisions, employee_payroll_payments, doctor_commission_rate_history, doctor_commission_accruals, doctor_commission_payments, doctor_commission_payment_allocations, expenses | staff_members |
-| 74 | `staff.profile.deactivate` | Mutation command | `staff.profile.deactivate` | HR | Manager; no preset (per-account grant only) | staff_members, staff_compensation_terms, staff_payment_details, staff_shifts, shift_doctor_assignments, payroll_adjustments, payroll_deduction_decisions, employee_payroll_payments, doctor_commission_rate_history, doctor_commission_accruals, doctor_commission_payments, doctor_commission_payment_allocations, expenses | staff_members |
+| 72 | `staff.profile.create` | Mutation command | `staff.profile.create` | HR | Manager only (fixed, non-assignable pending per-staff HR scopes) | staff_members, staff_compensation_terms, staff_payment_details, staff_shifts, shift_doctor_assignments, payroll_adjustments, payroll_deduction_decisions, employee_payroll_payments, doctor_commission_rate_history, doctor_commission_accruals, doctor_commission_payments, doctor_commission_payment_allocations, expenses | staff_members, staff_compensation_terms |
+| 73 | `staff.profile.edit` | Mutation command | `staff.profile.edit` | HR | Manager only (fixed, non-assignable pending per-staff HR scopes) | staff_members, staff_compensation_terms, staff_payment_details, staff_shifts, shift_doctor_assignments, payroll_adjustments, payroll_deduction_decisions, employee_payroll_payments, doctor_commission_rate_history, doctor_commission_accruals, doctor_commission_payments, doctor_commission_payment_allocations, expenses | staff_members |
+| 74 | `staff.profile.deactivate` | Mutation command | `staff.profile.deactivate` | HR | Manager only (fixed, non-assignable pending per-staff HR scopes) | staff_members, staff_compensation_terms, staff_payment_details, staff_shifts, shift_doctor_assignments, payroll_adjustments, payroll_deduction_decisions, employee_payroll_payments, doctor_commission_rate_history, doctor_commission_accruals, doctor_commission_payments, doctor_commission_payment_allocations, expenses | staff_members |
 | 75 | `staff.compensation.view` | Query | `staff.compensation.view` | HR | Manager; no preset (per-account grant only) | staff_members, staff_compensation_terms, staff_payment_details, staff_shifts, shift_doctor_assignments, payroll_adjustments, payroll_deduction_decisions, employee_payroll_payments, doctor_commission_rate_history, doctor_commission_accruals, doctor_commission_payments, doctor_commission_payment_allocations, expenses | none |
 | 76 | `staff.compensation.edit` | Mutation command | `staff.compensation.edit` | HR | Manager; no preset (per-account grant only) | staff_members, staff_compensation_terms, staff_payment_details, staff_shifts, shift_doctor_assignments, payroll_adjustments, payroll_deduction_decisions, employee_payroll_payments, doctor_commission_rate_history, doctor_commission_accruals, doctor_commission_payments, doctor_commission_payment_allocations, expenses | staff_compensation_terms |
 | 77 | `shift.roster.view` | Query | `shift.roster.view` | HR | Manager; دستیار | staff_members, staff_compensation_terms, staff_payment_details, staff_shifts, shift_doctor_assignments, payroll_adjustments, payroll_deduction_decisions, employee_payroll_payments, doctor_commission_rate_history, doctor_commission_accruals, doctor_commission_payments, doctor_commission_payment_allocations, expenses | none |
@@ -218,6 +218,8 @@ Table lists are the minimum relations read for preflight/query and the intended 
 
 | Code | Resource scope contract |
 |---|---|
+| CAL | Signed clinic-local Jalali calendar event lookup and controlled dataset refresh. Dataset refresh is Manager-only and integrity-checked. |
+| CL | Clinic-owned service catalogue and immutable tariff versions/prices. |
 | P | Selected patient / patient directory. Directory search is bounded and paginated. Full profile includes NID. Medical history, dental chart, referral and balance are separate projections. |
 | A | Calendar schedule in approved Jalali date and doctor scope. Appointment operations preserve prospect snapshot and enforce doctor/patient overlap locks. |
 | T | Treatment history for current Jalali day, selected patient or all explicitly authorized dates. Always apply Mode D/hidden Reception exclusion before counts, filters, pages, reports and output rendering. |
@@ -264,7 +266,7 @@ Table lists are the minimum relations read for preflight/query and the intended 
 
 ## 7. Status and implementation mapping
 
-- The 162 rows above are the complete target contract, not 160 implemented Host handlers.
+- The 178 rows above define the complete target contract; not every operation is implemented as a Host handler yet.
 - Current implementation/owner-tested scope is migrations 0001–0010 and the first patient directory/create slice. Every other table/operation remains pending executable migration, handler, SQL least-privilege grant, tests and UI integration.
 - Do not create permission IDs for internal counters, audit insertion, projection refreshes, linked receipts, inventory movements or generated expenses. They are atomic side effects of the operation listed above.
 - Role presets are starting grants. Manager can customize every assignable command per account; role label does not become a security ceiling.
@@ -289,7 +291,7 @@ The Manager-only `user.permissions.edit` command locks the target account row an
 
 The Manager-only `user.permissions.view` query returns the canonical permission catalogue in bounded pages, including assignability, current grant state, grant actor/time and monotonic grant-set version. Role labels/presets do not override exact grants and are not security ceilings.
 
-Focused unit tests are authored. PostgreSQL lock interleavings and the complete 162-operation allow/deny matrix remain open.
+Focused unit tests are authored. PostgreSQL lock interleavings and the complete 178-operation allow/deny matrix remain open.
 Audit implementation detail: the permission-edit handler returns a private typed command-output envelope containing the public result and bounded audit metadata. The common command transaction writes exactly one audit event with the reason, before/after grant-set versions and exact granted/revoked IDs; audit metadata is not returned to the Renderer or stored in the idempotency response snapshot. Grant rows are immutable: only append/revoke operations are permitted, and the Runtime role has no UPDATE privilege.
 
 ### User account lifecycle
@@ -321,4 +323,41 @@ The Host exposes six conservative ordinary-account presets: receptionist, doctor
 - The six role presets still assign operations only; they do not silently create resource scopes. Manager must explicitly assign resource scope after reviewing each account.
 - **Validation:** unit tests were authored/updated; no unit tests, source checks, migrations or PostgreSQL integration were executed in this increment. R-07's broader workflow defaults and the Manager UI remain open. Item 55 remains IN PROGRESS.
 
-- Initial write-side guards are also present in patient profile edit (including primary-doctor reassignment), medical-history and dental-chart edits, treatment creation/clinical edits, appointment create/edit/cancel/archive/link, treatment posting and patient/insurer payments, and insurer contract/tariff/referral changes. These are handler-level checks inside the authorized Host transaction; the 162-operation scope audit remains incomplete.
+- Initial write-side guards are also present in patient profile edit (including primary-doctor reassignment), medical-history and dental-chart edits, treatment creation/clinical edits, appointment create/edit/cancel/archive/link, treatment posting and patient/insurer payments, and insurer contract/tariff/referral changes. These are handler-level checks inside the authorized Host transaction; the 178-operation scope audit remains incomplete.
+
+
+## 8. Additional Host operations implemented after the initial 162-row model
+
+| # | Host operation ID | Kind | Permission required | Scope | Default role presets | Read tables / projection source | Write tables |
+|---:|---|---|---|---|---|---|---|
+| 163 | `calendar.events.view` | Query | `calendar.events.view` | CAL | Manager; no preset (per-account grant only) | calendar_dataset_versions, calendar_events | none |
+| 164 | `calendar.dataset.refresh` | Mutation command | `calendar.dataset.refresh` | CAL | Manager only (fixed, non-assignable) | calendar_dataset_versions, calendar_events | calendar_dataset_versions, calendar_events |
+| 165 | `clinic_service.directory.view` | Query | `clinic_service.directory.view` | CL | Manager; no preset (per-account grant only) | clinic_services, clinic_service_tariff_versions, clinic_service_tariff_prices, clinic_service_tariff_events | none |
+| 166 | `clinic_service.create` | Mutation command | `clinic_service.create` | CL | Manager; no preset (per-account grant only) | clinic_services | clinic_services |
+| 167 | `clinic_service.update` | Mutation command | `clinic_service.update` | CL | Manager; no preset (per-account grant only) | clinic_services | clinic_services |
+| 168 | `clinic_service.tariff_version.create` | Mutation command | `clinic_service.tariff_version.create` | CL | Manager; no preset (per-account grant only) | clinic_services, clinic_service_tariff_versions | clinic_service_tariff_versions |
+| 169 | `clinic_service.tariff_price.create` | Mutation command | `clinic_service.tariff_price.create` | CL | Manager; no preset (per-account grant only) | clinic_service_tariff_versions, clinic_service_tariff_prices | clinic_service_tariff_prices |
+| 170 | `clinic_service.tariff_version.activate` | Mutation command | `clinic_service.tariff_version.activate` | CL | Manager; no preset (per-account grant only) | clinic_service_tariff_versions, clinic_service_tariff_prices | clinic_service_tariff_versions, clinic_service_tariff_events |
+| 171 | `finance.patient_ledger.view` | Query | `finance.patient_ledger.view` | FIN | Manager; no preset (per-account grant only) | patients, finance_ledger_entries, finance_payment_allocations | none |
+| 172 | `finance.insurer_receivables.view` | Query | `finance.insurer_receivables.view` | FIN | Manager; no preset (per-account grant only) | insurers, treatment_events, finance_ledger_entries, insurer_settlements, insurer_settlement_allocations | none |
+| 173 | `finance.treatment.post` | Mutation command | `finance.treatment.post` | FIN | Manager; no preset (per-account grant only) | treatment_events, patients, treatment_financial_snapshots, finance_ledger_entries, finance_payment_allocations | treatment_financial_snapshots, finance_ledger_entries, finance_payment_allocations |
+| 174 | `finance.patient_payment.record` | Mutation command | `finance.patient_payment.record` | FIN | Manager; no preset (per-account grant only) | patients, finance_ledger_entries, finance_payment_allocations | finance_ledger_entries, finance_payment_allocations |
+| 175 | `finance.insurer_payment.record` | Mutation command | `finance.insurer_payment.record` | FIN | Manager; no preset (per-account grant only) | insurers, finance_ledger_entries, insurer_settlements, insurer_settlement_allocations | insurer_settlements, insurer_settlement_allocations |
+| 176 | `insurance.insurer.create` | Mutation command | `insurance.insurer.create` | IC | Manager; no preset (per-account grant only) | insurers | insurers |
+| 177 | `payroll.period.create` | Mutation command | `payroll.period.create` | HR | Manager; no preset (per-account grant only) | payroll_periods | payroll_periods |
+| 178 | `payroll.period.manage` | Mutation command | `payroll.period.manage` | HR | Manager; no preset (per-account grant only) | payroll_periods, staff_members, staff_compensation_terms, staff_shifts, shift_doctor_assignments, payroll_adjustments | payroll_statements, payroll_periods |
+
+
+## 9. Legacy permission alias retirement
+
+Migration `0058_retire_legacy_permission_aliases.sql` marks old permission names non-assignable while retaining their catalogue rows and existing grant history for Manager review. The retired aliases include the old referral-query ID, dotted doctor-report and doctor-commission IDs, monolithic staff-directory command, and pre-canonical payroll command names. Current Host registries expose only the canonical IDs listed in rows 1–178. This prevents a stale alias from being re-granted after a screen/command moved to its exact canonical permission.
+
+- HR write safety: `staff.profile.create`, `staff.profile.edit` and `staff.profile.deactivate` are temporarily fixed Manager-only (non-assignable by migration 0059). The generic staff directory projection remains separately grantable. These write permissions can be reopened only after per-staff scope grants and Manager assignment/review UI exist.
+
+
+## 10. Resource-scope constraints on assignable finance/commission operations
+
+- `payroll.doctor_commission.settings.edit`, `payroll.doctor_commission_payment.record`, `payroll.doctor.commission.reverse` and `payroll.doctor.commission.accrual.generate` remain individually assignable. An ordinary account must also hold an explicit doctor-staff scope for each affected doctor; accrual generation filters every candidate source to the actor's assigned doctor IDs. Manager is the only clinic-wide bypass.
+- `finance.insurer_payment.date.reconcile` remains individually assignable, but an ordinary account must also hold an explicit scope for the settlement's insurer. The reconciliation handler loads the settlement's insurer inside the authorized transaction and denies an out-of-scope reconciliation.
+- `finance.insurer_payment.record` follows the same insurer-scope rule; patient finance commands follow patient scope. These are independent scope types and do not imply one another.
+- Because command authorization acquires the account's shared permission/scope-set transaction lock before operation execution, a Manager's concurrent scope revocation waits for these operations to finish; the operation cannot proceed using a stale unlocked grant snapshot.

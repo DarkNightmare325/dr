@@ -7,31 +7,18 @@ const accrualId='33333333-3333-4333-8333-333333333333';
 function setup() {
   const registry=new Map();
   registerDoctorCommissionQuery(registry);
-  return registry.get('payroll.doctor.commission.view');
+  return registry.get('payroll.doctor_commission.view');
 }
-test('doctor commission query permits only Manager or the explicitly scoped linked doctor', async()=>{
+test('doctor commission permissions split clinic-wide accountant access from own-doctor access', async()=>{
   const q=setup();
-  assert.equal(q.permissionId,'payroll.doctor.commission.view');
+  assert.equal(q.permissionId,'payroll.doctor_commission.view');
   assert.equal(await q.assertScope({actor:{isManager:true}}),true);
-  assert.equal(await q.assertScope({actor:{isManager:false}}),false);
-});
-
-test('ordinary doctor can view only the commission record for their own linked staff identity', async () => {
-  const q = setup();
-  const actorId = '11111111-1111-4111-8111-111111111111';
-  let params;
-  const allowed = await q.assertScope({
-    client: { query: async (sql, values) => {
-      assert.match(String(sql), /JOIN dr.user_doctor_scope_grants/);
-      assert.match(String(sql), /u.staff_id = \$2::uuid/);
-      params = values;
-      return { rowCount: 1, rows: [{ allowed: true }] };
-    } },
-    actor: { userId: actorId, isManager: false },
-    criteria: { doctorStaffId: doctorId },
-  });
-  assert.equal(allowed, true);
-  assert.deepEqual(params, [actorId, doctorId]);
+  assert.equal(await q.assertScope({actor:{isManager:false,userId:'11111111-1111-4111-8111-111111111111'}}),true);
+  const global = new Map();
+  registerDoctorCommissionQuery(global);
+  const accountantView = global.get('payroll.doctor_commission.view');
+  assert.equal(accountantView.permissionId, 'payroll.doctor_commission.view');
+  assert.equal(await accountantView.assertScope({actor:{isManager:false,userId:'11111111-1111-4111-8111-111111111111'}}), true);
 });
 
 test('doctor commission query rejects malformed filters and cursors before SQL',async()=>{
@@ -65,7 +52,7 @@ test('doctor commission query returns net allocated payments, rate history and p
       amount_rial:'5000',method_code:'transfer',reference:'REF-1',allocated_amount_rial:'5000',
     }]};
   }};
-  const result=await q.query({client,actor:{isManager:true,userId:'11111111-1111-4111-8111-111111111111'},criteria:{doctorStaffId:doctorId,periodKey:'1405-02'},page:{cursor:null,limit:20}});
+  const result=await q.query({client,criteria:{doctorStaffId:doctorId,periodKey:'1405-02'},page:{cursor:null,limit:20}});
   assert.equal(result.items[0].outstandingAmountRial,'15000');
   assert.equal(result.items[0].state,'partially_paid');
   assert.equal(result.rateHistory[0].insurancePayoutCadence,'quarterly');

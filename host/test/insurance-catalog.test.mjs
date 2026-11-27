@@ -73,7 +73,7 @@ test('insurance directory query returns structured insurer, contract, tariff and
 test('patient referral insert binds patient, insurer, contract, referral, policy and dates in the correct order', async () => {
   const registry = registerInsuranceCatalogCommands(new Map());
   let call;
-  const result = await registry.get('insurance.referral.create').operation({
+  const result = await registry.get('patient.referral.create').operation({
     actor: { userId: actorId, isManager: true },
     payload: { patientId: insurerId, insurerId, contractId: null, referralNumber: 'REF-9', policyNumber: 'POL-8', issuedDateJalali: '1405-01-01', expiryDateJalali: '1405-12-29' },
     client: { query: async (sql, params) => { call = { sql, params }; return { rowCount: 1, rows: [{ id: versionId }] }; } },
@@ -89,7 +89,7 @@ test('patient referral insert binds patient, insurer, contract, referral, policy
 
 test('patient referral directory returns patient-scoped referral snapshots', async () => {
   const registry = registerPatientInsuranceReferralQuery(new Map());
-  const query = registry.get('insurance.referral.directory.view');
+  const query = registry.get('patient.referral.view');
   const result = await query.query({
     criteria: { patientId: insurerId }, page: { limit: 20 }, actor: { userId: actorId, isManager: true },
     client: { query: async (_sql, params) => {
@@ -103,14 +103,14 @@ test('patient referral directory returns patient-scoped referral snapshots', asy
 
 test('referral status updates append an audit event and block terminal reactivation', async () => {
   const registry = registerInsuranceCatalogCommands(new Map());
-  const command = registry.get('insurance.referral.status.update');
+  const command = registry.get('patient.referral.edit');
   const calls = [];
   const result = await command.operation({
     actor: { userId: actorId, isManager: true },
     payload: { referralId: versionId, status: 'inactive', reason: 'تمدید قرارداد' },
     client: { query: async (sql, params) => {
       calls.push({ sql, params });
-      if (sql.includes('SELECT id, status FROM dr.patient_insurance_referrals')) return { rowCount: 1, rows: [{ id: versionId, status: 'active' }] };
+      if (sql.includes('FROM dr.patient_insurance_referrals')) return { rowCount: 1, rows: [{ id: versionId, status: 'active', patient_id: insurerId, insurer_id: insurerId }] };
       return { rowCount: 1, rows: [] };
     } },
   });
@@ -119,6 +119,6 @@ test('referral status updates append an audit event and block terminal reactivat
   assert.ok(calls.some((x) => x.sql.includes('INSERT INTO dr.patient_insurance_referral_events')));
   await assert.rejects(() => command.operation({
     actor: { userId: actorId, isManager: true }, payload: { referralId: versionId, status: 'active', reason: 'بازگشت' },
-    client: { query: async () => ({ rowCount: 1, rows: [{ id: versionId, status: 'cancelled' }] }) },
+    client: { query: async () => ({ rowCount: 1, rows: [{ id: versionId, status: 'cancelled', patient_id: insurerId, insurer_id: insurerId }] }) },
   }), (e) => e.code === 'REFERRAL_STATUS_TERMINAL');
 });

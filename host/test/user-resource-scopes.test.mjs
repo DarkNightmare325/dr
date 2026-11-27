@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizePermissionEditPayload, registerUserPermissionEditCommand } from '../src/commands/user-permissions.mjs';
-import { hasPatientIdentifierResourceScope, hasPatientResourceScope, hasInsurerResourceScope } from '../src/security/resource-scope.mjs';
+import { hasPatientIdentifierResourceScope, hasPatientResourceScope, hasInsurerResourceScope, hasDoctorResourceScope } from '../src/security/resource-scope.mjs';
 
 const MANAGER = '00000000-0000-4000-8000-000000000001';
 const TARGET = '00000000-0000-4000-8000-000000000002';
@@ -114,4 +114,23 @@ test('stale scope version prevents resource-scope changes before any insert/dele
     },
   }), (error) => error.code === 'RESOURCE_SCOPE_VERSION_CONFLICT' && error.status === 409);
   assert.equal(calls.some((q) => q.startsWith('INSERT INTO') || q.startsWith('DELETE FROM')), false);
+});
+
+test('doctor resource scope is independent and denies another doctor', async () => {
+  let allowed = true;
+  let values;
+  const client = { async query(sql, params) {
+    assert.match(String(sql), /user_doctor_scope_grants/);
+    values = params;
+    return { rowCount: 1, rows: [{ allowed }] };
+  } };
+  assert.equal(await hasDoctorResourceScope(client, { userId: TARGET, isManager: false }, DOCTOR), true);
+  assert.deepEqual(values, [TARGET, DOCTOR]);
+  allowed = false;
+  assert.equal(await hasDoctorResourceScope(client, { userId: TARGET, isManager: false }, DOCTOR), false);
+});
+
+test('Manager doctor-scope bypass avoids database access', async () => {
+  const client = { async query() { throw new Error('Manager must bypass doctor scope rows'); } };
+  assert.equal(await hasDoctorResourceScope(client, { isManager: true }, DOCTOR), true);
 });

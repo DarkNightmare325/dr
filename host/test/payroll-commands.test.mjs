@@ -11,6 +11,15 @@ function registry() {
   return map;
 }
 
+test('canonical matrix payroll commands are registered alongside legacy operation IDs', async () => {
+  const map = registry();
+  for (const id of ['payroll.employee_payment.record','payroll.adjustment.create','staff.compensation.edit','shift.create','shift.attendance.change']) {
+    assert.equal(map.get(id)?.permissionId, id);
+    assert.ok(map.get(id));
+    assert.equal(await map.get(id).assertScope({ actor: { isManager: true } }), true);
+  }
+});
+
 test('payroll period creation normalizes Persian Jalali dates and stores Gregorian equivalents', async () => {
   const calls = [];
   const client = { query: async (sql, params) => { calls.push({ sql, params }); return { rowCount: 1, rows: [] }; } };
@@ -56,7 +65,7 @@ test('employee payroll payment records a partial payment and returns the remaini
       return { rowCount: 1, rows: [] };
     },
   };
-  const command = registry().get('payroll.payment.record');
+  const command = registry().get('payroll.employee_payment.record');
   const result = await command.operation({
     client, actor,
     payload: {
@@ -83,7 +92,7 @@ test('employee payroll payment prevents overpayment and rejects unexpected field
       throw new Error('Payment must not be inserted.');
     },
   };
-  const command = registry().get('payroll.payment.record');
+  const command = registry().get('payroll.employee_payment.record');
   await assert.rejects(command.operation({
     client, actor,
     payload: { statementId, amountRial: '101', paymentMethod: 'cash', paymentDateJalali: '1405-01-15' },
@@ -192,7 +201,7 @@ test('compensation term creation validates ranges and blocks overlapping terms',
     if (sql.startsWith('SELECT 1 FROM dr.staff_compensation_terms')) return { rowCount: 0, rows: [] };
     return { rowCount: 1, rows: [] };
   } };
-  const command = registry().get('payroll.compensation.manage');
+  const command = registry().get('staff.compensation.edit');
   const result = await command.operation({
     client, actor,
     payload: {
@@ -220,7 +229,7 @@ test('payroll adjustment creation stores positive Rial values and rejects invali
   const client = { query: async (sql) => sql.startsWith('SELECT id FROM dr.staff_members')
     ? { rowCount: 1, rows: [{ id: actor.userId }] }
     : { rowCount: 1, rows: [] } };
-  const command = registry().get('payroll.adjustment.manage');
+  const command = registry().get('payroll.adjustment.create');
   const result = await command.operation({
     client, actor,
     payload: {
@@ -253,7 +262,7 @@ test('staff shift creation snapshots employee and two doctor assignments', async
     };
     return { rowCount: 1, rows: [] };
   } };
-  const command = registry().get('staff.shift.manage');
+  const command = registry().get('shift.create');
   const result = await command.operation({
     client, actor,
     payload: {
@@ -270,7 +279,7 @@ test('staff shift creation snapshots employee and two doctor assignments', async
 
 test('staff shift correction is append-only and cannot alter an issued payroll period', async () => {
   const shiftId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-  const command = registry().get('staff.shift.correct');
+  const command = registry().get('shift.attendance.change');
   const calls = [];
   const client = { query: async (sql, params) => {
     calls.push({ sql, params });

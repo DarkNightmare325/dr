@@ -21,11 +21,11 @@ function encodeCursor(row) {
 }
 
 export function registerPayrollStatementQuery(registry) {
-  const id = 'payroll.statement.view';
+  const id = 'payroll.employee.view';
   if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Payroll statement query registry collision.');
   registry.set(id, Object.freeze({
     permissionId: id, resource: 'payroll_statements', maxExecutionMs: 5000,
-    assertScope: async ({ actor }) => actor?.isManager === true,
+    assertScope: async () => true,
     query: async ({ client, criteria, page }) => {
       if (!criteria || typeof criteria !== 'object' || Array.isArray(criteria)
         || Object.getPrototypeOf(criteria) !== Object.prototype

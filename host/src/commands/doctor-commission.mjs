@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
+import { hasDoctorResourceScope } from '../security/resource-scope.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function fail(code, status = 400) { throw new CommandAuthorizationError(code, status); }
@@ -43,16 +44,17 @@ function rial(value, code) {
 }
 
 export function registerDoctorCommissionPaymentCommand(registry) {
-  const id = 'payroll.doctor.commission.pay';
+  const id = 'payroll.doctor_commission_payment.record';
   if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Doctor commission payment registry collision.');
   registry.set(id, Object.freeze({
     permissionId:id, entityType:'doctor_commission_payment', resource:'doctor_commission',
     maxExecutionMs:9000,
-    assertScope:async ({actor}) => actor?.isManager === true,
+    assertScope:async () => true,
     operation:async ({client,actor,payload}) => {
       object(payload);
       if (Object.keys(payload).some((key)=>!['doctorStaffId','periodKey','paymentDateJalali','amountRial','method','reference','allocations'].includes(key))) fail('UNEXPECTED_COMMISSION_PAYMENT_FIELD');
       if (typeof payload.doctorStaffId !== 'string' || !UUID.test(payload.doctorStaffId)) fail('INVALID_DOCTOR_STAFF_ID');
+      if (!(await hasDoctorResourceScope(client, actor, payload.doctorStaffId))) fail('RESOURCE_SCOPE_DENIED', 403);
       if (typeof payload.periodKey !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(payload.periodKey)) fail('INVALID_COMMISSION_PERIOD_KEY');
       const paymentDate = date(payload.paymentDateJalali,'INVALID_COMMISSION_PAYMENT_DATE');
       const amount = rial(payload.amountRial,'INVALID_COMMISSION_PAYMENT_AMOUNT');
@@ -119,7 +121,7 @@ export function registerDoctorCommissionReversalCommand(registry) {
   registry.set(id, Object.freeze({
     permissionId:id, entityType:'doctor_commission_reversal', resource:'doctor_commission',
     maxExecutionMs:9000,
-    assertScope:async ({actor}) => actor?.isManager === true,
+    assertScope:async () => true,
     operation:async ({client,actor,payload}) => {
       object(payload);
       if(Object.keys(payload).some((key)=>!['paymentId','paymentDateJalali','amountRial','method','reference','reason','allocations'].includes(key))) fail('UNEXPECTED_COMMISSION_REVERSAL_FIELD');
@@ -145,6 +147,7 @@ export function registerDoctorCommissionReversalCommand(registry) {
         [payload.paymentId],
       );
       if(originalPayment.rowCount!==1 || originalPayment.rows[0].payment_model!=='bucket_allocated') fail('REVERSIBLE_COMMISSION_PAYMENT_NOT_FOUND',404);
+      if (!(await hasDoctorResourceScope(client, actor, originalPayment.rows[0].doctor_staff_id))) fail('RESOURCE_SCOPE_DENIED', 403);
       if(paymentDate<originalPayment.rows[0].payment_date_jalali) fail('COMMISSION_REVERSAL_DATE_PRECEDES_PAYMENT',409);
       const doctorLock=await client.query('SELECT id FROM dr.staff_members WHERE id=$1::uuid FOR UPDATE',[originalPayment.rows[0].doctor_staff_id]);
       if(doctorLock.rowCount!==1) fail('COMMISSION_REVERSAL_DOCTOR_NOT_FOUND',404);
@@ -184,12 +187,12 @@ export function registerDoctorCommissionReversalCommand(registry) {
 }
 
 export function registerDoctorCommissionCommands(registry) {
-  const id = 'payroll.doctor.commission.manage';
+  const id = 'payroll.doctor_commission.settings.edit';
   if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Doctor commission command registry collision.');
   registry.set(id, Object.freeze({
     permissionId: id, entityType: 'doctor_commission', resource: 'doctor_commission',
     maxExecutionMs: 7000,
-    assertScope: async ({ actor }) => actor?.isManager === true,
+    assertScope: async () => true,
     operation: async ({ client, actor, payload }) => {
       object(payload);
       const allowed = [
@@ -199,6 +202,7 @@ export function registerDoctorCommissionCommands(registry) {
       ];
       if (Object.keys(payload).some((key) => !allowed.includes(key))) fail('UNEXPECTED_DOCTOR_COMMISSION_FIELD');
       if (typeof payload.doctorStaffId !== 'string' || !UUID.test(payload.doctorStaffId)) fail('INVALID_DOCTOR_STAFF_ID');
+      if (!(await hasDoctorResourceScope(client, actor, payload.doctorStaffId))) fail('RESOURCE_SCOPE_DENIED', 403);
       const start = date(payload.effectiveFromJalali, 'INVALID_COMMISSION_EFFECTIVE_FROM');
       const end = payload.effectiveToJalali == null ? null : date(payload.effectiveToJalali, 'INVALID_COMMISSION_EFFECTIVE_TO');
       if (end && end < start) fail('INVALID_COMMISSION_EFFECTIVE_RANGE');

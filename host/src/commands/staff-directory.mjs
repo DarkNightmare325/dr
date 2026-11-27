@@ -22,13 +22,7 @@ function nationalId(value){
   if((rem<2&&check!==rem)||(rem>=2&&check!==11-rem))fail('INVALID_STAFF_NATIONAL_ID');
   return digits;
 }
-export function registerStaffDirectoryCommand(registry){
-  const id='staff.directory.manage';
-  if(!(registry instanceof Map)||registry.has(id))throw new TypeError('Staff directory command registry collision.');
-  registry.set(id,Object.freeze({
-    permissionId:id,entityType:'staff_member',resource:'staff_directory',maxExecutionMs:7000,
-    assertScope:async({actor})=>actor?.isManager===true,
-    operation:async({client,actor,payload})=>{
+async function executeStaffDirectoryOperation({client,actor,payload}){
       object(payload);
       if(!['create','update','deactivate','reactivate'].includes(payload.operation))fail('INVALID_STAFF_OPERATION');
       if(payload.operation==='create'){
@@ -74,7 +68,26 @@ export function registerStaffDirectoryCommand(registry){
       const result=await client.query('UPDATE dr.staff_members SET '+fields.join(',')+',updated_at_utc=clock_timestamp() WHERE id=$1::uuid RETURNING id::text AS id,full_name,position_code,status',[...values]);
       if(result.rowCount!==1)fail('STAFF_NOT_FOUND',404);
       return {entityId:result.rows[0].id,fullName:result.rows[0].full_name,positionCode:result.rows[0].position_code,status:result.rows[0].status};
-    },
-  }));
+}
+
+export function registerStaffDirectoryCommand(registry){
+  if(!(registry instanceof Map))throw new TypeError('A Map command registry is required.');
+  const definitions = [
+    ['staff.profile.create', ['create']],
+    ['staff.profile.edit', ['update']],
+    ['staff.profile.deactivate', ['deactivate', 'reactivate']],
+  ];
+  for(const [id, allowedOperations] of definitions){
+    if(registry.has(id))throw new TypeError('Staff directory command registry collision: '+id);
+    registry.set(id,Object.freeze({
+      permissionId:id,entityType:'staff_member',resource:'staff_directory',maxExecutionMs:7000,
+      assertScope:async({actor})=>actor?.isManager===true,
+      operation:async(context)=>{
+        object(context?.payload);
+        if(!allowedOperations.includes(context.payload.operation))fail('STAFF_OPERATION_PERMISSION_MISMATCH',403);
+        return executeStaffDirectoryOperation(context);
+      },
+    }));
+  }
   return registry;
 }

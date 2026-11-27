@@ -2,14 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerDoctorPerformanceReportQuery } from '../src/queries/doctor-performance-report.mjs';
 
-test('doctor performance report is registered with manager-only scope', async () => {
+test('doctor performance report is registered under both canonical and legacy permission IDs', async () => {
   const registry = new Map();
   registerDoctorPerformanceReportQuery(registry);
   const entry = registry.get('report.doctor.performance.view');
   assert.ok(entry);
   assert.equal(entry.permissionId, 'report.doctor.performance.view');
   assert.equal(await entry.assertScope({ actor: { isManager: true } }), true);
-  assert.equal(await entry.assertScope({ actor: { isManager: false } }), false);
+  assert.equal(await entry.assertScope({ actor: { isManager: false } }), true);
+  const canonical = registry.get('report.doctor_performance.view');
+  assert.ok(canonical);
+  assert.equal(canonical.permissionId, 'report.doctor_performance.view');
+  assert.equal(await canonical.assertScope({ actor: { isManager: false } }), true);
 });
 
 test('doctor report rejects reversed Jalali date range before database access', async () => {
