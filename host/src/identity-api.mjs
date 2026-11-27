@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { verifyDeviceRequest } from './security/identity-crypto.mjs';
 import {
   authenticateUserSession,
   completeDeviceEnrollment,
@@ -12,6 +14,8 @@ import {
 const MAX_REQUEST_BODY_BYTES = 24 * 1024;
 const DEVICE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const BEARER_PATTERN = /^Bearer ([A-Za-z0-9_-]{43})$/;
+const DEVICE_NONCE_PATTERN = /^[A-Za-z0-9_-]{22}$/;
+const DEVICE_REQUEST_CLOCK_SKEW_MS = 60_000;
 
 const ROUTES = new Map([
   ['/api/v1/auth/device-challenge', { method: 'POST', key: 'deviceChallenge' }],
@@ -84,6 +88,8 @@ async function readJsonBody(request) {
     chunks.push(value);
   }
   if (tooLarge) throw new HttpError(413, 'REQUEST_TOO_LARGE');
+  const bytes = size === 0 ? Buffer.alloc(0) : Buffer.concat(chunks, size);
+  request.rawBody = bytes;
   if (size === 0) return {};
 
   const contentType = String(request.headers['content-type'] || '');
@@ -93,7 +99,6 @@ async function readJsonBody(request) {
 
   let parsed;
   try {
-    const bytes = Buffer.concat(chunks, size);
     const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     parsed = JSON.parse(source);
   } catch {
@@ -105,6 +110,45 @@ async function readJsonBody(request) {
   return parsed;
 }
 
+async function verifySignedDeviceRequest(pool, request, pathname) {
+  const deviceId = requireDeviceId(request);
+  const timestampText = request.headers['x-dr-device-timestamp'];
+  const nonce = request.headers['x-dr-device-nonce'];
+  const signature = request.headers['x-dr-device-signature'];
+  if (typeof timestampText !== 'string' || !/^\d{13}$/.test(timestampText)
+    || typeof nonce !== 'string' || !DEVICE_NONCE_PATTERN.test(nonce)
+    || typeof signature !== 'string') {
+    throw new HttpError(401, 'DEVICE_PROOF_REQUIRED');
+  }
+  const timestamp = Number(timestampText);
+  if (!Number.isSafeInteger(timestamp) || Math.abs(Date.now() - timestamp) > DEVICE_REQUEST_CLOCK_SKEW_MS) {
+    throw new HttpError(401, 'DEVICE_PROOF_REQUIRED');
+  }
+
+  const device = await pool.query(
+    "SELECT device_public_key_pem FROM dr.devices WHERE device_id = $1 AND status = 'active'",
+    [deviceId],
+  );
+  if (device.rowCount !== 1 || !verifyDeviceRequest(device.rows[0].device_public_key_pem, {
+    deviceId,
+    method: request.method,
+    path: pathname,
+    timestamp: timestampText,
+    nonce,
+    body: request.rawBody || Buffer.alloc(0),
+  }, signature)) {
+    throw new HttpError(401, 'DEVICE_PROOF_REQUIRED');
+  }
+
+  const nonceHash = createHash('sha256').update(nonce, 'utf8').digest('hex');
+  const consumed = await pool.query(
+    'SELECT dr.consume_device_request_nonce($1, $2, $3::timestamptz) AS accepted',
+    [deviceId, nonceHash, new Date(timestamp).toISOString()],
+  );
+  if (consumed.rows[0]?.accepted !== true) {
+    throw new HttpError(401, 'DEVICE_PROOF_REJECTED');
+  }
+}
 function assertAllowedKeys(value, allowedKeys) {
   for (const key of Object.keys(value)) {
     if (!allowedKeys.includes(key)) throw new HttpError(400, 'UNEXPECTED_FIELD');
@@ -160,7 +204,9 @@ export function createIdentityApi({ pool, onError = () => {} } = {}) {
     async handle(request, response) {
       let pathname;
       try {
-        pathname = new URL(request.url || '/', 'http://127.0.0.1').pathname;
+        const parsedUrl = new URL(request.url || '/', 'http://127.0.0.1');
+        if (parsedUrl.search || parsedUrl.hash) throw new Error('Query and fragment are not supported.');
+        pathname = parsedUrl.pathname;
       } catch {
         writeJson(response, 400, { error: 'BAD_REQUEST' });
         return true;
@@ -180,9 +226,14 @@ export function createIdentityApi({ pool, onError = () => {} } = {}) {
       }
 
       try {
+        const body = await readJsonBody(request);
+        // Completing an approved one-time enrollment challenge is the sole route
+        // for a not-yet-enrolled device; its Ed25519 challenge proof is its trust.
+        if (route.key !== 'completeEnrollment') {
+          await verifySignedDeviceRequest(pool, request, pathname);
+        }
         switch (route.key) {
           case 'deviceChallenge': {
-            const body = await readJsonBody(request);
             assertAllowedKeys(body, []);
             const deviceId = requireDeviceId(request);
             const result = await issueDeviceAuthenticationChallenge(pool, { deviceId });
@@ -192,7 +243,6 @@ export function createIdentityApi({ pool, onError = () => {} } = {}) {
           }
           case 'login': {
             const deviceId = requireDeviceId(request);
-            const body = await readJsonBody(request);
             assertAllowedKeys(body, ['username', 'password', 'challenge', 'signature']);
             const result = await loginWithPassword(pool, { ...body, deviceId });
             if (!result) throw new HttpError(401, 'AUTHENTICATION_FAILED');
@@ -212,7 +262,6 @@ export function createIdentityApi({ pool, onError = () => {} } = {}) {
             return true;
           }
           case 'logout': {
-            const body = await readJsonBody(request);
             assertAllowedKeys(body, []);
             const { accessToken, session } = await requireSession(pool, request);
             const revoked = await revokeUserSession(pool, { accessToken, deviceId: session.deviceId });
@@ -223,7 +272,6 @@ export function createIdentityApi({ pool, onError = () => {} } = {}) {
           case 'enrollmentChallenge': {
             const { session } = await requireSession(pool, request);
             if (!session.isManager) throw new HttpError(403, 'MANAGER_REQUIRED');
-            const body = await readJsonBody(request);
             assertAllowedKeys(body, ['deviceName', 'publicKeyPem']);
             const result = await issueDeviceEnrollmentChallenge(pool, {
               managerUserId: session.userId,
@@ -234,7 +282,6 @@ export function createIdentityApi({ pool, onError = () => {} } = {}) {
             return true;
           }
           case 'completeEnrollment': {
-            const body = await readJsonBody(request);
             assertAllowedKeys(body, ['challenge', 'signature']);
             const result = await completeDeviceEnrollment(pool, body);
             writeJson(response, 201, result);
@@ -243,7 +290,6 @@ export function createIdentityApi({ pool, onError = () => {} } = {}) {
           case 'revokeDevice': {
             const { session } = await requireSession(pool, request);
             if (!session.isManager) throw new HttpError(403, 'MANAGER_REQUIRED');
-            const body = await readJsonBody(request);
             assertAllowedKeys(body, ['reason']);
             const revoked = await revokeDevice(pool, {
               managerUserId: session.userId,
