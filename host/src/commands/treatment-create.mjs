@@ -87,9 +87,29 @@ async function persistTreatment({ client, actor, payload, insuranceOnly = false 
   }
   let tariff = null;
   if (value.tariffLineId) {
-    const selected = await client.query(
-      "SELECT i.id::text AS insurer_id, i.name AS insurer_name, v.id::text AS tariff_version_id, v.version_label, l.id::text AS tariff_line_id, l.tariff_type, l.service_code, l.service_name, l.free_price_rial::text AS free_price_rial, l.contract_price_rial::text AS contract_price_rial, l.insurer_share_rial::text AS insurer_share_rial, l.insurer_share_percent::text AS insurer_share_percent, l.patient_share_rial::text AS patient_share_rial, l.patient_share_percent::text AS patient_share_percent FROM dr.insurers i JOIN dr.tariff_versions v ON v.insurer_id = i.id AND v.status = 'active' JOIN dr.tariff_lines l ON l.tariff_version_id = v.id WHERE i.id = $1::uuid AND l.id = $2::uuid AND i.status = 'active' FOR SHARE OF i, v, l",
+    // Read the immutable tariff-to-contract link first, then lock the contract
+    // before locking insurer/version/line rows. This preserves the documented
+    // contract -> insurer -> tariff-version lock order used by activation.
+    const tariffIdentity = await client.query(
+      'SELECT v.contract_id::text AS contract_id FROM dr.tariff_versions v ' +
+      'JOIN dr.tariff_lines l ON l.tariff_version_id = v.id ' +
+      'WHERE v.insurer_id = $1::uuid AND l.id = $2::uuid',
       [value.insurerId, value.tariffLineId],
+    );
+    if (tariffIdentity.rowCount !== 1) fail('ACTIVE_INSURER_TARIFF_LINE_NOT_FOUND', 404);
+    const contractId = tariffIdentity.rows[0].contract_id;
+    if (contractId !== null) {
+      const contract = await client.query(
+        "SELECT id FROM dr.insurance_contracts WHERE id = $1::uuid AND insurer_id = $2::uuid " +
+        "AND status = 'active' AND effective_from_jalali <= $3::dr.jalali_date " +
+        "AND expiry_date_jalali >= $3::dr.jalali_date FOR SHARE",
+        [contractId, value.insurerId, value.serviceDateJalali],
+      );
+      if (contract.rowCount !== 1) fail('INSURANCE_CONTRACT_OUTSIDE_VALIDITY', 409);
+    }
+    const selected = await client.query(
+      "SELECT i.id::text AS insurer_id, i.name AS insurer_name, v.id::text AS tariff_version_id, v.version_label, l.id::text AS tariff_line_id, l.tariff_type, l.service_code, l.service_name, l.free_price_rial::text AS free_price_rial, l.contract_price_rial::text AS contract_price_rial, l.insurer_share_rial::text AS insurer_share_rial, l.insurer_share_percent::text AS insurer_share_percent, l.patient_share_rial::text AS patient_share_rial, l.patient_share_percent::text AS patient_share_percent FROM dr.insurers i JOIN dr.tariff_versions v ON v.insurer_id = i.id AND v.status = 'active' JOIN dr.tariff_lines l ON l.tariff_version_id = v.id WHERE i.id = $1::uuid AND l.id = $2::uuid AND i.status = 'active' AND (v.effective_from_jalali IS NULL OR v.effective_from_jalali <= $3::dr.jalali_date) AND (v.effective_to_jalali IS NULL OR v.effective_to_jalali >= $3::dr.jalali_date) FOR SHARE OF i, v, l",
+      [value.insurerId, value.tariffLineId, value.serviceDateJalali],
     );
     if (selected.rowCount !== 1) fail('ACTIVE_INSURER_TARIFF_LINE_NOT_FOUND', 404);
     tariff = selected.rows[0];
