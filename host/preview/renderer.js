@@ -5,6 +5,7 @@ const workspace = byId('workspace');
 const indicator = byId('connection-indicator');
 const connectionText = byId('connection-text');
 let pendingCreateKey = null;
+byId('calendar-year').value = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', { year: 'numeric' }).format(new Date());
 
 const ERROR_MESSAGES = {
   HOST_DEVICE_NOT_CONFIGURED: 'کلید این دستگاه آماده نیست. راه‌اندازی اولیه را بررسی کنید.',
@@ -25,6 +26,7 @@ const ERROR_MESSAGES = {
   CALENDAR_DOWNLOAD_FAILED: 'دریافت تقویم از منبع رسمی ناموفق بود.',
   CALENDAR_FEED_YEAR_MISMATCH: 'سال تقویم دریافتی با سال انتخاب‌شده مطابقت ندارد.',
   INVALID_CALENDAR_YEAR: 'سال شمسی واردشده معتبر نیست.',
+  CALENDAR_REVISION_IMMUTABLE_CONFLICT: 'نسخهٔ تقویم با همین شماره نسخه قبلاً با محتوای دیگری ثبت شده است.',
 };
 
 function message(element, value, kind = '') {
@@ -145,13 +147,14 @@ async function loadCalendar() {
   if (!result.ok) {
     message(byId('calendar-message'), errorText(result.error), 'error');
     if (result.error === 'AUTHENTICATION_REQUIRED') showLogin();
-    return;
+    return false;
   }
   renderCalendar(result.value.items || []);
   const revision = result.value.revision ? ' · نسخه ' + result.value.revision : '';
   message(byId('calendar-message'),
     'سال ' + year + ' · ' + (result.value.items || []).length + ' مناسبت' + revision,
     'success');
+  return true;
 }
 
 byId('calendar-load-button').addEventListener('click', loadCalendar);
@@ -168,7 +171,7 @@ byId('calendar-refresh-button').addEventListener('click', async () => {
     if (result.error === 'AUTHENTICATION_REQUIRED') showLogin();
     return;
   }
-  await loadCalendar();
+  if (!await loadCalendar()) return;
   const value = result.value?.result || result.value;
   message(byId('calendar-message'),
     'تقویم شمسی سال ' + year + ' با نسخهٔ ' + value.revision + ' دریافت و فعال شد.',
