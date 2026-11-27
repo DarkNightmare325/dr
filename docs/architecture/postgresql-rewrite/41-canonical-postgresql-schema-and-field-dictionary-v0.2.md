@@ -207,4 +207,8 @@ Before freezing DDL, settle/verify: the Jalali domain validator/range; per-user 
 ## 12. Installation and recovery credential separation
 
 The final installer creates a fixed database automatically and generates unique high-entropy PostgreSQL role passwords and the initial Manager secret. It does not ask the clinic user to choose a DB name or set database passwords. The recovery bundle stores the generated credentials and recovery material outside the business tables, under a protected envelope. The database stores only `installation_security_metadata` and `recovery_operations` hashes/version/state. No business query or user permission returns raw database credentials or recovery keys. Host recovery validates the bundle through a separate fixed security workflow, independent of ordinary CRUD permissions.
-\n\n### Doctor commission accrual cadence extension (migration 0051)\n\n`dr.doctor_commission_accruals.payout_cadence` stores the effective-dated rate's cadence (`monthly`, `quarterly`, `manual`) as an immutable snapshot on each accrual. Existing rows are assigned `manual` conservatively because their historical cadence cannot be reconstructed safely. New generated accruals explicitly persist the selected rate cadence.\n
+
+
+### Doctor commission accrual cadence extension (migration 0051)
+
+`dr.doctor_commission_accruals.payout_cadence` stores the effective-dated rate's cadence (`monthly`, `quarterly`, `manual`) as an immutable snapshot on each accrual. Existing rows are assigned `manual` conservatively because their historical cadence cannot be reconstructed safely. New generated accruals explicitly persist the selected rate cadence.
