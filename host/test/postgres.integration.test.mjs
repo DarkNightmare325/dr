@@ -142,7 +142,7 @@ async function stopHostChildProcess(child) {
     resolve({ exitCode, signalCode });
   }));
   try {
-    child.stdin?.write('DR_HOST_STOP\\n');
+    child.stdin?.write('DR_HOST_STOP\n');
   } catch { /* Fall back to a process signal below. */ }
   let result = await Promise.race([
     exited,
