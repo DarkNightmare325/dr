@@ -41,14 +41,19 @@ function resolveModeDAmounts(treatment) {
 }
 async function postTreatment({ client, actor, payload }) {
   const value = parseTreatmentPayload(payload);
-  const treatmentResult = await client.query(
-    "SELECT id::text AS id, patient_id::text AS patient_id, treatment_mode, status, performed_service_name_snapshot, tariff_contract_price_rial_snapshot::text, tariff_patient_share_rial_snapshot::text, tariff_patient_share_percent_snapshot::text, tariff_insurer_share_rial_snapshot::text, tariff_insurer_share_percent_snapshot::text FROM dr.treatment_events WHERE id = $1::uuid FOR UPDATE",
+  const treatmentIdentity = await client.query(
+    'SELECT patient_id::text AS patient_id FROM dr.treatment_events WHERE id = $1::uuid',
     [value.treatmentId],
+  );
+  if (treatmentIdentity.rowCount !== 1) fail('PERFORMED_TREATMENT_NOT_FOUND', 404);
+  const patientLock = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR UPDATE', [treatmentIdentity.rows[0].patient_id]);
+  if (patientLock.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
+  const treatmentResult = await client.query(
+    "SELECT id::text AS id, patient_id::text AS patient_id, treatment_mode, status, performed_service_name_snapshot, tariff_contract_price_rial_snapshot::text, tariff_patient_share_rial_snapshot::text, tariff_patient_share_percent_snapshot::text, tariff_insurer_share_rial_snapshot::text, tariff_insurer_share_percent_snapshot::text FROM dr.treatment_events WHERE id = $1::uuid AND patient_id = $2::uuid FOR UPDATE",
+    [value.treatmentId, treatmentIdentity.rows[0].patient_id],
   );
   if (treatmentResult.rowCount !== 1 || treatmentResult.rows[0].status !== 'performed') fail('PERFORMED_TREATMENT_NOT_FOUND', 404);
   const treatment = treatmentResult.rows[0];
-  const patientLock = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR UPDATE', [treatment.patient_id]);
-  if (patientLock.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
   let amounts;
   if (treatment.treatment_mode === 'D') {
     if (value.patientAmount !== null || value.insurerAmount !== null) fail('MODE_D_AMOUNTS_ARE_SNAPSHOT_DERIVED');
