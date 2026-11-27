@@ -38,3 +38,14 @@ GRANT INSERT (effective_from_gregorian, effective_to_gregorian)
 
 GRANT UPDATE (service_date_gregorian)
   ON TABLE dr.treatment_events TO dr_host_runtime;
+
+GRANT UPDATE (birth_date_gregorian, registration_date_gregorian)
+  ON TABLE dr.patients TO dr_host_runtime;
+GRANT UPDATE (service_date_gregorian)
+  ON TABLE dr.treatment_events, dr.treatment_clinical_versions TO dr_host_runtime;
+GRANT UPDATE (effective_from_gregorian, effective_to_gregorian)
+  ON TABLE dr.clinic_service_tariff_versions, dr.tariff_versions TO dr_host_runtime;
+GRANT UPDATE (effective_from_gregorian, expiry_date_gregorian)
+  ON TABLE dr.insurance_contracts TO dr_host_runtime;
+GRANT UPDATE (issued_date_gregorian, expiry_date_gregorian)
+  ON TABLE dr.patient_insurance_referrals TO dr_host_runtime;
