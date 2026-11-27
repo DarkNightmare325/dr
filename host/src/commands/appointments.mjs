@@ -130,8 +130,12 @@ export function normalizeAppointmentEditPayload(payload) {
 }
 
 async function lockActiveDoctor(client, doctorStaffId) {
+  await client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended('dr.appointment.doctor:' || $1::text, 0))",
+    [doctorStaffId],
+  );
   const doctor = await client.query(
-    "SELECT id FROM dr.staff_members WHERE id = $1::uuid AND status = 'active' FOR UPDATE",
+    "SELECT id FROM dr.staff_members WHERE id = $1::uuid AND status = 'active'",
     [doctorStaffId],
   );
   if (doctor.rowCount !== 1) fail('ACTIVE_DOCTOR_NOT_FOUND', 404);
