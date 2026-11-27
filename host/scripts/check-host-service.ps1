@@ -4,7 +4,8 @@ $serviceSource = Join-Path $hostDirectory 'service\DRClinicHostService.cs'
 $serviceInstallerSource = Join-Path $hostDirectory 'service\HostServiceInstaller.cs'
 $scriptFiles = @(
   (Join-Path $PSScriptRoot 'install-host-service.ps1'),
-  (Join-Path $PSScriptRoot 'uninstall-host-service.ps1')
+  (Join-Path $PSScriptRoot 'uninstall-host-service.ps1'),
+  (Join-Path $PSScriptRoot 'repair-host-service.ps1')
 )
 
 foreach ($path in $scriptFiles) {
