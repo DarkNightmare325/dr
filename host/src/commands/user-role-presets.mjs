@@ -36,7 +36,7 @@ const PRESETS = Object.freeze({
   ]),
   tech_admin: Object.freeze([
     'clinic.feature_lock.view','clinic.feature_lock.change','clinic.identity.edit',
-    'clinic.options.add','clinic.options.edit','backup.status.view',
+    'clinic.options.add','clinic.options.edit','dashboard.backup_status.view',
   ]),
 });
 const MAX_BIGINT = 9_223_372_036_854_775_807n;
@@ -48,7 +48,7 @@ function parsePayload(payload){
   for(const key of Object.keys(payload))if(!allowed.includes(key))fail('UNEXPECTED_ROLE_PRESET_FIELD');
   if(typeof payload.targetUserId!=='string'||!UUID.test(payload.targetUserId))fail('INVALID_TARGET_USER_ID');
   if(!Object.hasOwn(PRESETS,payload.presetId))fail('INVALID_ROLE_PRESET');
-  if(!['replace','add'].includes(payload.mode))fail('INVALID_ROLE_PRESET_MODE');
+  if(!['preview','replace','add'].includes(payload.mode))fail('INVALID_ROLE_PRESET_MODE');
   if(typeof payload.expectedGrantVersion!=='string'||!/^(0|[1-9][0-9]{0,18})$/.test(payload.expectedGrantVersion)||BigInt(payload.expectedGrantVersion)>MAX_BIGINT)fail('INVALID_EXPECTED_GRANT_VERSION');
   if(typeof payload.reason!=='string')fail('ROLE_PRESET_REASON_REQUIRED');
   const reason=payload.reason.normalize('NFC').trim();
@@ -75,13 +75,14 @@ async function applyPreset({client,actor,payload}){
   const catalogue=await client.query('SELECT permission_id,assignable FROM dr.permission_catalogue WHERE permission_id=ANY($1::text[]) ORDER BY permission_id',[after]);
   if(catalogue.rowCount!==after.length||catalogue.rows.some(row=>row.assignable!==true))fail('ROLE_PRESET_CONTAINS_UNASSIGNABLE_PERMISSION',500);
   if(grantIds.length===0&&revokeIds.length===0)fail('ROLE_PRESET_NO_CHANGE',409);
+  if(value.mode==='preview')return {result:{entityId:value.targetUserId,presetId:value.presetId,mode:'preview',grantVersion:version.rows[0].version,grantedPermissionIds:grantIds,revokedPermissionIds:revokeIds},auditDetails:{presetId:value.presetId,mode:'preview',grantVersion:version.rows[0].version,grantedPermissionIds:grantIds,revokedPermissionIds:revokeIds,previewOnly:true}};
   if(revokeIds.length)await client.query('DELETE FROM dr.user_permission_grants WHERE user_id=$1::uuid AND permission_id=ANY($2::text[])',[value.targetUserId,revokeIds]);
   if(grantIds.length)await client.query(
     'INSERT INTO dr.user_permission_grants(user_id,permission_id,granted_by_user_id) SELECT $1::uuid,x.permission_id,$3::uuid FROM unnest($2::text[]) AS x(permission_id) ON CONFLICT(user_id,permission_id) DO NOTHING',
     [value.targetUserId,grantIds,actor.userId]);
   const updated=await client.query('SELECT grant_set_version::text AS version FROM dr.user_permission_set_versions WHERE user_id=$1::uuid',[value.targetUserId]);
   return {
-    result:{entityId:value.targetUserId,presetId:value.presetId,mode:value.mode,grantVersion:updated.rows[0].version,grantedPermissionIds:grantIds,revokePermissionIds:revokeIds},
+    result:{entityId:value.targetUserId,presetId:value.presetId,mode:value.mode,grantVersion:updated.rows[0].version,grantedPermissionIds:grantIds,revokedPermissionIds:revokeIds},
     auditDetails:{reason:value.reason,presetId:value.presetId,mode:value.mode,grantVersionBefore:value.expectedGrantVersion,grantVersionAfter:updated.rows[0].version,grantedPermissionIds:grantIds,revokedPermissionIds:revokeIds,exactBeforeAfterDiff:true},
   };
 }
