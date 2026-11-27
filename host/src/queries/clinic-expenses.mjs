@@ -1,11 +1,15 @@
 import { QueryAuthorizationError } from '../security/query-authorization.mjs';
+import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
 
 function fail(code) { throw new QueryAuthorizationError(code,400); }
 function criteriaOf(criteria) {
   if (!criteria || typeof criteria !== 'object' || Array.isArray(criteria) || Object.getPrototypeOf(criteria)!==Object.prototype
     || Object.keys(criteria).some((k)=>!['fromJalali','toJalali','category','method'].includes(k))) fail('INVALID_EXPENSE_QUERY');
   const from=criteria.fromJalali ?? null, to=criteria.toJalali ?? null;
-  for (const v of [from,to]) if (v!==null && (typeof v!=='string' || !/^1[34][0-9]{2}-(0[1-9]|1[0-2])-[0-3][0-9]$/.test(v))) fail('INVALID_EXPENSE_DATE_FILTER');
+  for (const v of [from,to]) if (v!==null) {
+    if (typeof v!=='string' || !/^1[34][0-9]{2}-(0[1-9]|1[0-2])-[0-3][0-9]$/.test(v)) fail('INVALID_EXPENSE_DATE_FILTER');
+    try { normalizeJalaliDateInput(v); } catch { fail('INVALID_EXPENSE_DATE_FILTER'); }
+  }
   if (from && to && from>to) fail('INVALID_EXPENSE_DATE_RANGE');
   const category=criteria.category ?? null;
   if (category!==null && (typeof category!=='string' || category.trim().length<1 || category.length>100)) fail('INVALID_EXPENSE_CATEGORY_FILTER');
@@ -47,8 +51,4 @@ export function registerClinicExpenseQuery(registry) {
   }));
   return registry;
 }
-function toGregorian(jalali) {
-  // The canonical Host calendar module is the only conversion authority.
-  return jalaliToGregorianIsoDate(jalali);
-}
-import { jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
+function toGregorian(jalali) { return jalaliToGregorianIsoDate(jalali); }
