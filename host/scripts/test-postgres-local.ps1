@@ -43,15 +43,19 @@ try {
   Remove-Item Env:DR_RUN_POSTGRES_TESTS -ErrorAction SilentlyContinue
   Remove-Item Env:DR_PG_DISPOSABLE_CONFIRM -ErrorAction SilentlyContinue
 
-  Write-Host ([Environment]::NewLine + '[1/3] Syntax and configuration checks')
+  Write-Host ([Environment]::NewLine + '[1/4] Syntax and configuration checks')
   & npm run check
   if ($LASTEXITCODE -ne 0) { throw 'Host syntax/configuration checks failed.' }
 
-  Write-Host ([Environment]::NewLine + '[2/3] Unit tests')
+  Write-Host ([Environment]::NewLine + '[2/4] Windows service wrapper and installer syntax (no service installation)')
+  & npm run check:windows-service
+  if ($LASTEXITCODE -ne 0) { throw 'Windows Host service source checks failed.' }
+
+  Write-Host ([Environment]::NewLine + '[3/4] Unit tests')
   & npm test
   if ($LASTEXITCODE -ne 0) { throw 'Host unit tests failed.' }
 
-  Write-Host ([Environment]::NewLine + '[3/3] PostgreSQL 18 integration tests (disposable database only)')
+  Write-Host ([Environment]::NewLine + '[4/4] PostgreSQL 18 integration tests (disposable database only)')
   $env:DR_RUN_POSTGRES_TESTS = '1'
   $env:DR_PG_DISPOSABLE_CONFIRM = 'YES'
   & npm run test:postgres
