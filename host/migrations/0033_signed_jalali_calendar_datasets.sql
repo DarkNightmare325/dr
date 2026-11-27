@@ -1,7 +1,7 @@
 -- Signed, versioned annual Jalali calendar datasets. Events are immutable per dataset revision.
 INSERT INTO dr.permission_catalogue (permission_id, description, assignable, catalogue_version) VALUES
 ('calendar.events.view', 'مشاهده تعطیلات و مناسبت‌های تقویم شمسی — View Jalali calendar events.', TRUE, 'v0.7'),
-('calendar.dataset.refresh', 'دریافت و به‌روزرسانی تقویم رسمی شمسی — Download and install a signed annual calendar.', TRUE, 'v0.7')
+('calendar.dataset.refresh', 'دریافت و به‌روزرسانی تقویم رسمی شمسی — Download and install a signed annual calendar.', FALSE, 'v0.7')
 ON CONFLICT (permission_id) DO NOTHING;
 
 CREATE TABLE dr.calendar_dataset_versions (
