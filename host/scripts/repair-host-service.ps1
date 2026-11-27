@@ -11,6 +11,7 @@ $hostLog = Join-Path $env:ProgramData 'DR Clinic\Host\Logs\host-service.log'
 $hostDirectory = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $wrapperSource = Join-Path $hostDirectory 'service\DRClinicHostService.cs'
 $installerSource = Join-Path $hostDirectory 'service\HostServiceInstaller.cs'
+$nodeRuntimeInstaller = Join-Path $hostDirectory 'scripts\install-host-node-runtime.ps1'
 
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -25,8 +26,9 @@ if (-not (Test-Path -LiteralPath (Join-Path $env:ProgramData 'DR Clinic\Host\Tls
   throw 'The existing protected Host TLS identity is missing. Repair will not create or replace certificates.'
 }
 if (-not (Test-Path -LiteralPath $wrapperSource -PathType Leaf) -or
-    -not (Test-Path -LiteralPath $installerSource -PathType Leaf)) {
-  throw 'The current Windows service source files are incomplete.'
+    -not (Test-Path -LiteralPath $installerSource -PathType Leaf) -or
+    -not (Test-Path -LiteralPath $nodeRuntimeInstaller -PathType Leaf)) {
+  throw 'The current Windows service source files or pinned Node runtime installer are incomplete.'
 }
 
 $installed = Get-CimInstance Win32_Service -Filter "Name='$serviceName'"
@@ -47,6 +49,10 @@ if ($service.Status -ne 'Stopped') {
     throw 'The Host service did not stop; repair did not replace its executable.'
   }
 }
+
+# Node.js 26 on Windows has a known OpenSSL CSPRNG initialization regression.
+# The service uses a checksum-pinned Node 24 LTS runtime; the system Node install is untouched.
+& $nodeRuntimeInstaller -DestinationDirectory (Join-Path $installRoot 'runtime')
 
 $frameworkCandidates = @(
   (Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'),
