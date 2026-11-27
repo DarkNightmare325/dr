@@ -88,7 +88,7 @@ export function registerCalendarCommands(registry) {
     permissionId: id,
     entityType: 'calendar_dataset',
     resource: 'calendar',
-    maxExecutionMs: 20000,
+    maxExecutionMs: 9000,
     assertScope: async ({ actor }) => actor?.isManager === true,
     operation: refreshCalendarDataset,
   }));
