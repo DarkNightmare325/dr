@@ -232,6 +232,19 @@ async function createTariffLine({ client, actor, payload }) {
   const allowed = ['tariffVersionId', 'tariffType', 'serviceCode', 'serviceName', 'freePriceRial', 'contractPriceRial', 'insurerShareRial', 'insurerSharePercent', 'patientShareRial', 'patientSharePercent', 'lineMetadata'];
   for (const k of Object.keys(payload)) if (!allowed.includes(k)) fail('UNEXPECTED_TARIFF_LINE_FIELD');
   const versionId = uuid(payload.tariffVersionId, 'INVALID_TARIFF_VERSION_ID');
+  const type = text(payload.tariffType, 'INVALID_TARIFF_TYPE', 80);
+  const code = text(payload.serviceCode, 'INVALID_SERVICE_CODE', 80);
+  const name = text(payload.serviceName, 'INVALID_SERVICE_NAME', 240);
+  const prices = [
+    rial(payload.freePriceRial, 'INVALID_FREE_PRICE'),
+    rial(payload.contractPriceRial, 'INVALID_CONTRACT_PRICE'),
+    rial(payload.insurerShareRial, 'INVALID_INSURER_SHARE'),
+    percent(payload.insurerSharePercent, 'INVALID_INSURER_PERCENT'),
+    rial(payload.patientShareRial, 'INVALID_PATIENT_SHARE'),
+    percent(payload.patientSharePercent, 'INVALID_PATIENT_PERCENT'),
+  ];
+  if (prices.every((x) => x === null)) fail('TARIFF_LINE_AMOUNT_REQUIRED');
+  const metadata = text(payload.lineMetadata, 'INVALID_TARIFF_LINE_METADATA', 1000, false);
   const versionIdentity = await client.query(
     'SELECT v.insurer_id::text AS insurer_id,v.contract_id::text AS contract_id FROM dr.tariff_versions v '+
     'JOIN dr.insurers i ON i.id=v.insurer_id LEFT JOIN dr.insurance_contracts c ON c.id=v.contract_id '+
@@ -240,7 +253,7 @@ async function createTariffLine({ client, actor, payload }) {
     'AND ($2::boolean OR EXISTS (SELECT 1 FROM dr.user_insurer_scope_grants s WHERE s.user_id=$3::uuid AND s.insurer_id=v.insurer_id))',
     [versionId,actor?.isManager===true,actor?.userId??null],
   );
-  if (versionIdentity.rowCount !== 1) fail('DRAFT_TARIFF_VERSION_NOT_FOUND', 404);
+  if (versionIdentity.rowCount !== 1 || !versionIdentity.rows?.[0]) fail('DRAFT_TARIFF_VERSION_NOT_FOUND', 404);
   if(versionIdentity.rows[0].contract_id!==null){
     const contract=await client.query(
       "SELECT id FROM dr.insurance_contracts WHERE id=$1::uuid AND insurer_id=$2::uuid AND status='active' FOR SHARE",
@@ -259,19 +272,6 @@ async function createTariffLine({ client, actor, payload }) {
     [versionId,versionIdentity.rows[0].insurer_id,actor?.isManager===true,actor?.userId??null],
   );
   if(versionLock.rowCount!==1)fail('DRAFT_TARIFF_VERSION_NOT_FOUND',404);
-  const type = text(payload.tariffType, 'INVALID_TARIFF_TYPE', 80);
-  const code = text(payload.serviceCode, 'INVALID_SERVICE_CODE', 80);
-  const name = text(payload.serviceName, 'INVALID_SERVICE_NAME', 240);
-  const prices = [
-    rial(payload.freePriceRial, 'INVALID_FREE_PRICE'),
-    rial(payload.contractPriceRial, 'INVALID_CONTRACT_PRICE'),
-    rial(payload.insurerShareRial, 'INVALID_INSURER_SHARE'),
-    percent(payload.insurerSharePercent, 'INVALID_INSURER_PERCENT'),
-    rial(payload.patientShareRial, 'INVALID_PATIENT_SHARE'),
-    percent(payload.patientSharePercent, 'INVALID_PATIENT_PERCENT'),
-  ];
-  if (prices.every((x) => x === null)) fail('TARIFF_LINE_AMOUNT_REQUIRED');
-  const metadata = text(payload.lineMetadata, 'INVALID_TARIFF_LINE_METADATA', 1000, false);
   const id = randomUUID();
   try {
     const result = await client.query(

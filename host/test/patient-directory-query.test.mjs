@@ -55,7 +55,7 @@ test('patient directory uses bounded keyset paging and a minimal non-clinical pr
   });
 
   assert.equal(calls.length, 1);
-  assert.match(calls[0].sql, /ORDER BY file_number ASC, id ASC LIMIT \$6/);
+  assert.match(calls[0].sql, /ORDER BY file_number ASC, id ASC LIMIT \$8/);
   assert.match(calls[0].sql, /strpos\(COALESCE\(national_id_normalized/);
   assert.match(calls[0].sql, /mobile_search/);
   assert.match(calls[0].sql, /phone_search/);

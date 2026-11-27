@@ -20,8 +20,9 @@ function clientFor({ version = '4', current = [], onMutation = () => {} } = {}) 
   return {
     calls,
     async query(sql, values = []) {
-      const query = String(sql).replace(/\\s+/g, ' ').trim();
+      const query = String(sql).replace(/\s+/g, ' ').trim();
       calls.push({ query, values });
+      if (query.includes('pg_advisory_xact_lock')) return { rowCount: 1, rows: [] };
       if (query.includes('FROM dr.users WHERE')) {
         return { rowCount: 1, rows: [{ user_id: TARGET, is_manager: false }] };
       }
@@ -138,6 +139,7 @@ test('rejects a catalogue response whose IDs differ from the requested preset', 
   const client = {
     async query(sql, values = []) {
       const query = String(sql);
+      if (query.includes('pg_advisory_xact_lock')) return { rowCount: 1, rows: [] };
       if (query.includes('FROM dr.users WHERE')) return { rowCount: 1, rows: [{ user_id: TARGET, is_manager: false }] };
       if (query.includes('FROM dr.user_permission_set_versions')) return { rowCount: 1, rows: [{ version: '1' }] };
       if (query.startsWith('SELECT permission_id FROM dr.user_permission_grants')) return { rowCount: 0, rows: [] };
@@ -160,6 +162,7 @@ test('rejects non-assignable catalogue entries', async () => {
   const client = {
     async query(sql, values = []) {
       const query = String(sql);
+      if (query.includes('pg_advisory_xact_lock')) return { rowCount: 1, rows: [] };
       if (query.includes('FROM dr.users WHERE')) return { rowCount: 1, rows: [{ user_id: TARGET, is_manager: false }] };
       if (query.includes('FROM dr.user_permission_set_versions')) return { rowCount: 1, rows: [{ version: '1' }] };
       if (query.startsWith('SELECT permission_id FROM dr.user_permission_grants')) return { rowCount: 0, rows: [] };
@@ -199,6 +202,7 @@ test('stale permission version blocks preset before grant mutations', async () =
   const client = {
     async query(sql) {
       const query = String(sql);
+      if (query.includes('pg_advisory_xact_lock')) return { rowCount: 1, rows: [] };
       if (query.includes('FROM dr.users WHERE')) return { rowCount: 1, rows: [{ user_id: TARGET, is_manager: false }] };
       if (query.includes('FROM dr.user_permission_set_versions')) return { rowCount: 1, rows: [{ version: '9' }] };
       throw new Error('No grant mutation expected');

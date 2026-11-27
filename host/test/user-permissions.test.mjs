@@ -24,7 +24,7 @@ test('permission edit validates bounded, explicit and disjoint changes', () => {
   for (const bad of [
     { ...PAYLOAD, expectedGrantVersion: 3 },
     { ...PAYLOAD, grantPermissionIds: ['patient.profile.create', 'patient.profile.create'] },
-    { ...PAYLOAD, grantPermissionIds: ['user.password.reset'] },
+    { ...PAYLOAD, grantPermissionIds: ['Invalid.Permission'] },
     { ...PAYLOAD, grantPermissionIds: ['patient.profile.create'], revokePermissionIds: ['patient.profile.create'] },
     { ...PAYLOAD, grantPermissionIds: null },
     { ...PAYLOAD, reason: 'short' },

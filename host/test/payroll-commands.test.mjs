@@ -284,7 +284,7 @@ test('staff shift correction is append-only and cannot alter an issued payroll p
   const calls = [];
   const client = { query: async (sql, params) => {
     calls.push({ sql, params });
-    if (sql.includes('FROM dr.staff_shifts WHERE')) return {
+    if (sql.includes('FROM dr.staff_shifts sh WHERE')) return {
       rowCount: 1, rows: [{ id: shiftId, work_date_gregorian: '2026-03-21' }],
     };
     if (sql.includes('FROM dr.payroll_periods')) return { rowCount: 0, rows: [] };
@@ -297,7 +297,7 @@ test('staff shift correction is append-only and cannot alter an issued payroll p
   assert.equal(result.replacementRequired, true);
   assert.ok(calls.at(-1).sql.includes('INSERT INTO dr.staff_shift_void_events'));
 
-  const lockedClient = { query: async (sql) => sql.includes('FROM dr.staff_shifts WHERE')
+  const lockedClient = { query: async (sql) => sql.includes('FROM dr.staff_shifts sh WHERE')
     ? { rowCount: 1, rows: [{ id: shiftId, work_date_gregorian: '2026-03-21' }] }
     : { rowCount: 1, rows: [{}] } };
   await assert.rejects(command.operation({

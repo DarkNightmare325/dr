@@ -95,7 +95,7 @@ test('patient create allocates the next file number transactionally and returns 
           rows: [{
             patient_id: values[0],
             file_number: values[1],
-            registration_date_jalali: values[19],
+            registration_date_jalali: values[20],
             first_name: values[3],
             last_name: values[4],
           }],

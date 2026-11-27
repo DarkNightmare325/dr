@@ -8,7 +8,7 @@ const matrixUrl = new URL('../../docs/architecture/postgresql-rewrite/42-canonic
 
 test('retired permission aliases are explicitly non-assignable after canonical remapping', async () => {
   const migrationUrl = new URL('../migrations/0058_retire_legacy_permission_aliases.sql', import.meta.url);
-  const migration = await readFile(migrationUrl, 'utf8');
+  const migration = (await readFile(migrationUrl, 'utf8')).replace(/\r\n/g, '\n');
   assert.match(migration, /SET assignable = FALSE/);
   for (const id of [
     'insurance.referral.directory.view',
@@ -63,7 +63,7 @@ test('canonical access matrix has 178 ordered, unique operation IDs with exact p
 
 test('HR profile-write grants remain non-assignable until per-staff resource scopes exist', async () => {
   const migrationUrl = new URL('../migrations/0059_hr_profile_writes_manager_only.sql', import.meta.url);
-  const migration = await readFile(migrationUrl, 'utf8');
+  const migration = (await readFile(migrationUrl, 'utf8')).replace(/\r\n/g, '\n');
   assert.match(migration, /SET assignable = FALSE/);
   for (const id of ['staff.profile.create', 'staff.profile.edit', 'staff.profile.deactivate']) {
     assert.ok(migration.includes("'" + id + "'"), 'HR write permission must remain Manager-only: ' + id);
@@ -72,7 +72,7 @@ test('HR profile-write grants remain non-assignable until per-staff resource sco
 
 test('staff row-scope migration creates an immutable, versioned staff-grant relation', async () => {
   const migrationUrl = new URL('../migrations/0060_user_staff_resource_scopes.sql', import.meta.url);
-  const migration = await readFile(migrationUrl, 'utf8');
+  const migration = (await readFile(migrationUrl, 'utf8')).replace(/\r\n/g, '\n');
   assert.match(migration, /CREATE TABLE dr\.user_staff_scope_grants/);
   assert.match(migration, /REFERENCES dr\.staff_members\(id\)/);
   assert.match(migration, /dr\.validate_user_resource_scope_grant/);
@@ -83,7 +83,7 @@ test('staff row-scope migration creates an immutable, versioned staff-grant rela
 
 test('staff edit/deactivate permissions are reopened only after staff row scopes exist', async () => {
   const migrationUrl = new URL('../migrations/0061_enable_scoped_staff_profile_writes.sql', import.meta.url);
-  const migration = await readFile(migrationUrl, 'utf8');
+  const migration = (await readFile(migrationUrl, 'utf8')).replace(/\r\n/g, '\n');
   assert.match(migration, /assignable = TRUE/);
   assert.match(migration, /staff\.profile\.edit/);
   assert.match(migration, /staff\.profile\.deactivate/);
@@ -93,7 +93,7 @@ test('staff edit/deactivate permissions are reopened only after staff row scopes
 
 test('clinic-wide payroll period operations are present but non-assignable', async () => {
   const migrationUrl = new URL('../migrations/0062_payroll_period_operations_manager_only.sql', import.meta.url);
-  const migration = await readFile(migrationUrl, 'utf8');
+  const migration = (await readFile(migrationUrl, 'utf8')).replace(/\r\n/g, '\n');
   assert.match(migration, /payroll\.period\.create/);
   assert.match(migration, /payroll\.period\.manage/);
   assert.match(migration, /assignable = FALSE/);
@@ -101,7 +101,7 @@ test('clinic-wide payroll period operations are present but non-assignable', asy
 
 test('inventory migration creates append-only movements and separates quantity projection privileges', async () => {
   const migrationUrl = new URL('../migrations/0063_inventory_ledger_and_balance_projection.sql', import.meta.url);
-  const migration = await readFile(migrationUrl, 'utf8');
+  const migration = (await readFile(migrationUrl, 'utf8')).replace(/\r\n/g, '\n');
   assert.match(migration, /CREATE TABLE dr\.inventory_items/);
   assert.match(migration, /CREATE TABLE dr\.inventory_movements/);
   assert.match(migration, /CREATE TABLE dr\.inventory_balance_projections/);
@@ -129,7 +129,7 @@ test('inventory operations are independently registered in their dedicated comma
 
 test('inventory migration preserves an append-only ledger and a separate stock projection', async () => {
   const migrationUrl = new URL('../migrations/0063_inventory_ledger_and_balance_projection.sql', import.meta.url);
-  const migration = await readFile(migrationUrl, 'utf8');
+  const migration = (await readFile(migrationUrl, 'utf8')).replace(/\r\n/g, '\n');
   assert.match(migration, /CREATE TABLE dr\.inventory_items/);
   assert.match(migration, /CREATE TABLE dr\.inventory_movements/);
   assert.match(migration, /CREATE TABLE dr\.inventory_balance_projections/);
@@ -172,7 +172,7 @@ test('insurance contract terms are append-only and tariff edit SQL privileges ar
 
 test('insurance migration uses valid PL/pgSQL delimiters and labels legacy contract baselines', async () => {
   const migrationUrl = new URL('../migrations/0064_insurance_contract_and_tariff_edit_privileges.sql', import.meta.url);
-  const migration = await readFile(migrationUrl, 'utf8');
+  const migration = (await readFile(migrationUrl, 'utf8')).replace(/\r\n/g, '\n');
   assert.match(migration, /CREATE FUNCTION dr\.validate_draft_tariff_line_edit\(\)[\s\S]*?RETURNS TRIGGER LANGUAGE plpgsql AS \$\$[\s\S]*?END;\n\$\$;/);
   assert.doesNotMatch(migration, /RETURNS TRIGGER LANGUAGE plpgsql AS \$(?:\n|;)/);
   assert.match(migration, /baselineCapturedByMigration/);

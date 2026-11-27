@@ -35,7 +35,7 @@ test('staff create normalizes Persian national ID and Jalali date',async()=>{
 test('staff create rejects duplicate and invalid national IDs',async()=>{
  const duplicate={query:async()=>({rowCount:1,rows:[{}]})};
  await assert.rejects(commands().get('staff.profile.create').operation({client:duplicate,actor,
-  payload:{operation:'create',fullName:'نمونه',nationalId:'00123456789',positionCode:'assistant'}}),{code:'DUPLICATE_STAFF_NATIONAL_ID'});
+  payload:{operation:'create',fullName:'نمونه',nationalId:'1234567891',positionCode:'assistant'}}),{code:'DUPLICATE_STAFF_NATIONAL_ID'});
  await assert.rejects(commands().get('staff.profile.create').operation({client:duplicate,actor,
   payload:{operation:'create',fullName:'نمونه',nationalId:'1111111111',positionCode:'assistant'}}),{code:'INVALID_STAFF_NATIONAL_ID'});
 });

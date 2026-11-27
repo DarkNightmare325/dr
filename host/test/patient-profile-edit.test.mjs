@@ -55,7 +55,7 @@ test('edit rejects malformed target and maps duplicate national identity to conf
     (error) => error.code === 'INVALID_PATIENT_ID',
   );
   await assert.rejects(
-    editPatientProfile({ client, payload: { patientId, nationalId: '0012345678' } }),
+    editPatientProfile({ client, actor: { isManager: true }, payload: { patientId, nationalId: '0012345678' } }),
     (error) => error.code === 'PATIENT_NATIONAL_ID_EXISTS' && error.status === 409,
   );
 });

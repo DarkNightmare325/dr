@@ -37,7 +37,7 @@ test('doctor commission query returns net allocated payments, rate history and p
     if(sql.includes('FROM dr.doctor_commission_accruals a')) return {rows:[{
       accrual_id:accrualId,doctor_staff_id:doctorId,doctor_name:'دکتر نمونه',bucket_code:'insurance',
       period_key:'1405-02',basis_amount_rial:'100000',applied_rate:'20.00',
-      calculated_amount_rial:'20000',paid_amount_rial:'5000',source_version:'v1',
+      calculated_amount_rial:'20000',paid_amount_rial:'5000',outstanding_amount_rial:'15000',source_version:'v1',
       created_at_utc:'2026-11-27T10:00:00Z',
     }]};
     if(sql.includes('FROM dr.doctor_commission_rate_history r')) return {rows:[{

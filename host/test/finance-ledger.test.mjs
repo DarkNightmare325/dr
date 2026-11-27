@@ -67,6 +67,7 @@ test('patient payment allocates FIFO and preserves excess as advance credit', as
     payload: { patientId, amountRial: '900', method: 'card', reference: 'POS-1' },
     client: { query: async (sql, params) => {
       if (sql.includes('SELECT id FROM dr.patients')) return { rowCount: 1, rows: [{ id: patientId }] };
+      if (sql.includes('SELECT id FROM dr.finance_ledger_entries')) return { rowCount: 0, rows: [] };
       if (sql.includes('INSERT INTO dr.finance_ledger_entries')) return { rowCount: 1, rows: [{ id: params[0] }] };
       if (sql.includes('SELECT e.id::text AS id')) return { rowCount: 1, rows: [{ id: treatmentId, amount_rial: '500', allocated: '100' }] };
       if (sql.includes('INSERT INTO dr.finance_payment_allocations')) inserts.push(params);
@@ -95,7 +96,7 @@ test('pre-existing advance credit is allocated automatically when a treatment is
   const registry = registerFinanceCommands(new Map());
   const allocations = [];
   const result = await registry.get('finance.treatment.post').operation({
-    actor: { userId: actorId, isManager: true }, payload: { treatmentId, patientAmountRial: '500' },
+    actor: { userId: actorId, isManager: true }, payload: { treatmentId, grossAmountRial: '500', patientShareBeforeDiscountRial: '500' },
     client: { query: async (sql, params) => {
       if (sql.includes('FROM dr.treatment_events')) return { rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'A', status: 'performed', performed_service_name_snapshot: 'درمان' }] };
       if (sql.includes('FROM dr.patients')) return { rowCount: 1, rows: [{ id: patientId }] };
@@ -273,8 +274,10 @@ test('insurer settlement business date reconciliation is manager-only and append
   const calls=[];
   const client={query:async(sql,params)=>{
     calls.push({sql,params});
+    if(sql.includes('pg_advisory_xact_lock')) return {rowCount:1,rows:[]};
     if(sql.includes('FROM dr.insurer_settlements')) return {rowCount:1,rows:[{id:settlementId,insurer_id:'523e4567-e89b-12d3-a456-426614174000',original_date:null}]};
     if(sql.includes('FROM dr.insurer_settlement_date_reconciliations')) return {rowCount:0,rows:[]};
+    if(sql.includes('FROM dr.doctor_commission_accruals')) return {rowCount:0,rows:[]};
     return {rowCount:1,rows:[]};
   }};
   const result=await command.operation({client,actor:{userId:actorId,displayName:'مدیر',isManager:true},payload:{
@@ -341,6 +344,7 @@ test('ordinary insurer operator may reconcile only an assigned insurer settlemen
 
   let businessWrites = 0;
   const deniedClient = { query: async (sql) => {
+    if (String(sql).includes('pg_advisory_xact_lock')) return { rowCount: 1, rows: [] };
     if (String(sql).includes('FROM dr.insurer_settlements')) return { rowCount: 1, rows: [{ id: settlementId, insurer_id: insurerId, original_date: null }] };
     if (String(sql).includes('user_insurer_scope_grants')) return { rowCount: 1, rows: [{ allowed: false }] };
     businessWrites += 1;

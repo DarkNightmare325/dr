@@ -10,7 +10,7 @@ function decodeCursor(value) {
     const cursor = JSON.parse(json);
     if (Buffer.from(json, 'utf8').toString('base64url') !== value
       || !cursor || Object.keys(cursor).sort().join(',') !== 'id,periodKey,revision,staffId'
-      || !/^\d{4}-\d{2}$/.test(cursor.periodKey) || !Number.isSafeInteger(cursor.revision)
+      || !/^\d{4}-(0[1-9]|1[0-2])$/.test(cursor.periodKey) || !Number.isSafeInteger(cursor.revision)
       || cursor.revision < 1 || !UUID.test(cursor.id) || !UUID.test(cursor.staffId)) throw new Error();
     return cursor;
   } catch { invalid('INVALID_PAYROLL_STATEMENT_CURSOR'); }
@@ -33,7 +33,7 @@ export function registerPayrollStatementQuery(registry) {
         || Object.keys(criteria).some((key) => !['periodKey', 'staffId'].includes(key))) invalid('INVALID_PAYROLL_STATEMENT_QUERY');
       const periodKey = criteria.periodKey ?? null;
       const staffId = criteria.staffId ?? null;
-      if (periodKey !== null && (typeof periodKey !== 'string' || !/^\d{4}-\d{2}$/.test(periodKey))) invalid('INVALID_PAYROLL_PERIOD_KEY');
+      if (periodKey !== null && (typeof periodKey !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(periodKey))) invalid('INVALID_PAYROLL_PERIOD_KEY');
       if (staffId !== null && (typeof staffId !== 'string' || !UUID.test(staffId))) invalid('INVALID_PAYROLL_STAFF_ID');
       const cursor = decodeCursor(page.cursor);
       const result = await client.query(

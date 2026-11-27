@@ -14,7 +14,7 @@ test('payroll schema migration uses append-only history and Rial integer amounts
   assert.match(sql, /GRANT INSERT, UPDATE \(status, issued_by_user_id, issued_at_utc\) ON TABLE dr\.payroll_periods/);
   assert.doesNotMatch(sql, /amount_rial NUMERIC|amount_rial DOUBLE PRECISION|amount_rial REAL/);
   const commissions = await readFile(resolve(here, '../migrations/0040_doctor_commission_ledger.sql'), 'utf8');
-  assert.match(commissions, /CREATE TABLE dr\\.doctor_commission_accruals/);
-  assert.match(commissions, /CREATE TABLE dr\\.doctor_commission_payment_allocations/);
+  assert.match(commissions, /CREATE TABLE dr\.doctor_commission_accruals/);
+  assert.match(commissions, /CREATE TABLE dr\.doctor_commission_payment_allocations/);
   assert.match(commissions, /COMMISSION_HISTORY_IS_APPEND_ONLY/);
 });

@@ -36,7 +36,7 @@ function decimal(value,code,{allowZero=true}={}){
   return {sql:(BigInt(whole).toString()+'.'+(fraction+'000').slice(0,3)),milli};
 }
 function dbMilli(value,code){
-  if(typeof value!=='string'||!/^(?:0|[1-9][0-9]{0,14})(?:\\.[0-9]{1,3})?$/.test(value))fail(code,500);
+  if(typeof value!=='string'||!/^(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,3})?$/.test(value))fail(code,500);
   const [whole,fraction='']=value.split('.');
   return BigInt(whole)*1000n+BigInt((fraction+'000').slice(0,3));
 }

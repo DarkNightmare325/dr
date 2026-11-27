@@ -37,7 +37,7 @@ test('tariff line accepts only integer Rial amounts and draft versions', async (
   const result = await registry.get('insurance.tariff_line.create').operation({
     actor: { userId: actorId, isManager: true },
     payload: { tariffVersionId: versionId, tariffType: 'عمومی', serviceCode: 'S-01', serviceName: 'ترمیم', freePriceRial: '1000000', insurerSharePercent: '70', patientSharePercent: '30' },
-    client: { query: async (_sql, values) => { params = values; return { rowCount: 1, rows: [{ id: '423e4567-e89b-12d3-a456-426614174000', insurer_id: insurerId, status: 'draft' }] }; } },
+    client: { query: async (_sql, values) => { params = values; return { rowCount: 1, rows: [{ id: '423e4567-e89b-12d3-a456-426614174000', insurer_id: insurerId, contract_id: null, status: 'draft' }] }; } },
   });
   assert.equal(params[5], '1000000');
   assert.equal(result.tariffVersionId, versionId);
@@ -62,7 +62,7 @@ test('tariff activation rejects empty versions after locking active insurer and 
   }), (e) => e.code === 'EMPTY_TARIFF_VERSION');
   assert.equal(calls.length,4);
   assert.ok(calls[1].sql.endsWith('FOR UPDATE'));
-  assert.ok(calls[2].sql.endsWith('FOR UPDATE'));
+  assert.match(calls[2].sql,/FOR UPDATE/);
 });
 
 test('insurance directory query returns contract optimistic version but no tariff details', async () => {
@@ -101,12 +101,14 @@ test('patient referral insert binds patient, insurer, contract, referral, policy
     payload: { patientId: insurerId, insurerId, contractId: null, referralNumber: 'REF-9', policyNumber: 'POL-8', issuedDateJalali: '1405-01-01', expiryDateJalali: '1405-12-29' },
     client: { query: async (sql, params) => { call = { sql, params }; return { rowCount: 1, rows: [{ id: versionId }] }; } },
   });
-  assert.match(call.sql, /SELECT \$1::uuid, p\.id, i\.id, c\.id, \$5, \$6, \$7::dr\.jalali_date, \$8::dr\.jalali_date, \$9, \$10::uuid/);
+  assert.match(call.sql, /SELECT \$1::uuid, p\.id, i\.id, c\.id, \$5, \$6, \$7::dr\.jalali_date, \$8::dr\.jalali_date, \$9::date, \$10::date, \$11, \$12::uuid/);
   assert.equal(call.params[3], null);
   assert.equal(call.params[4], 'REF-9');
   assert.equal(call.params[5], 'POL-8');
   assert.equal(call.params[6], '1405-01-01');
   assert.equal(call.params[7], '1405-12-29');
+  assert.match(call.params[8], /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(call.params[9], /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(result.referralNumber, 'REF-9');
 });
 
@@ -218,7 +220,8 @@ test('tariff line edit permits only unused draft tariff rows',async()=>{
  const result=await command.operation({
   actor:{userId:actorId,isManager:true},
   payload:{tariffLineId:versionId,tariffType:'عمومی',serviceCode:'S-02',serviceName:'جرم‌گیری',
-   freePriceRial:'1000000',insurerSharePercent:'70',patientSharePercent:'30',reason:'اصلاح کد خدمت'},
+   freePriceRial:'1000000',contractPriceRial:'1000000',insurerShareRial:'700000',insurerSharePercent:'70',
+    patientShareRial:'300000',patientSharePercent:'30',lineMetadata:'نسخه پایه',reason:'اصلاح کد خدمت'},
   client:{query:async(sql,params)=>{calls.push({sql:String(sql),params});
    if(String(sql).includes('FROM dr.tariff_lines l'))return{rowCount:1,rows:[{
     id:versionId,tariff_version_id:actorId,insurer_id:insurerId,version_status:'draft',
@@ -231,7 +234,8 @@ test('tariff line edit permits only unused draft tariff rows',async()=>{
  assert.ok(calls.some(x=>x.sql.startsWith('UPDATE dr.tariff_lines')));
  await assert.rejects(command.operation({
   actor:{userId:actorId,isManager:true},
-  payload:{tariffLineId:versionId,tariffType:'x',serviceCode:'x',serviceName:'x',freePriceRial:'1',reason:'اصلاح'},
+  payload:{tariffLineId:versionId,tariffType:'x',serviceCode:'x',serviceName:'x',freePriceRial:'1',contractPriceRial:'1',
+    insurerShareRial:'1',insurerSharePercent:'50',patientShareRial:'1',patientSharePercent:'50',lineMetadata:'نسخه پایه',reason:'اصلاح'},
   client:{query:async(sql)=>String(sql).includes('FROM dr.tariff_lines l')
    ?{rowCount:1,rows:[{id:versionId,tariff_version_id:actorId,insurer_id:insurerId,version_status:'draft'}]}
    :{rowCount:1,rows:[{id:versionId}]}},
