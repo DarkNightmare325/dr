@@ -147,14 +147,14 @@ export async function runFirstManagerBootstrap({
     let result;
     try {
       result = await bootstrapFirstManager(pool, {
-      username: visible.username,
-      displayName: visible.displayName,
-      password,
-      timeZone: 'Asia/Tehran',
-      deviceName: visible.deviceName,
-      deviceId,
-      publicKeyPem: savedKey.publicKeyPem,
-      privateKeyPem: keyPair.privateKeyPem,
+        username: visible.username,
+        displayName: visible.displayName,
+        password,
+        timeZone: 'Asia/Tehran',
+        deviceName: visible.deviceName,
+        deviceId,
+        publicKeyPem: savedKey.publicKeyPem,
+        privateKeyPem: keyPair.privateKeyPem,
       });
     } catch (error) {
       const definitelyNotCommitted = error instanceof IdentityError

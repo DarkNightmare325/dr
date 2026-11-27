@@ -689,14 +689,14 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       CREATE FUNCTION dr.poc_reject_bootstrap_device_audit()
       RETURNS trigger
       LANGUAGE plpgsql
-      AS $
+      AS $bootstrap$
       BEGIN
         IF NEW.command_id = 'host.bootstrap.first_device' THEN
           RAISE EXCEPTION 'POC injected bootstrap audit failure' USING ERRCODE = 'P0001';
         END IF;
         RETURN NEW;
       END;
-      $;
+      $bootstrap$;
       CREATE TRIGGER poc_reject_bootstrap_device_audit
       BEFORE INSERT ON dr.audit_events
       FOR EACH ROW EXECUTE FUNCTION dr.poc_reject_bootstrap_device_audit();
