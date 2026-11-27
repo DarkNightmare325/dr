@@ -33,7 +33,7 @@ export function registerInsurerReceivablesQuery(registry) {
       const insurerId = criteria.insurerId ?? null;
       if (insurerId !== null && (typeof insurerId !== 'string' || !UUID.test(insurerId))) throw new QueryAuthorizationError('INVALID_INSURER_ID');
       const result = await client.query(
-        "SELECT i.id::text AS insurer_id, i.name AS insurer_name, count(e.id)::integer AS treatment_count, COALESCE(sum(e.amount_rial),0)::text AS receivable_rial FROM dr.insurers i JOIN dr.treatment_events t ON t.insurer_id = i.id JOIN dr.finance_ledger_entries e ON e.treatment_id = t.id AND e.account_type = 'insurer_receivable' WHERE ($1::uuid IS NULL OR i.id = $1::uuid) GROUP BY i.id, i.name ORDER BY i.name, i.id LIMIT $2",
+        "SELECT i.id::text AS insurer_id, i.name AS insurer_name, count(e.id)::integer AS treatment_count, COALESCE(sum(e.amount_rial - COALESCE(a.allocated_rial,0)),0)::text AS receivable_rial FROM dr.insurers i JOIN dr.treatment_events t ON t.insurer_id = i.id JOIN dr.finance_ledger_entries e ON e.treatment_id = t.id AND e.account_type = 'insurer_receivable' LEFT JOIN LATERAL (SELECT sum(sa.amount_rial) AS allocated_rial FROM dr.insurer_settlement_allocations sa WHERE sa.receivable_entry_id = e.id) a ON TRUE WHERE ($1::uuid IS NULL OR i.id = $1::uuid) GROUP BY i.id, i.name ORDER BY i.name, i.id LIMIT $2",
         [insurerId, page.limit],
       );
       return { items: result.rows.map((r) => ({ insurerId: r.insurer_id, insurerName: r.insurer_name, treatmentCount: r.treatment_count, receivableRial: r.receivable_rial })), nextCursor: null };

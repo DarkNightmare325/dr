@@ -140,8 +140,50 @@ async function recordPatientPayment({ client, actor, payload }) {
   }
   return { entityId: id, patientId: payload.patientId, amountRial: amount, allocatedRial: allocatedTotal.toString(), creditRial: remaining.toString(), status: 'recorded' };
 }
+
+async function recordInsurerSettlement({ client, actor, payload }) {
+  object(payload);
+  if (Object.keys(payload).some((k) => !['insurerId','amountRial','method','reference'].includes(k))) fail('UNEXPECTED_INSURER_PAYMENT_FIELD');
+  if (typeof payload.insurerId !== 'string' || !UUID.test(payload.insurerId)) fail('INVALID_INSURER_ID');
+  const amount = rial(payload.amountRial, 'INVALID_PAYMENT_AMOUNT');
+  if (!['cash','card','transfer','other'].includes(payload.method)) fail('INVALID_PAYMENT_METHOD');
+  if (payload.reference !== undefined && payload.reference !== null
+    && (typeof payload.reference !== 'string' || payload.reference.trim().length < 1 || payload.reference.trim().length > 120 || /[\u0000-\u001f\u007f]/.test(payload.reference))) fail('INVALID_PAYMENT_REFERENCE');
+  const reference = payload.reference == null ? null : payload.reference.trim();
+  const insurer = await client.query("SELECT id FROM dr.insurers WHERE id = $1::uuid AND status = 'active' FOR UPDATE", [payload.insurerId]);
+  if (insurer.rowCount !== 1) fail('ACTIVE_INSURER_NOT_FOUND', 404);
+  if (reference !== null) {
+    const duplicate = await client.query('SELECT id FROM dr.insurer_settlements WHERE insurer_id = $1::uuid AND payment_reference = $2 FOR UPDATE', [payload.insurerId, reference]);
+    if (duplicate.rowCount) fail('DUPLICATE_INSURER_PAYMENT_REFERENCE', 409);
+  }
+  const id = randomUUID();
+  await client.query(
+    'INSERT INTO dr.insurer_settlements (id, insurer_id, amount_rial, payment_method, payment_reference, description, created_by_user_id) VALUES ($1::uuid, $2::uuid, $3::bigint, $4, $5, $6, $7::uuid)',
+    [id, payload.insurerId, amount, payload.method, reference, 'تسویه بیمه (' + payload.method + ')' + (reference ? ' - ' + reference : ''), actor.userId],
+  );
+  let remaining = BigInt(amount);
+  let allocatedTotal = 0n;
+  const receivables = await client.query(
+    "SELECT e.id::text AS id, e.amount_rial::text AS amount_rial, COALESCE((SELECT sum(a.amount_rial) FROM dr.insurer_settlement_allocations a WHERE a.receivable_entry_id = e.id),0)::text AS allocated FROM dr.finance_ledger_entries e JOIN dr.treatment_events t ON t.id = e.treatment_id WHERE t.insurer_id = $1::uuid AND e.account_type = 'insurer_receivable' AND e.entry_type = 'treatment_charge' ORDER BY e.created_at_utc, e.id FOR UPDATE OF e",
+    [payload.insurerId],
+  );
+  for (const receivable of receivables.rows) {
+    const due = BigInt(receivable.amount_rial) - BigInt(receivable.allocated);
+    if (due <= 0n || remaining <= 0n) continue;
+    const applied = due < remaining ? due : remaining;
+    await client.query(
+      'INSERT INTO dr.insurer_settlement_allocations (id, settlement_id, receivable_entry_id, amount_rial) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::bigint)',
+      [randomUUID(), id, receivable.id, applied.toString()],
+    );
+    remaining -= applied;
+    allocatedTotal += applied;
+  }
+  return { entityId: id, insurerId: payload.insurerId, amountRial: amount, allocatedRial: allocatedTotal.toString(), unappliedCreditRial: remaining.toString(), status: 'recorded' };
+}
+
 export function registerFinanceCommands(registry) {
   register(registry, 'finance.treatment.post', postTreatment);
   register(registry, 'finance.patient_payment.record', recordPatientPayment);
+  register(registry, 'finance.insurer_payment.record', recordInsurerSettlement);
   return registry;
 }

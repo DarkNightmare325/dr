@@ -9,7 +9,7 @@ const actorId = '323e4567-e89b-12d3-a456-426614174000';
 
 test('finance commands register exact per-user permissions without manager-only scope', async () => {
   const registry = registerFinanceCommands(new Map());
-  for (const id of ['finance.treatment.post','finance.patient_payment.record']) {
+  for (const id of ['finance.treatment.post','finance.patient_payment.record','finance.insurer_payment.record']) {
     assert.equal(registry.get(id).permissionId, id);
     assert.equal(await registry.get(id).assertScope({ actor: { isManager: false } }), true);
   }
@@ -146,4 +146,24 @@ test('duplicate external payment reference is rejected for the same patient', as
       return { rowCount: 0, rows: [] };
     } },
   }), (e) => e.code === 'DUPLICATE_PAYMENT_REFERENCE');
+});
+
+test('insurer settlement allocates FIFO against only that insurer receivables', async () => {
+  const registry = registerFinanceCommands(new Map());
+  const allocations = [];
+  const result = await registry.get('finance.insurer_payment.record').operation({
+    actor: { userId: actorId },
+    payload: { insurerId: patientId, amountRial: '1200', method: 'transfer', reference: 'BANK-9' },
+    client: { query: async (sql, params) => {
+      if (sql.includes('FROM dr.insurers')) return { rowCount: 1, rows: [{ id: patientId }] };
+      if (sql.includes('FROM dr.insurer_settlements WHERE')) return { rowCount: 0, rows: [] };
+      if (sql.includes('INSERT INTO dr.insurer_settlements')) return { rowCount: 1, rows: [{ id: params[0] }] };
+      if (sql.includes('FROM dr.finance_ledger_entries e JOIN dr.treatment_events')) return { rowCount: 1, rows: [{ id: treatmentId, amount_rial: '900', allocated: '100' }] };
+      if (sql.includes('INSERT INTO dr.insurer_settlement_allocations')) allocations.push(params);
+      return { rowCount: 1, rows: [] };
+    } },
+  });
+  assert.equal(allocations[0][3], '800');
+  assert.equal(result.allocatedRial, '800');
+  assert.equal(result.unappliedCreditRial, '400');
 });
