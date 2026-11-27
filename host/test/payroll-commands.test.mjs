@@ -93,3 +93,80 @@ test('employee payroll payment prevents overpayment and rejects unexpected field
     payload: { statementId, amountRial: '1', paymentMethod: 'cash', paymentDateJalali: '1405-01-15', isManager: true },
   }), { code: 'UNEXPECTED_PAYROLL_PAYMENT_FIELD' });
 });
+
+
+test('payroll issuance creates immutable statements with exact Rial arithmetic and shift assignment units', async () => {
+  const calls = [];
+  const client = {
+    query: async (sql, params) => {
+      calls.push({ sql, params });
+      if (sql.includes('FROM dr.payroll_periods')) return {
+        rowCount: 1, rows: [{
+          id: '33333333-3333-4333-8333-333333333333', period_key: '1405-01',
+          start_jalali: '1405-01-01', end_jalali: '1405-01-31',
+          start_gregorian: '2026-03-21', end_gregorian: '2026-04-20', status: 'draft',
+        }],
+      };
+      if (sql.includes('FROM dr.staff_members s')) return {
+        rowCount: 2, rows: [
+          {
+            staff_id: '44444444-4444-4444-8444-444444444444', full_name: 'کارمند ماهانه',
+            position_code: 'reception', compensation_id: '55555555-5555-4555-8555-555555555555',
+            compensation_model: 'monthly', base_amount_rial: '500000', hourly_amount_rial: '10000',
+            per_shift_amount_rial: '0', overtime_multiplier: '1.400',
+            effective_from_jalali: '1404-12-01', shift_count: '20', shift_units: '20',
+            worked_minutes: '9600', overtime_minutes: '60', additions: '20000', deductions: '10000',
+          },
+          {
+            staff_id: '66666666-6666-4666-8666-666666666666', full_name: 'دستیار دوپزشک',
+            position_code: 'assistant', compensation_id: '77777777-7777-4777-8777-777777777777',
+            compensation_model: 'per_shift', base_amount_rial: '0', hourly_amount_rial: '0',
+            per_shift_amount_rial: '100000', overtime_multiplier: '1.400',
+            effective_from_jalali: '1404-12-01', shift_count: '1', shift_units: '2',
+            worked_minutes: '480', overtime_minutes: '0', additions: '0', deductions: '0',
+          },
+        ],
+      };
+      return { rowCount: 1, rows: [] };
+    },
+  };
+  const command = registry().get('payroll.period.issue');
+  const result = await command.operation({ client, actor, payload: { periodKey: '1405-01' } });
+  assert.equal(result.status, 'issued');
+  assert.equal(result.statementCount, 2);
+  const inserts = calls.filter((call) => call.sql.includes('INSERT INTO dr.payroll_statements'));
+  assert.equal(inserts.length, 2);
+  assert.equal(inserts[0].params[9], '524000');
+  assert.equal(inserts[0].params[10], '10000');
+  assert.equal(inserts[0].params[11], '514000');
+  assert.equal(inserts[1].params[11], '200000');
+  assert.equal(JSON.parse(inserts[1].params[7]).paidShiftUnits, 2);
+  assert.ok(calls.some((call) => call.sql.includes("UPDATE dr.payroll_periods SET status='issued'")));
+});
+
+test('payroll issuance fails closed for missing compensation or commission-based staff', async () => {
+  const period = {
+    id: '33333333-3333-4333-8333-333333333333', period_key: '1405-01',
+    start_jalali: '1405-01-01', end_jalali: '1405-01-31',
+    start_gregorian: '2026-03-21', end_gregorian: '2026-04-20', status: 'draft',
+  };
+  const command = registry().get('payroll.period.issue');
+  const missing = { query: async (sql) => sql.includes('FROM dr.payroll_periods')
+    ? { rowCount: 1, rows: [period] }
+    : { rowCount: 1, rows: [{ compensation_id: null, compensation_model: null }] } };
+  await assert.rejects(command.operation({ client: missing, actor, payload: { periodKey: '1405-01' } }), {
+    code: 'PAYROLL_COMPENSATION_MISSING_FOR_ACTIVE_STAFF',
+  });
+  const commission = { query: async (sql) => sql.includes('FROM dr.payroll_periods')
+    ? { rowCount: 1, rows: [period] }
+    : { rowCount: 1, rows: [{ compensation_id: '55555555-5555-4555-8555-555555555555', compensation_model: 'fixed_plus_commission' }] } };
+  await assert.rejects(command.operation({ client: commission, actor, payload: { periodKey: '1405-01' } }), {
+    code: 'PAYROLL_COMMISSION_CALCULATION_NOT_READY',
+  });
+});
+
+test('payroll period issuance is manager-only and is registered under its own permission', () => {
+  const command = registry().get('payroll.period.issue');
+  assert.equal(command.permissionId, 'payroll.period.issue');
+  assert.equal(command.assertScope({ actor: { isManager: false } }), false);
+});
