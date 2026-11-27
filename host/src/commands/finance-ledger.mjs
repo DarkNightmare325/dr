@@ -47,6 +47,8 @@ async function postTreatment({ client, actor, payload }) {
   );
   if (treatmentResult.rowCount !== 1 || treatmentResult.rows[0].status !== 'performed') fail('PERFORMED_TREATMENT_NOT_FOUND', 404);
   const treatment = treatmentResult.rows[0];
+  const patientLock = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR UPDATE', [treatment.patient_id]);
+  if (patientLock.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
   let amounts;
   if (treatment.treatment_mode === 'D') {
     if (value.patientAmount !== null || value.insurerAmount !== null) fail('MODE_D_AMOUNTS_ARE_SNAPSHOT_DERIVED');
@@ -66,6 +68,21 @@ async function postTreatment({ client, actor, payload }) {
       [id, treatment.patient_id, amounts.patient, value.treatmentId, 'treatment:' + value.treatmentId, treatment.performed_service_name_snapshot, actor.userId],
     );
     createdIds.push(id);
+    let remaining = BigInt(amounts.patient);
+    const credits = await client.query(
+      "SELECT e.id::text AS id, e.amount_rial::text AS amount_rial, COALESCE((SELECT sum(a.amount_rial) FROM dr.finance_payment_allocations a WHERE a.payment_entry_id = e.id),0)::text AS allocated FROM dr.finance_ledger_entries e WHERE e.patient_id = $1::uuid AND e.account_type = 'patient_receivable' AND e.entry_type = 'patient_payment' ORDER BY e.created_at_utc, e.id FOR UPDATE",
+      [treatment.patient_id],
+    );
+    for (const credit of credits.rows) {
+      const available = BigInt(credit.amount_rial) - BigInt(credit.allocated);
+      if (available <= 0n || remaining <= 0n) continue;
+      const applied = available < remaining ? available : remaining;
+      await client.query(
+        'INSERT INTO dr.finance_payment_allocations (id, payment_entry_id, charge_entry_id, amount_rial) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::bigint)',
+        [randomUUID(), credit.id, id, applied.toString()],
+      );
+      remaining -= applied;
+    }
   }
   if (BigInt(amounts.insurer) > 0n) {
     const id = randomUUID();
