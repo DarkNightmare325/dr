@@ -44,3 +44,18 @@ ALTER TABLE dr.patient_insurance_referrals
     AND (issued_date_gregorian IS NULL OR expiry_date_gregorian IS NULL
       OR expiry_date_gregorian >= issued_date_gregorian)
   );
+
+-- Existing table-level grants are column-scoped; explicitly authorize only the new
+-- equivalent-date columns needed by the corresponding INSERT/UPDATE operations.
+GRANT INSERT (birth_date_gregorian, registration_date_gregorian)
+  ON TABLE dr.patients TO dr_host_runtime;
+GRANT UPDATE (birth_date_gregorian)
+  ON TABLE dr.patients TO dr_host_runtime;
+
+GRANT INSERT (service_date_gregorian)
+  ON TABLE dr.treatment_events TO dr_host_runtime;
+GRANT INSERT (service_date_gregorian)
+  ON TABLE dr.treatment_clinical_versions TO dr_host_runtime;
+
+GRANT INSERT (effective_from_gregorian, effective_to_gregorian)
+  ON TABLE dr.clinic_service_tariff_versions TO dr_host_runtime;
