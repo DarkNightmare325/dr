@@ -490,7 +490,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
 
     // Exercise the real HTTP identity API. Actor identity for Manager-only
     // operations must come from the authenticated session, never request JSON.
-    const identityApiServer = createHostServer({ pool });
+    const identityApiServer = createHostServer({ pool, allowPlainHttpForTests: true });
     await new Promise((resolve, reject) => {
       identityApiServer.once('error', reject);
       identityApiServer.listen(0, '127.0.0.1', resolve);
