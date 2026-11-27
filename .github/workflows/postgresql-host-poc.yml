@@ -58,13 +58,20 @@ jobs:
       - name: Unit tests
         working-directory: host
         run: npm test
-      - name: Provision separate database roles (disposable service)
+      - name: Create dedicated integration database
+        env:
+          PGPASSWORD: postgres-admin-poc-password-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d dr_host_poc -v ON_ERROR_STOP=1 \\
+            -c "CREATE DATABASE dr_host_integration_poc"
+
+      - name: Provision separate database roles (disposable integration database)
         working-directory: host
         env:
           DR_PG_DISPOSABLE_CONFIRM: 'YES'
           PGHOST: 127.0.0.1
           PGPORT: '5432'
-          PGDATABASE: dr_host_poc
+          PGDATABASE: dr_host_integration_poc
           PGUSER: postgres
           PGPASSWORD: postgres-admin-poc-password-only
           DR_HOST_MIGRATOR_PASSWORD: disposable-migrator-password-with-enough-length
@@ -83,7 +90,7 @@ jobs:
           DR_RUN_POSTGRES_TESTS: '1'
           PGHOST: 127.0.0.1
           PGPORT: '5432'
-          PGDATABASE: dr_host_poc
+          PGDATABASE: dr_host_integration_poc
           PGUSER: dr_host_migrator
           PGPASSWORD: disposable-migrator-password-with-enough-length
           DR_HOST_RUNTIME_PASSWORD: disposable-runtime-password-with-enough-length
