@@ -1004,3 +1004,31 @@ The owner updated the isolated worktree to the branch head after the previous mi
 - Correction commits: `c1f580439cef562372c5c6b2ae9c935a7d554fab` (migration cleanup), with follow-up test assertion commits ending at `c359be3a1da62b3c8d30ade5713f4df4f892c6ac`.
 
 **Status: source correction committed; owner PostgreSQL rerun pending.** The previous integration run is recorded as failed, not passed. The next local run must pass migration application and the full patient-directory/Runtime/HTTPS integration path. The run is still restricted to disposable `dr_host_integration_poc`; persistent `dr_host_poc`, production SQLite, installed Host service and clinic data remain out of scope.
+
+## 42. Owner verification — patient-directory migration and signed HTTPS read slice PASSED (2026-11-27)
+
+The owner updated the isolated Windows worktree to `65a66da70f0b3e49502f6182fb21c0b038024740` and ran `npm run test:postgres:local`.
+
+### 42.1 Results
+
+| Check | Result | Evidence |
+|---|---|---|
+| `npm run check` | PASS | Host and Electron syntax/configuration checks completed |
+| `npm run check:windows-service` | PASS | `WINDOWS_HOST_SERVICE_SOURCE_CHECKS_PASSED`; temporary C# wrapper SHA-256 `871d9d9ae4bb6a822a54583d8bbed1b3b558623df1fe11d1e16a2d8c42892920` |
+| `npm test` | PASS | 109 discovered; 108 passed, 0 failed, 1 expected PostgreSQL integration skip during unit phase |
+| `npm run test:postgres` | PASS | PostgreSQL 18 disposable integration: 1 passed, 0 failed, 0 skipped |
+| Full `npm run test:postgres:local` | PASS | `SUCCESS: all local Host checks and PostgreSQL integration tests passed.` |
+
+### 42.2 Verified patient-directory behavior
+
+- The complete ordered migration chain 0001–0009 applied in the disposable integration database.
+- Patient national-ID required/format/uniqueness and positive unique file-number constraints passed their real PostgreSQL assertions.
+- Runtime column-level SELECT restrictions were enforced; patient write access and unrelated profile-column access remain denied.
+- The signed HTTPS Client queried the bounded patient directory through the real Host/API and least-privilege Runtime database identity.
+- The test used only `dr_host_integration_poc` and `dr_host_migrator`; persistent `dr_host_poc`, production SQLite data, installed Host service, production app, packaged Electron executable and LAN listener were not modified or accepted.
+
+### 42.3 Checklist boundary
+
+The patient-directory schema/read/query and complete migration-chain sub-slice is owner-verified. Checklist item 34 remains IN PROGRESS because patient create/edit commands, transactional patient file-number allocation, complete profile workflows and SQLite data migration are still open. Overall checklist remains 23/60 verified (38%); this run does not verify unimplemented business functionality.
+
+**Next code increment:** build and test a typed, signed Host command route with exact command/permission identity, replay protection, transactional audit/idempotency, then implement the first Manager-scoped patient create command using a transaction-safe file-number counter. Do not expose the write route until those boundaries and failure cases are covered.
