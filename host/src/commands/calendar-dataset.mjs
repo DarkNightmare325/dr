@@ -30,6 +30,15 @@ async function refreshCalendarDataset({ client, actor, payload }) {
   const calendar = await downloadCalendarPackage(feedUrl, { publicKeyPem });
   if (calendar.year !== year) fail('CALENDAR_FEED_YEAR_MISMATCH');
 
+  const active = await client.query(
+    'SELECT revision, published_at_utc FROM dr.calendar_dataset_versions WHERE calendar_year = $1 AND is_active = TRUE FOR UPDATE',
+    [year],
+  );
+  if (active.rowCount === 1 && active.rows[0].revision !== calendar.revision
+    && Date.parse(calendar.publishedAt) <= new Date(active.rows[0].published_at_utc).getTime()) {
+    fail('CALENDAR_PACKAGE_ROLLBACK', 409);
+  }
+
   const existing = await client.query(
     'SELECT id::text AS id, is_active FROM dr.calendar_dataset_versions WHERE calendar_year = $1 AND revision = $2 FOR UPDATE',
     [year, calendar.revision],
