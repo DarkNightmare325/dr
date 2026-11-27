@@ -1,6 +1,6 @@
 # 42 — Canonical Host Query/Command and Access Matrix v0.1
 
-**Status:** complete logical authorization map for the 159 user-invokable Host operations; implementation is partial. Source: permission catalogue 22-v0.3, command matrix 23-v0.2, role presets 24-v0.1, and schema 41-v0.2.
+**Status:** complete logical authorization map for the 160 user-invokable Host operations; implementation is partial. Source: permission catalogue 22-v0.3, command matrix 23-v0.2, role presets 24-v0.1, and schema 41-v0.2.
 
 ## 1. Non-negotiable authorization model
 
@@ -210,6 +210,7 @@ Table lists are the minimum relations read for preflight/query and the intended 
 | 157 | `clinic.recovery.rotate` | Mutation command | `clinic.recovery.rotate` | ADM | Manager; no preset (per-account grant only) | none (policy/system check) | installation_security_metadata, recovery_operations |
 | 158 | `workday.close` | Mutation command | `workday.close` | WD | Manager; no preset (per-account grant only) | work_days, workday_events, workday_close_totals, appointments, treatment_events, payment_receipts, insurance_receipts, expenses, inventory_movements | work_days, workday_events, workday_close_totals |
 | 159 | `workday.reopen` | Mutation command | `workday.reopen` | WD | Manager; no preset (per-account grant only) | work_days, workday_events, workday_close_totals, appointments, treatment_events, payment_receipts, insurance_receipts, expenses, inventory_movements | work_days, workday_events |
+| 160 | `payroll.doctor.commission.accrual.generate` | Mutation command | `payroll.doctor.commission.accrual.generate` | ADM | Manager; no preset (per-account grant only) | treatment_events, treatment_financial_snapshots, finance_ledger_entries, insurer_settlements, insurer_settlement_allocations, doctor_commission_rate_history | doctor_commission_accruals |
 
 ## 4. Scope code and row-level filter
 
@@ -265,3 +266,7 @@ Table lists are the minimum relations read for preflight/query and the intended 
 - Current implementation/owner-tested scope is migrations 0001–0010 and the first patient directory/create slice. Every other table/operation remains pending executable migration, handler, SQL least-privilege grant, tests and UI integration.
 - Do not create permission IDs for internal counters, audit insertion, projection refreshes, linked receipts, inventory movements or generated expenses. They are atomic side effects of the operation listed above.
 - Role presets are starting grants. Manager can customize every assignable command per account; role label does not become a security ceiling.
+
+### Commission accrual generation
+
+`payroll.doctor.commission.accrual.generate` is a Manager-only, idempotent monthly calculation command. It creates separate free, franchise and insurance accrual rows using effective-dated doctor rates and immutable treatment financial snapshots. Free basis is gross value of full-discount treatments; franchise basis is patient share after treatment discount; insurance basis is either the full insurer receivable or actual settlement allocations according to the effective-dated `insurance_payout_basis`. For collected-only insurance, the receipt's explicit Jalali business month determines the accrual month, while the commission rate is selected using the treatment service date. Unique source versions prevent duplicate accruals on reruns.
