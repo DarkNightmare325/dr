@@ -17,7 +17,7 @@ export function registerStaffDirectoryQuery(registry){
    if(position!==null&&(typeof position!=='string'||position.length>80))invalid('INVALID_STAFF_POSITION');
    const cursor=page.cursor;
    let cursorId=null;
-   if(cursor!==null){try{const v=JSON.parse(Buffer.from(cursor,'base64url').toString('utf8'));if(Buffer.from(JSON.stringify(v),'utf8').toString('base64url')!==cursor||!UUID.test(v.id))throw new Error();cursorId=v.id;}catch{invalid('INVALID_STAFF_CURSOR');}}
+   if(cursor!==null){try{const v=JSON.parse(Buffer.from(cursor,'base64url').toString('utf8'));if(Buffer.from(JSON.stringify(v),'utf8').toString('base64url')!==cursor||!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).join(',')!=='id'||!UUID.test(v.id))throw new Error();cursorId=v.id;}catch{invalid('INVALID_STAFF_CURSOR');}}
    const result=await client.query(
     'SELECT id::text AS id,full_name,phone,mobile,position_code,status,start_date_jalali::text AS start_date_jalali,end_date_jalali::text AS end_date_jalali,notes,created_at_utc,updated_at_utc FROM dr.staff_members WHERE ($1::text=\'all\' OR status=$1) AND ($2::text IS NULL OR position_code=$2) AND ($3::text IS NULL OR full_name ILIKE \'%\'||$3||\'%\' OR phone ILIKE \'%\'||$3||\'%\' OR mobile ILIKE \'%\'||$3||\'%\') AND ($4::uuid IS NULL OR id>$4::uuid) ORDER BY id LIMIT $5',
     [status,position,search,cursorId,page.limit+1]);
