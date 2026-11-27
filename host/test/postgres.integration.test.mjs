@@ -1366,6 +1366,20 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         assert.equal(patientByLandline.items.length, 1);
         assert.equal(patientByLandline.items[0].patientId, firstPatientId);
 
+        const patientByMobile = await runtimeClient.query('patient.directory.search', {
+          criteria: { search: '۰۹۱۲۱۲۳۴۵۶۷' },
+          page: { limit: 5 },
+        });
+        assert.equal(patientByMobile.items.length, 1);
+        assert.equal(patientByMobile.items[0].patientId, firstPatientId);
+
+        const patientByFileNumber = await runtimeClient.query('patient.directory.search', {
+          criteria: { search: '202' },
+          page: { limit: 5 },
+        });
+        assert.equal(patientByFileNumber.items.length, 1);
+        assert.equal(patientByFileNumber.items[0].patientId, secondPatientId);
+
         const firstPatientPage = await runtimeClient.query('patient.directory.search', {
           criteria: {},
           page: { limit: 1 },

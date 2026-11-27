@@ -18,7 +18,7 @@ function row(userId, username, normalized = username.toLowerCase()) {
   };
 }
 
-test('core query registry registers only canonical user-directory query with Manager scope', async () => {
+test('core query registry registers canonical user and patient directory queries', async () => {
   const registry = createCoreQueryRegistry();
   assert.deepEqual([...registry.keys()], ['user.directory.view', 'patient.directory.search']);
   const query = registry.get('user.directory.view');
