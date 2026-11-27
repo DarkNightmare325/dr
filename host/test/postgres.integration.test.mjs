@@ -76,8 +76,8 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
   };
 
   try {
-    const firstRun = await runMigrations(pool, [migrationOne]);
-    assert.ok(firstRun.applied.length === 0 || (firstRun.applied.length === 1 && firstRun.applied[0] === migrationName));
+    const initialMigrationRun = await runMigrations(pool, [migrationOne]);
+    assert.ok(initialMigrationRun.applied.length === 0 || (initialMigrationRun.applied.length === 1 && initialMigrationRun.applied[0] === migrationName));
     const secondRun = await runMigrations(pool, [migrationOne]);
     assert.deepEqual(secondRun.applied, []);
 
