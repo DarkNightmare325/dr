@@ -30,6 +30,38 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
   }
   const { createPostgresPool } = await import('../src/postgres.mjs');
   const pool = createPostgresPool(config.postgres);
+  try {
+    // Prove the exact disposable database and migration identity before any destructive reset.
+    const target = await pool.query(
+      'SELECT current_database() AS database, current_user AS role, ' +
+      'inet_server_addr()::text AS server_address, inet_server_port() AS server_port',
+    );
+    assert.equal(target.rows[0].database, 'dr_host_integration_poc');
+    assert.equal(target.rows[0].role, 'dr_host_migrator');
+    process.stdout.write(
+      `[postgres integration] database=${target.rows[0].database} role=${target.rows[0].role} ` +
+      `server=${target.rows[0].server_address}:${target.rows[0].server_port}\\n`,
+    );
+
+    // The integration database is disposable. Reset only its dedicated application
+    // schemas so repeated runs cannot inherit migration history from an earlier run.
+    await pool.query('BEGIN');
+    try {
+      await pool.query('DROP SCHEMA IF EXISTS dr CASCADE');
+      await pool.query('DROP SCHEMA IF EXISTS dr_meta CASCADE');
+      await pool.query('CREATE SCHEMA dr AUTHORIZATION CURRENT_USER');
+      await pool.query('CREATE SCHEMA dr_meta AUTHORIZATION CURRENT_USER');
+      await pool.query('REVOKE ALL ON SCHEMA dr FROM PUBLIC');
+      await pool.query('REVOKE ALL ON SCHEMA dr_meta FROM PUBLIC');
+      await pool.query('COMMIT');
+    } catch (error) {
+      await pool.query('ROLLBACK');
+      throw error;
+    }
+  } catch (error) {
+    await pool.end();
+    throw error;
+  }
   const migrationName = '0001_host_foundation.sql';
   const migrationSql = await readFile(path.join(migrationsDirectory, migrationName), 'utf8');
   const migrationOne = {
