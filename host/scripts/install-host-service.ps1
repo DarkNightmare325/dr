@@ -79,7 +79,7 @@ if ($Resume) {
       throw "The existing partial installation is incomplete or unexpected; refusing automatic resume: $requiredPath"
     }
   }
-  if (Test-Path -LiteralPath $identityPath -or Test-Path -LiteralPath $trustBundlePath) {
+  if ((Test-Path -LiteralPath $identityPath) -or (Test-Path -LiteralPath $trustBundlePath)) {
     throw 'TLS material already exists in an incomplete installation. It will not be overwritten; inspect the existing identity before continuing.'
   }
 }
