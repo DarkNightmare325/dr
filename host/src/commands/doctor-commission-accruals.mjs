@@ -94,7 +94,8 @@ export function registerDoctorCommissionAccrualCommand(registry) {
         || Object.getPrototypeOf(payload) !== Object.prototype
         || Object.keys(payload).some((key) => key !== 'periodKey')) fail('INVALID_COMMISSION_ACCRUAL_PAYLOAD');
       if (typeof payload.periodKey !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(payload.periodKey)) fail('INVALID_COMMISSION_ACCRUAL_PERIOD');
-      await client.query(\"SELECT pg_advisory_xact_lock(hashtextextended('dr.insurer-settlement-business-date',0))\");\n      const candidates = await client.query(CANDIDATES_SQL, [payload.periodKey]);
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended('dr.insurer-settlement-business-date',0))");
+      const candidates = await client.query(CANDIDATES_SQL, [payload.periodKey]);
       let inserted = 0;
       let skipped = 0;
       const totals = { free: 0n, franchise: 0n, insurance: 0n };
