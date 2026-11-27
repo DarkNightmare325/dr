@@ -565,37 +565,37 @@ After that source gate passes, a separate elevated first-install test is still n
 - No Electron UI/IPC integration, business CRUD API, patient schema, migration of the existing SQLite store, production credentials or clinic data are included.
 
 
-## 22. Windows Node.js 26/OpenSSL CSPRNG service failure — diagnosis and runtime mitigation
+## 22. Windows service child environment and Node CSPRNG failure — root cause identified; fix committed, owner verification pending
 
-### 22.1 Owner-observed failure
+### 22.1 Owner-observed evidence
 
-The owner successfully installed the SCM service, created the Host TLS identity and public trust bundle, and confirmed that the service runs as the intended virtual account `NT SERVICE\\DRClinicHostPoc`. The service then exited during Node module initialization at `identity-store.mjs` while creating its dummy login password:
+The owner successfully registered the SCM service, created the Host TLS identity and trust bundle, and confirmed the intended virtual service account `NT SERVICE\\DRClinicHostPoc`. The wrapper's direct Windows CNG call `BCryptGenRandom` succeeded with NTSTATUS `0x00000000`, but the child Node process failed before application startup:
 
 ```text
 ERR_OSSL_ENTROPY_SOURCE_STRENGTH_TOO_WEAK
-error:1200006C:random number generator::error instantiating drbg
-error:1C8000BD:Provider routines::error retrieving entropy
+Assertion failed: ncrypto::CSPRNG(nullptr, 0)
 ```
 
-The service wrapper's direct Windows CNG preflight succeeded (`BCryptGenRandom` NTSTATUS `0x00000000`), while Node.js v26.13.1's OpenSSL CSPRNG initialization failed. The wrapper also reported no `OPENSSL_CONF`, `OPENSSL_MODULES` or `NODE_OPTIONS` overrides in the process or machine environment. Therefore the observed failure is not evidence of an absent Windows CNG service, an incorrect PostgreSQL password or a damaged Host certificate.
+The failure reproduced with both the development Node.js v26.13.1 and the privately installed Node.js v24.22.3. The Node 24 switch alone therefore did **not** solve the problem. The earlier attribution to a Node 26-specific Windows regression was incorrect and is superseded by this section.
 
-### 22.2 External issue correlation
+### 22.2 Root cause in the Host service wrapper
 
-A Windows Node.js community incident from October/November 2026 reproduces the same OpenSSL error with Node.js 26.10–26.12 on Windows. The Node.js staff response identifies it as a Node.js 26 Windows issue and reports that the same workload succeeds with Node.js 24 LTS. This is external corroboration, not a claim that the service account itself was tested by that report.
+The service wrapper built the Node child's environment by calling `ProcessStartInfo.EnvironmentVariables.Clear()`, then copying `SystemRoot`, `WINDIR`, `TEMP`, `TMP` and `PATH` using only `EnvironmentVariableTarget.Machine`.
 
-The selected fallback is Node.js v24.22.3 (LTS), released 2026-11-11 as a security release. The application source uses APIs available in Node 24; the package engine declaration now permits the development shell on Node 24.22.3 or Node 26.13.1.
+That is an unsafe assumption for a Windows service: the effective `SystemRoot` may be present in the service process environment even when a Machine-scope lookup does not return it. The wrapper could therefore start Node with an explicit, incomplete environment block that omitted `SystemRoot`.
 
-### 22.3 Runtime mitigation implementation
+Independent Windows reproductions of the same Node assertion report that a child process with `SystemRoot` removed aborts at `ncrypto::CSPRNG(nullptr, 0)`, and that supplying `SystemRoot` restores Node initialization. This matches the wrapper's explicit-environment construction and both owner-observed Node versions. It is stronger evidence than the earlier theory that Node 26 itself was defective.
 
-- The system-wide Node installation and current development shell are not changed.
-- The Windows Host service private runtime path remains `%ProgramFiles%\\DR Clinic\\Host POC\\runtime\\node.exe`, so the DPAPI-protected service configuration does not need to be decrypted, rewritten or re-protected.
-- The service installer and in-place repair path call `install-host-node-runtime.ps1`.
-- The helper downloads the official `node-v24.22.3-win-x64.zip`, verifies its pinned SHA-256 digest `e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f`, extracts the x64 executable, executes a `crypto.randomBytes(64)` preflight before replacement, preserves the previous service runtime executable, and performs a second CSPRNG check after installation.
-- The repair command updates the private Node service runtime and service wrapper only. It preserves the LocalMachine DPAPI configuration, TLS identity, public trust bundle, service registration, PostgreSQL data and all application source/database state.
-- The non-installing Windows source gate parses the new runtime helper along with the service install/repair/uninstall scripts.
+### 22.3 Corrective change committed
+
+- The wrapper resolves the Windows directory from `.NET Environment.SpecialFolder.Windows` and explicitly sets both `SystemRoot` and `WINDIR` in the Node child environment.
+- Other required process variables are taken from the service process scope first, with Machine-scope fallback; the wrapper still starts from a cleared environment and injects only the intended allowlisted values.
+- Before launching the actual Host entry point, the wrapper now starts the same private Node executable with the exact same working directory and environment and runs `crypto.randomBytes(32)`. If it fails, the wrapper logs the preflight failure and refuses to start the Host.
+- The existing private Node 24.22.3 runtime is retained. It is an official LTS security release dated 2026-11-11; it is a runtime choice, not the root-cause workaround.
+- The in-place repair recompiles and replaces only the service wrapper. It keeps the existing SCM registration, DPAPI LocalMachine service config, TLS private identity, public trust bundle and PostgreSQL data intact.
 
 ### 22.4 Verification status
 
-**Mitigation committed; Node 24 runtime installation and Host service startup under the virtual account still require owner verification.** The previous Node 26 service failure must not be marked fixed until the repair command reports `HOST_NODE_RUNTIME_READY: v24.22.3` and `HOST_SERVICE_RUNNING`, and the Host service log confirms HTTPS listening on `127.0.0.1:48321`.
+**Root cause is identified from the wrapper code and corroborating Windows reproductions; the corrective wrapper is committed but not yet owner-verified.** The next repair must first log `Node CSPRNG preflight passed under the exact Host service environment.` Only then should the wrapper launch the Host. Final success requires `HOST_SERVICE_RUNNING` and a Host log line showing HTTPS listening on `127.0.0.1:48321`.
 
-After it starts, still verify service stop/start and SCM recovery. Keep LAN disabled. Do not uninstall or delete the existing service configuration, TLS identity/trust bundle or PostgreSQL volumes during this verification.
+After startup, still verify SCM stop/start and recovery. Keep LAN disabled. Do not uninstall the service or delete the protected configuration, TLS identity/trust bundle or PostgreSQL volumes during this verification.
