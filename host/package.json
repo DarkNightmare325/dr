@@ -13,7 +13,8 @@
     "test": "node --import ./src/load-env.mjs --test",
     "check": "node --check src/config.mjs && node --check src/postgres.mjs && node --check src/host-server.mjs && node --check src/main.mjs && node --check src/migrate.mjs && node --check src/provision-poc-roles.mjs && node --check src/load-env.mjs && node --check src/security/identity-crypto.mjs && node --check src/security/identity-store.mjs",
     "test:postgres": "node --import ./src/load-env.mjs --test test/postgres.integration.test.mjs",
-    "provision:poc": "node --import ./src/load-env.mjs src/provision-poc-roles.mjs"
+    "provision:poc": "node --import ./src/load-env.mjs src/provision-poc-roles.mjs",
+    "test:postgres:local": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/test-postgres-local.ps1"
   },
   "dependencies": {
     "pg": "8.23.1"

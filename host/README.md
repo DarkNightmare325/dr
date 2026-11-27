@@ -66,3 +66,14 @@ The migration command requires an explicit disposable-database confirmation and 
 ## CI and validation boundary
 
 The `PostgreSQL Host POC` workflow runs the unit suite and a real PostgreSQL 18.7 integration suite against a disposable GitHub Actions service. It does not publish an installer or touch any clinic environment. The package pins the direct `pg` dependency exactly. CI creates a lockfile, verifies the install with `npm ci`, and publishes the generated lockfile as a short-lived artifact for source review; that lockfile must still be committed and reviewed before this Host dependency set is considered reproducible or ready for production.
+
+
+## Run PostgreSQL integration tests locally without GitHub Actions
+
+GitHub Actions is optional for this disposable POC. If hosted runners are unavailable, use the existing local PostgreSQL 18 Docker container and run the full validation from Windows PowerShell:
+
+```powershell
+npm run test:postgres:local
+```
+
+Run it from the host directory. The script verifies that the .env file points to the loopback PostgreSQL endpoint, database dr_host_integration_poc, and role dr_host_migrator; it refuses any other target. It applies the minimum database-level privileges to the two POC roles, then runs syntax checks, unit tests, and the PostgreSQL integration suite. The integration suite recreates only the dr and dr_meta schemas in that explicitly disposable database. It does not touch dr_host_poc or any clinic data. No GitHub Actions minutes or paid hosted runner are required.
