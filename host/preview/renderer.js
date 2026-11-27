@@ -28,6 +28,7 @@ const ERROR_MESSAGES = {
   INVALID_CALENDAR_YEAR: 'سال شمسی واردشده معتبر نیست.',
   CALENDAR_REVISION_IMMUTABLE_CONFLICT: 'نسخهٔ تقویم با همین شماره نسخه قبلاً با محتوای دیگری ثبت شده است.',
   CALENDAR_PACKAGE_ROLLBACK: 'نسخهٔ دریافتی از تقویم از نسخهٔ فعال قدیمی‌تر است؛ به‌روزرسانی رد شد.',
+  CALENDAR_REVISION_IMMUTABLE_CONFLICT: 'نسخهٔ تقویم قبلاً با محتوای متفاوتی نصب شده و قابل بازنویسی نیست.',
 };
 
 function message(element, value, kind = '') {
