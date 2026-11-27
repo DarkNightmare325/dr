@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
+import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
 
 const COMMAND_ID = 'treatment.clinical.edit';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -32,8 +33,8 @@ function normalize(payload) {
     fields.serviceName = payload.serviceName.trim();
   }
   if (Object.hasOwn(payload, 'serviceDateJalali')) {
-    if (typeof payload.serviceDateJalali !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(payload.serviceDateJalali)) fail('INVALID_JALALI_DATE');
-    fields.serviceDateJalali = payload.serviceDateJalali;
+    try { fields.serviceDateJalali = normalizeJalaliDateInput(payload.serviceDateJalali); } catch { fail('INVALID_JALALI_DATE'); }
+    fields.serviceDateGregorian = jalaliToGregorianIsoDate(fields.serviceDateJalali);
   }
   if (Object.hasOwn(payload, 'localTime')) {
     if (payload.localTime !== null && (typeof payload.localTime !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(payload.localTime))) fail('INVALID_LOCAL_TIME');
@@ -52,7 +53,7 @@ export async function editTreatmentClinical({ client, actor, payload }) {
   const value = normalize(payload);
   const current = await client.query(
     'SELECT id, doctor_staff_id, assistant_staff_id, performed_service_code, ' +
-    'performed_service_name_snapshot, service_date_jalali::text AS service_date_jalali, ' +
+    'performed_service_name_snapshot, service_date_jalali::text AS service_date_jalali, service_date_gregorian::text AS service_date_gregorian, ' +
     'local_time::text AS local_time, clinical_notes, current_clinical_version ' +
     'FROM dr.treatment_events WHERE id = $1::uuid AND status = \'performed\' FOR UPDATE',
     [value.treatmentId],
@@ -65,6 +66,7 @@ export async function editTreatmentClinical({ client, actor, payload }) {
     serviceCode: value.fields.serviceCode ?? old.performed_service_code,
     serviceName: value.fields.serviceName ?? old.performed_service_name_snapshot,
     serviceDateJalali: value.fields.serviceDateJalali ?? old.service_date_jalali,
+    serviceDateGregorian: value.fields.serviceDateGregorian ?? old.service_date_gregorian,
     localTime: Object.hasOwn(value.fields, 'localTime') ? value.fields.localTime : old.local_time,
     clinicalNotes: Object.hasOwn(value.fields, 'clinicalNotes') ? value.fields.clinicalNotes : old.clinical_notes,
   };
@@ -81,19 +83,19 @@ export async function editTreatmentClinical({ client, actor, payload }) {
   );
   await client.query(
     'UPDATE dr.treatment_events SET doctor_staff_id = $2::uuid, assistant_staff_id = $3::uuid, ' +
-    'performed_service_code = $4, performed_service_name_snapshot = $5, service_date_jalali = $6::dr.jalali_date, ' +
-    'local_time = $7::time, clinical_notes = $8, current_clinical_version = $9 WHERE id = $1::uuid',
+    'performed_service_code = $4, performed_service_name_snapshot = $5, service_date_jalali = $6::dr.jalali_date, service_date_gregorian = $7::date, ' +
+    'local_time = $8::time, clinical_notes = $9, current_clinical_version = $10 WHERE id = $1::uuid',
     [value.treatmentId, next.doctorStaffId, next.assistantStaffId, next.serviceCode,
-      next.serviceName, next.serviceDateJalali, next.localTime, next.clinicalNotes, version],
+      next.serviceName, next.serviceDateJalali, next.serviceDateGregorian, next.localTime, next.clinicalNotes, version],
   );
   await client.query(
     'INSERT INTO dr.treatment_clinical_versions (' +
     'id, treatment_id, version_number, performed_service_code, performed_service_name, ' +
-    'doctor_staff_id, assistant_staff_id, service_date_jalali, local_time, clinical_notes, ' +
+    'doctor_staff_id, assistant_staff_id, service_date_jalali, service_date_gregorian, local_time, clinical_notes, ' +
     'changed_by_user_id, change_reason, is_current) ' +
-    'VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::uuid, $7::uuid, $8::dr.jalali_date, $9::time, $10, $11::uuid, $12, TRUE)',
+    'VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::uuid, $7::uuid, $8::dr.jalali_date, $9::date, $10::time, $11, $12::uuid, $13, TRUE)',
     [randomUUID(), value.treatmentId, version, next.serviceCode, next.serviceName,
-      next.doctorStaffId, next.assistantStaffId, next.serviceDateJalali, next.localTime,
+      next.doctorStaffId, next.assistantStaffId, next.serviceDateJalali, next.serviceDateGregorian, next.localTime,
       next.clinicalNotes, actor.userId, value.changeReason],
   );
   return { entityId: value.treatmentId, clinicalVersion: version };
