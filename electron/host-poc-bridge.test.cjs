@@ -304,10 +304,24 @@ test('Host POC query and command IPC reject forged fields, malformed envelopes a
     async logout() { return true; },
     close() {},
   };
-  const { ipcMain, bridge } = makeBridge({ loadClient: async () => { loaded += 1; return fakeClient; } });
+  const { ipcMain, bridge } = makeBridge({
+    isTrustedSender: (event) => event?.sender === trustedEvent.sender,
+    loadClient: async () => { loaded += 1; return fakeClient; },
+  });
   try {
     await assert.rejects(
       () => ipcMain.invoke('clinic-host-poc:query', untrustedEvent, 'patient.directory.list', {}),
+      (error) => error instanceof HostPocBridgeError && error.code === 'UNTRUSTED_RENDERER',
+    );
+    await assert.rejects(
+      () => ipcMain.invoke('clinic-host-poc:command', untrustedEvent, 'patient.profile.create', {
+        idempotencyKey: '1ca64bcb-8b14-44b3-b59f-f33b9fc10de2',
+        payload: {},
+      }),
+      (error) => error instanceof HostPocBridgeError && error.code === 'UNTRUSTED_RENDERER',
+    );
+    await assert.rejects(
+      () => ipcMain.invoke('clinic-host-poc:query', trustedEvent, 'patient.directory.list', {}),
       (error) => error instanceof HostPocBridgeError && error.code === 'UNTRUSTED_RENDERER',
     );
     await ipcMain.invoke('clinic-host-poc:login', trustedEvent, { username: 'manager', password: 'secret' });
