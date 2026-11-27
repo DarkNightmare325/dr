@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import {
   createDeviceKeyPair,
+  createDeviceRequestNonce,
   createOpaqueToken,
   hashOpaqueToken,
   hashPassword,
   signDeviceChallenge,
+  signDeviceRequest,
   verifyDeviceChallenge,
+  verifyDeviceRequest,
   verifyPassword,
 } from '../src/security/identity-crypto.mjs';
 
@@ -53,4 +56,47 @@ test('device proof rejects unsupported key types and malformed key material', ()
   const signature = 'A'.repeat(86);
   assert.equal(verifyDeviceChallenge(rsa.publicKey.export({ type: 'spki', format: 'pem' }), 'challenge', signature), false);
   assert.equal(verifyDeviceChallenge('not a public key', 'challenge', signature), false);
+});
+
+
+test('signed device requests bind method, path, device, timestamp, nonce and exact body bytes', () => {
+  const device = createDeviceKeyPair();
+  const deviceId = '09f3a149-bcaf-4b7d-b5cb-1bfb1fe3e0b3';
+  const timestamp = String(Date.now());
+  const nonce = createDeviceRequestNonce();
+  const body = Buffer.from('{"username":"manager","password":"synthetic"}', 'utf8');
+  const request = {
+    deviceId,
+    method: 'POST',
+    path: '/api/v1/auth/login',
+    timestamp,
+    nonce,
+    body,
+  };
+  const signature = signDeviceRequest(device.privateKeyPem, request);
+  assert.match(nonce, /^[A-Za-z0-9_-]{22}$/);
+  assert.match(signature, /^[A-Za-z0-9_-]{86}$/);
+  assert.equal(verifyDeviceRequest(device.publicKeyPem, request, signature), true);
+  assert.equal(verifyDeviceRequest(device.publicKeyPem, { ...request, method: 'GET' }, signature), false);
+  assert.equal(verifyDeviceRequest(device.publicKeyPem, { ...request, path: '/api/v1/auth/session' }, signature), false);
+  assert.equal(verifyDeviceRequest(device.publicKeyPem, { ...request, deviceId: '19f3a149-bcaf-4b7d-b5cb-1bfb1fe3e0b3' }, signature), false);
+  assert.equal(verifyDeviceRequest(device.publicKeyPem, { ...request, timestamp: String(Number(timestamp) + 1) }, signature), false);
+  assert.equal(verifyDeviceRequest(device.publicKeyPem, { ...request, nonce: createDeviceRequestNonce() }, signature), false);
+  assert.equal(verifyDeviceRequest(device.publicKeyPem, { ...request, body: Buffer.from(body.toString() + ' ') }, signature), false);
+});
+
+test('signed device request creation rejects ambiguous or malformed canonical fields', () => {
+  const device = createDeviceKeyPair();
+  const base = {
+    deviceId: '09f3a149-bcaf-4b7d-b5cb-1bfb1fe3e0b3',
+    method: 'POST',
+    path: '/api/v1/auth/login',
+    timestamp: String(Date.now()),
+    nonce: createDeviceRequestNonce(),
+    body: Buffer.alloc(0),
+  };
+  assert.throws(() => signDeviceRequest(device.privateKeyPem, { ...base, method: 'post' }), /uppercase HTTP method/);
+  assert.throws(() => signDeviceRequest(device.privateKeyPem, { ...base, path: '/api/v1/auth/login\\nGET /' }), /path is invalid/);
+  assert.throws(() => signDeviceRequest(device.privateKeyPem, { ...base, nonce: 'not-a-nonce' }), /128-bit base64url/);
+  assert.throws(() => signDeviceRequest(device.privateKeyPem, { ...base, timestamp: '1' }), /Unix milliseconds/);
 });
