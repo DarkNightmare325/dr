@@ -206,7 +206,8 @@ async function editAppointment({ client, actor, payload }) {
   const currentResult = await client.query(
     'SELECT id::text AS id, patient_id::text AS patient_id, doctor_staff_id::text AS doctor_staff_id, ' +
     'appointment_date_jalali::text AS date_jalali, appointment_date_gregorian::text AS date_gregorian, ' +
-    'start_time_local::text AS start_time, duration_minutes, status, archived_at_utc, prospect_name_snapshot ' +
+    'start_time_local::text AS start_time, duration_minutes, status, archived_at_utc, prospect_name_snapshot, ' +
+    'prospect_phone_snapshot, follow_up_text, reason, estimated_amount_rial::text AS estimated_amount_rial ' +
     'FROM dr.appointments WHERE id = $1::uuid FOR UPDATE',
     [appointmentId],
   );
@@ -255,11 +256,30 @@ async function editAppointment({ client, actor, payload }) {
   if (updated.rowCount !== 1) fail('APPOINTMENT_NOT_FOUND', 404);
   const kind = scheduleChanged ? 'rescheduled'
     : nextStatus !== current.status ? 'status_changed' : 'details_updated';
+  const snapshotFields = {
+    doctor_staff_id: 'doctor_staff_id',
+    appointment_date_jalali: 'date_jalali',
+    start_time_local: 'start_time',
+    duration_minutes: 'duration_minutes',
+    status: 'status',
+    reason: 'reason',
+    estimated_amount_rial: 'estimated_amount_rial',
+    follow_up_text: 'follow_up_text',
+    prospect_name_snapshot: 'prospect_name_snapshot',
+    prospect_phone_snapshot: 'prospect_phone_snapshot',
+  };
+  const before = {};
+  const after = {};
+  for (const [column, field] of Object.entries(snapshotFields)) {
+    if (!Object.hasOwn(changes, column)) continue;
+    before[field] = current[field];
+    after[field] = changes[column];
+  }
   await appendEvent(client, {
     appointmentId, kind, actor,
     previous: { date: current.date_jalali, time: current.start_time, status: current.status },
     next: { date: nextDate, time: nextTime, status: nextStatus },
-    snapshot: { changedFields: Object.keys(changes) },
+    snapshot: { changedFields: Object.keys(changes), before, after },
   });
   return { entityId: appointmentId, status: nextStatus, appointmentDateJalali: nextDate };
 }
