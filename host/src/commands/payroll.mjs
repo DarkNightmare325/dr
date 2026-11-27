@@ -23,7 +23,7 @@ function register(registry, id, operation) {
   if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Payroll command registry collision.');
   registry.set(id, Object.freeze({
     permissionId: id, entityType: 'payroll', resource: 'payroll', maxExecutionMs: 7000,
-    assertScope: async () => true, operation,
+    assertScope: async ({ actor }) => actor?.isManager === true, operation,
   }));
 }
 
@@ -102,8 +102,140 @@ async function recordEmployeePayment({ client, actor, payload }) {
   };
 }
 
+
+async function issuePeriod({ client, actor, payload }) {
+  object(payload);
+  if (Object.keys(payload).some((key) => key !== 'periodKey')) fail('UNEXPECTED_PAYROLL_ISSUE_FIELD');
+  if (typeof payload.periodKey !== 'string' || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(payload.periodKey)) {
+    fail('INVALID_PAYROLL_PERIOD_KEY');
+  }
+  const periodResult = await client.query(
+    'SELECT id::text AS id, period_key, start_date_jalali::text AS start_jalali, ' +
+    'end_date_jalali::text AS end_jalali, start_date_gregorian::text AS start_gregorian, ' +
+    'end_date_gregorian::text AS end_gregorian, status FROM dr.payroll_periods ' +
+    'WHERE period_key = $1 FOR UPDATE',
+    [payload.periodKey],
+  );
+  if (periodResult.rowCount !== 1) fail('PAYROLL_PERIOD_NOT_FOUND', 404);
+  const period = periodResult.rows[0];
+  if (period.status !== 'draft') fail('PAYROLL_PERIOD_NOT_DRAFT', 409);
+
+  const staffResult = await client.query(
+    'SELECT s.id::text AS staff_id, s.full_name, s.position_code, ' +
+    'c.id::text AS compensation_id, c.compensation_model, c.base_amount_rial::text AS base_amount_rial, ' +
+    'c.hourly_amount_rial::text AS hourly_amount_rial, c.per_shift_amount_rial::text AS per_shift_amount_rial, ' +
+    'c.overtime_multiplier::text AS overtime_multiplier, c.effective_from_jalali::text AS effective_from_jalali, ' +
+    'COALESCE(sh.shift_count, 0)::text AS shift_count, COALESCE(sh.shift_units, 0)::text AS shift_units, ' +
+    'COALESCE(sh.worked_minutes, 0)::text AS worked_minutes, COALESCE(sh.overtime_minutes, 0)::text AS overtime_minutes, ' +
+    'COALESCE(adj.additions, 0)::text AS additions, COALESCE(adj.deductions, 0)::text AS deductions ' +
+    'FROM dr.staff_members s ' +
+    'LEFT JOIN LATERAL (SELECT x.* FROM dr.staff_compensation_terms x WHERE x.staff_id=s.id ' +
+    'AND x.effective_from_jalali <= $2::dr.jalali_date ' +
+    'AND (x.effective_to_jalali IS NULL OR x.effective_to_jalali >= $3::dr.jalali_date) ' +
+    'ORDER BY x.effective_from_jalali DESC, x.created_at_utc DESC LIMIT 1) c ON TRUE ' +
+    'LEFT JOIN LATERAL (SELECT count(*) AS shift_count, ' +
+    'sum(CASE WHEN a.assignment_count > 0 THEN a.assignment_count ELSE 1 END) AS shift_units, ' +
+    'sum(CASE WHEN x.attendance_state IN (\'present\',\'late\') THEN ' +
+    'extract(epoch FROM ((CASE WHEN x.end_time_local <= x.start_time_local THEN x.end_time_local + interval \'24 hours\' ELSE x.end_time_local END) - x.start_time_local))/60 ELSE 0 END) AS worked_minutes, ' +
+    'sum(CASE WHEN x.attendance_state IN (\'present\',\'late\') THEN x.overtime_minutes ELSE 0 END) AS overtime_minutes ' +
+    'FROM dr.staff_shifts x LEFT JOIN LATERAL (SELECT count(*)::integer AS assignment_count ' +
+    'FROM dr.shift_doctor_assignments d WHERE d.shift_id=x.id) a ON TRUE ' +
+    'WHERE x.staff_id=s.id AND x.status=\'approved\' AND x.work_date_gregorian BETWEEN $4::date AND $5::date) sh ON TRUE ' +
+    'LEFT JOIN LATERAL (SELECT sum(amount_rial) FILTER (WHERE direction=\'addition\') AS additions, ' +
+    'sum(amount_rial) FILTER (WHERE direction=\'deduction\') AS deductions ' +
+    'FROM dr.payroll_adjustments z WHERE z.staff_id=s.id AND z.payroll_period_key=$1) adj ON TRUE ' +
+    'WHERE s.status=\'active\' ORDER BY s.id',
+    [payload.periodKey, period.start_jalali, period.end_jalali, period.start_gregorian, period.end_gregorian],
+  );
+
+  if (staffResult.rows.some((row) => !row.compensation_id)) {
+    fail('PAYROLL_COMPENSATION_MISSING_FOR_ACTIVE_STAFF', 409);
+  }
+  if (staffResult.rows.some((row) => row.compensation_model === 'fixed_plus_commission')) {
+    fail('PAYROLL_COMMISSION_CALCULATION_NOT_READY', 409);
+  }
+
+  const dayCountResult = await client.query(
+    'SELECT ($2::date - $1::date + 1)::integer AS day_count',
+    [period.start_gregorian, period.end_gregorian],
+  );
+  const periodDays = Number(dayCountResult.rows[0].day_count);
+  if (!Number.isSafeInteger(periodDays) || periodDays < 1 || periodDays > 32) fail('INVALID_PAYROLL_PERIOD_LENGTH');
+
+  const issued = [];
+  for (const staff of staffResult.rows) {
+    const shiftCount = BigInt(staff.shift_count);
+    const shiftUnits = BigInt(staff.shift_units);
+    const workedMinutes = BigInt(staff.worked_minutes);
+    const overtimeMinutes = BigInt(staff.overtime_minutes);
+    const base = BigInt(staff.base_amount_rial);
+    const hourly = BigInt(staff.hourly_amount_rial);
+    const perShift = BigInt(staff.per_shift_amount_rial);
+    const additions = BigInt(staff.additions);
+    const deductions = BigInt(staff.deductions);
+    const multiplier = Number(staff.overtime_multiplier);
+    let basePay = 0n;
+    let overtimePay = 0n;
+    if (staff.compensation_model === 'monthly') {
+      basePay = base;
+    } else if (staff.compensation_model === 'hourly') {
+      basePay = (hourly * workedMinutes) / 60n;
+      overtimePay = BigInt(Math.floor(Number(hourly) * multiplier * Number(overtimeMinutes) / 60));
+    } else if (staff.compensation_model === 'per_shift') {
+      basePay = perShift * shiftUnits;
+      overtimePay = BigInt(Math.floor(Number(hourly) * multiplier * Number(overtimeMinutes) / 60));
+    } else {
+      fail('UNSUPPORTED_PAYROLL_COMPENSATION_MODEL', 409);
+    }
+    const gross = basePay + overtimePay + additions;
+    if (deductions > gross) fail('PAYROLL_DEDUCTIONS_EXCEED_GROSS', 409);
+    const net = gross - deductions;
+    for (const amount of [basePay, overtimePay, additions, deductions, gross, net]) {
+      if (amount > MAX_RIAL) fail('PAYROLL_AMOUNT_OVERFLOW', 409);
+    }
+    const statementId = randomUUID();
+    const compensationSnapshot = {
+      model: staff.compensation_model,
+      effectiveFromJalali: staff.effective_from_jalali,
+      baseAmountRial: staff.base_amount_rial,
+      hourlyAmountRial: staff.hourly_amount_rial,
+      perShiftAmountRial: staff.per_shift_amount_rial,
+      overtimeMultiplier: staff.overtime_multiplier,
+    };
+    const attendanceSnapshot = {
+      approvedShiftCount: Number(shiftCount),
+      paidShiftUnits: Number(shiftUnits),
+      workedMinutes: Number(workedMinutes),
+      overtimeMinutes: Number(overtimeMinutes),
+    };
+    const lines = [
+      { code: 'base_pay', amountRial: basePay.toString() },
+      { code: 'overtime_pay', amountRial: overtimePay.toString() },
+      { code: 'adjustments_addition', amountRial: additions.toString() },
+      { code: 'adjustments_deduction', amountRial: deductions.toString(), direction: 'deduction' },
+    ];
+    await client.query(
+      'INSERT INTO dr.payroll_statements (id, payroll_period_id, staff_id, staff_name_snapshot, ' +
+      'staff_position_snapshot, period_key, revision, compensation_snapshot, attendance_snapshot, lines_snapshot, ' +
+      'gross_amount_rial, deduction_amount_rial, net_amount_rial, paid_amount_rial, payable_amount_rial, ' +
+      'issued_by_user_id) VALUES ($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,1,$7::jsonb,$8::jsonb,$9::jsonb,$10::bigint,$11::bigint,$12::bigint,0,$12::bigint,$13::uuid)',
+      [statementId, period.id, staff.staff_id, staff.full_name, staff.position_code, period.period_key,
+        JSON.stringify(compensationSnapshot), JSON.stringify(attendanceSnapshot), JSON.stringify(lines),
+        gross.toString(), deductions.toString(), net.toString(), actor.userId],
+    );
+    issued.push({ statementId, staffId: staff.staff_id, netAmountRial: net.toString() });
+  }
+
+  await client.query(
+    'UPDATE dr.payroll_periods SET status=\'issued\', issued_by_user_id=$2::uuid, issued_at_utc=clock_timestamp() WHERE id=$1::uuid AND status=\'draft\'',
+    [period.id, actor.userId],
+  );
+  return { periodKey: period.period_key, status: 'issued', statementCount: issued.length, statements: issued };
+}
+
 export function registerPayrollCommands(registry) {
   register(registry, 'payroll.period.create', createPeriod);
   register(registry, 'payroll.payment.record', recordEmployeePayment);
+  register(registry, 'payroll.period.issue', issuePeriod);
   return registry;
 }
