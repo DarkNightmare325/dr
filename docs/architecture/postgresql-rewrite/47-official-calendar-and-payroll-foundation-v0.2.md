@@ -38,3 +38,26 @@ The Host command registry now includes two typed payroll operations:
 Both operations are registered in the core command registry and have unit tests covering Persian-digit normalization, date conversion, invalid period boundaries, partial payments, overpayment, and unexpected payload fields.
 
 **Not yet implemented:** payroll calculation and statement issuance. A draft period does not yet generate payslips; monthly/hourly/per-shift calculations, approved attendance corrections, overtime, adjustments, and doctor commission integration must be implemented before this workflow is operational. No tests were executed during this development pass.
+
+
+## Payroll statement calculation and issuance — 2026-11-27
+
+The Host now has a manager-only `payroll.period.manage` issue operation. It locks a draft period, loads active staff and compensation terms that cover the entire Jalali period, aggregates approved attendance and period adjustments, creates immutable statement snapshots, and changes the period to issued in the same Host transaction.
+
+Supported calculation models in this slice:
+
+- Monthly: the configured monthly base amount.
+- Hourly: hourly rate multiplied by approved present/late shift minutes.
+- Per shift: configured amount multiplied by paid shift units. A shift assigned to two doctors contributes two units, matching the clinic's two-doctor assistant scenario.
+- Overtime: hourly rate × overtime minutes × configured multiplier, using integer Rial arithmetic.
+- Additions and deductions: period-scoped append-only adjustment totals.
+
+Safety boundaries:
+- Issuance fails closed if an active staff member has no compensation term covering the whole period, if a compensation change occurs during the period, or if deductions exceed gross pay.
+- Empty periods are rejected.
+- `fixed_plus_commission` is deliberately rejected until commission accrual calculation and reconciliation are implemented; no commission is silently omitted from an issued payslip.
+- Compensation terms changing mid-period currently require splitting the period or a later segmented-term calculation; automatic prorating is not yet supported.
+- Monthly absence deductions are not inferred automatically; they must be entered as an authorized adjustment until an explicit attendance policy is implemented.
+- Only approved shifts count toward worked time and paid shift units.
+
+The calculation and validation tests were added but not executed. Compensation-term, shift-entry/correction, and adjustment command workflows plus commission accrual calculation remain outstanding.
