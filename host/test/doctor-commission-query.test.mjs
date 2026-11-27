@@ -37,7 +37,7 @@ test('doctor commission query returns net allocated payments, rate history and p
     if(sql.includes('FROM dr.doctor_commission_rate_history r')) return {rows:[{
       id:'44444444-4444-4444-8444-444444444444',doctor_staff_id:doctorId,doctor_name:'دکتر نمونه',
       effective_from_jalali:'1405-01-01',effective_to_jalali:null,free_rate:'30.00',
-      franchise_rate:'20.00',insurance_rate:'20.00',insurance_basis:'insurer_received',
+      franchise_rate:'20.00',insurance_rate:'20.00',insurance_basis:'insurer_received',insurance_payout_basis:'full_claimed',
       free_payout_cadence:'monthly',franchise_payout_cadence:'monthly',insurance_payout_cadence:'quarterly',
     }]};
     return {rows:[{
