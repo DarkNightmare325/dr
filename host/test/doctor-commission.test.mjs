@@ -63,3 +63,27 @@ test('doctor commission rate command is manager-only and rejects unknown payload
     actor,payload:payload({force:true}),
   }), {code:'UNEXPECTED_DOCTOR_COMMISSION_FIELD'});
 });
+
+
+test('doctor commission payment records exact allocations against outstanding accruals',async()=>{
+  const registry=new Map();
+  registerDoctorCommissionCommands(registry);
+  const command=registry.get('payroll.doctor.commission.pay');
+  const calls=[];
+  const client={query:async(sql,params)=>{
+    calls.push({sql,params});
+    if(sql.includes('FROM dr.staff_members')) return {rowCount:1,rows:[{id:doctorId,full_name:'دکتر نمونه'}]};
+    if(sql.includes('FROM dr.doctor_commission_accruals WHERE')) return {rowCount:1,rows:[{id:accrualId,doctor_staff_id:doctorId,bucket_code:'insurance',period_key:'1405-02',calculated_amount_rial:'20000'}]};
+    if(sql.includes('AS paid FROM')) return {rowCount:1,rows:[{paid:'5000'}]};
+    return {rowCount:1,rows:[]};
+  }};
+  const result=await command.operation({client,actor:{userId:'11111111-1111-4111-8111-111111111111',displayName:'مدیر'},payload:{
+    doctorStaffId:doctorId,periodKey:'1405-02',paymentDateJalali:'1405/02/20',
+    amountRial:'7000',method:'transfer',reference:'PAY-1',
+    allocations:[{accrualId,amountRial:'7000'}],
+  }});
+  assert.equal(result.amountRial,'7000');
+  assert.equal(result.allocatedAmountRial,'7000');
+  assert.equal(calls.filter(x=>x.sql.includes('INSERT INTO dr.doctor_commission_payment_allocations')).length,1);
+  assert.equal(calls[1].params[4],'2026-05-10');
+});
