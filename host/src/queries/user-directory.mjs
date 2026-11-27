@@ -8,6 +8,7 @@ import { registerInsuranceDirectoryQuery, registerPatientInsuranceReferralQuery 
 import { registerPatientFinanceQuery, registerInsurerReceivablesQuery } from './patient-finance.mjs';
 import { registerClinicServiceDirectoryQuery } from './clinic-service-catalogue.mjs';
 import { registerCalendarEventsQuery } from './calendar-events.mjs';
+import { registerAppointmentScheduleQuery } from './appointments.mjs';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const QUERY_ID = 'user.directory.view';
@@ -116,5 +117,6 @@ export function createCoreQueryRegistry() {
   registerInsurerReceivablesQuery(registry);
   registerClinicServiceDirectoryQuery(registry);
   registerCalendarEventsQuery(registry);
+  registerAppointmentScheduleQuery(registry);
   return registry;
 }
