@@ -1,5 +1,7 @@
 import https from 'node:https';
-import { createPinnedHttpsAgent } from '../security/host-trust.mjs';
+import { readFile, stat } from 'node:fs/promises';
+import { loadDeviceKeyPair, defaultDeviceKeyFilePath } from '../security/device-key-store.mjs';
+import { createPinnedHttpsAgent, validateHostTrustBundle } from '../security/host-trust.mjs';
 import {
   createDeviceRequestNonce,
   signDeviceChallenge,
@@ -325,4 +327,59 @@ export async function completeDeviceEnrollment({
   } finally {
     agent.destroy();
   }
+}
+
+
+
+const MAX_TRUST_BUNDLE_FILE_BYTES = 96 * 1024;
+
+/**
+ * Create the main-process Client from locally provisioned trust material and
+ * the current Windows user's DPAPI-protected device identity. Callers never
+ * need to receive or pass the device private key themselves.
+ */
+export async function createHostIdentityClientFromFiles({
+  baseUrl,
+  trustBundleFilePath,
+  deviceIdentityFilePath = defaultDeviceKeyFilePath(),
+  timeoutMs = 5_000,
+} = {}) {
+  if (typeof trustBundleFilePath !== 'string' || trustBundleFilePath.trim() === '') {
+    throw new TypeError('A provisioned Host trust-bundle file path is required.');
+  }
+  if (typeof deviceIdentityFilePath !== 'string' || deviceIdentityFilePath.trim() === '') {
+    throw new TypeError('A protected device identity file path is required.');
+  }
+
+  const trustStat = await stat(trustBundleFilePath);
+  if (!trustStat.isFile() || trustStat.size < 1 || trustStat.size > MAX_TRUST_BUNDLE_FILE_BYTES) {
+    throw new HostTransportError('The provisioned Host trust bundle is missing or has an invalid size.');
+  }
+
+  const trustText = await readFile(trustBundleFilePath, 'utf8');
+  if (Buffer.byteLength(trustText, 'utf8') > MAX_TRUST_BUNDLE_FILE_BYTES) {
+    throw new HostTransportError('The provisioned Host trust bundle exceeds the allowed size.');
+  }
+
+  let trustBundle;
+  try {
+    trustBundle = JSON.parse(trustText);
+  } catch (error) {
+    throw new HostTransportError('The provisioned Host trust bundle is not valid JSON.', { cause: error });
+  }
+  validateHostTrustBundle(trustBundle);
+  parseHostUrl(baseUrl, trustBundle);
+
+  // Unprotect only after the public trust file and requested Host origin have
+  // been validated. The DPAPI adapter binds the private key to CurrentUser.
+  const deviceIdentity = await loadDeviceKeyPair({ filePath: deviceIdentityFilePath });
+  return new HostIdentityClient({
+    baseUrl,
+    trustBundle,
+    deviceIdentity: {
+      deviceId: deviceIdentity.deviceId,
+      privateKeyPem: deviceIdentity.privateKeyPem,
+    },
+    timeoutMs,
+  });
 }
