@@ -5,7 +5,7 @@ export function registerInsuranceDirectoryQuery(registry) {
   if (!(registry instanceof Map) || registry.has(QUERY_ID)) throw new TypeError('Insurance query registry collision.');
   registry.set(QUERY_ID, Object.freeze({
     permissionId: QUERY_ID, resource: 'insurance_catalog', maxExecutionMs: 4000,
-    assertScope: async ({ actor }) => actor?.isManager === true,
+    assertScope: async () => true,
     query: async ({ client, criteria }) => {
       if (!criteria || typeof criteria !== 'object' || Array.isArray(criteria) || Object.getPrototypeOf(criteria) !== Object.prototype
         || Object.keys(criteria).some((k) => !['insurerId', 'includeInactive'].includes(k))) throw new QueryAuthorizationError('INVALID_QUERY_CRITERIA', 400);

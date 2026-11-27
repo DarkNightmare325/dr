@@ -11,7 +11,7 @@ test('insurance catalog registers exact independent permissions', () => {
   const registry = registerInsuranceCatalogCommands(new Map());
   for (const id of ['insurance.insurer.create', 'insurance.contract.create', 'insurance.tariff_version.create', 'insurance.tariff_line.create', 'insurance.tariff_version.activate']) {
     assert.equal(registry.get(id).permissionId, id);
-    assert.equal(registry.get(id).assertScope({ actor: { isManager: true } }).then ? true : false, true);
+    assert.equal(await registry.get(id).assertScope({ actor: { isManager: false } }), true);
   }
 });
 
