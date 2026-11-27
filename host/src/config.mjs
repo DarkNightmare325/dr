@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import { defaultHostTlsIdentityFilePath } from './security/host-tls-identity.mjs';
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
 
@@ -22,7 +23,7 @@ function requiredText(value, name) {
 export function loadConfig(env = process.env) {
   const bindAddress = env.DR_HOST_BIND_ADDRESS || '127.0.0.1';
   if (!LOOPBACK_HOSTS.has(bindAddress) || (isIP(bindAddress) === 0 && bindAddress !== 'localhost')) {
-    throw new Error('The POC Host may bind only to loopback. LAN exposure requires the TLS/device-auth milestone.');
+    throw new Error('The POC Host may bind only to loopback. LAN exposure is not enabled by this configuration.');
   }
 
   const postgresHost = env.PGHOST || '127.0.0.1';
@@ -35,10 +36,16 @@ export function loadConfig(env = process.env) {
     throw new Error('The POC database connection is loopback-only and currently requires PGSSLMODE=disable.');
   }
 
+  const tlsIdentityFile = env.DR_HOST_TLS_IDENTITY_FILE || defaultHostTlsIdentityFilePath(env);
+  if (typeof tlsIdentityFile !== 'string' || tlsIdentityFile.trim() === '') {
+    throw new Error('DR_HOST_TLS_IDENTITY_FILE must be a non-empty path.');
+  }
+
   return Object.freeze({
     host: Object.freeze({
       bindAddress,
       port: readPort(env.DR_HOST_PORT, 48321, 'DR_HOST_PORT'),
+      tlsIdentityFile,
     }),
     postgres: Object.freeze({
       host: postgresHost,
