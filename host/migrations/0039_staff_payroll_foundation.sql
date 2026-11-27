@@ -117,7 +117,6 @@ CREATE TABLE dr.payroll_statements (
   issued_by_user_id UUID NOT NULL REFERENCES dr.users(user_id) ON DELETE RESTRICT,
   issued_at_utc TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
   UNIQUE (payroll_period_id, staff_id, revision),
-  CHECK (gross_amount_rial + (SELECT 0) >= deduction_amount_rial),
   CHECK (net_amount_rial = gross_amount_rial - deduction_amount_rial),
   CHECK (paid_amount_rial + payable_amount_rial = net_amount_rial)
 );
