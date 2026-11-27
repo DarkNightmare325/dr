@@ -17,11 +17,11 @@ A check mark is never awarded for a document alone where the item requires worki
 ## Current progress snapshot — 2026-11-27
 
 - Implementation branch: `implementation/postgresql-host-poc-20261127`
-- Last owner-verified test baseline: `2fa8cc7d51538c0c163ecea9cd73db8e1dd5785f`
-- Current implementation head: projection/column-privilege correction in this revision (owner rerun pending)
+- Last owner-verified test baseline: `d2d023b30503e5d3af169f344b0e1cb08f9c2182`
+- Current implementation head: patient-directory first read slice `1b1e028540f8513d3b0619ee11781e7d19b8136e` (owner rerun pending)
 - Checklist closure: **23 / 60 items verified (38%)**
-- In progress: **2 items**
-- Not started: **35 items**
+- In progress: **3 items**
+- Not started: **34 items**
 - The percentage is the count of checklist deliverables closed, with each line counted once. It is not an effort-weighted estimate and does **not** mean the product is 35% sale-ready. Business modules, migration, installer and final acceptance are still outstanding.
 
 ## A. PostgreSQL and Host foundation
@@ -50,8 +50,8 @@ A check mark is never awarded for a document alone where the item requires worki
 
 - [x] **17.** The 159-command permission catalogue, command contract matrix and role presets are documented and reconciled. **Design artifact verified; runtime coverage is tracked separately in item 55.**
 - [x] **18.** The base Host mutation authorization path checks permission/scope before the handler and tests transaction, audit and idempotency behavior.
-- [x] **19.** Typed read/query envelope is implemented and unit-tested: versioned criteria, bounded page/cursor, strict fields and request/response caps. HTTPS routing is added in the current batch and awaits owner verification.
-- [x] **20.** Read-only Host query executor is implemented and tested: server-resolved session/actor, exact permission, mandatory scope, read-only transaction, statement timeout and bounded response. Signed HTTPS routing and a Manager-scoped first projection are added; owner verification is pending.
+- [x] **19.** Typed read/query envelope is implemented and unit-tested: versioned criteria, bounded page/cursor, strict fields and request/response caps. Signed HTTPS query routing passed the owner PostgreSQL 18 integration run on 2026-11-27.
+- [x] **20.** Read-only Host query executor is implemented and tested: server-resolved session/actor, exact permission, mandatory scope, read-only transaction, statement timeout and bounded response. The signed HTTPS route and Manager-scoped account-directory query passed the owner PostgreSQL 18 integration run on 2026-11-27.
 - [x] **21.** Electron Main/Preload Host bridge is opt-in, disabled by default and fails closed.
 - [x] **22.** IPC rejects untrusted renderer calls and renderer-supplied identity/permission/URL authority; access tokens are not returned to the renderer.
 - [x] **23.** Real Host child process + PostgreSQL + DPAPI-backed Client + Electron bridge IPC-harness login/session/logout integration passes; database session revocation is verified.
@@ -71,7 +71,7 @@ A check mark is never awarded for a document alone where the item requires worki
 ## E. Clinic business domains
 
 - [ ] **33.** Approved relational DDL for all operational clinic domains is implemented; no whole-record JSON/JSONB business storage and no pre-seeded insurers/tariffs.
-- [ ] **34.** Patient profiles, editing, duplicate-national-ID prevention, file numbering and directory search are implemented through typed Host commands/queries.
+- [~] **34.** First Manager-scoped patient-directory query, normalized search fields and database uniqueness/format constraints are implemented. Patient create/edit commands, transactional file-number allocation and full migration remain open; non-Manager access stays fail-closed until R-07 patient scopes are implemented. Owner validation of this first slice is pending.
 - [ ] **35.** Appointments, edits/cancellations, follow-ups, patient linking, Jalali calendar and clinic workday/holiday rules are implemented.
 - [ ] **36.** Insurers, contracts, tariff versions/lines, ordering, activation/deactivation and contract expiry rules are implemented without hard-coded insurer/tariff data.
 - [ ] **37.** Treatment modes A/B/C/D, immutable financial snapshots, corrections and non-overridable Mode D confidentiality are implemented.
@@ -110,12 +110,12 @@ A check mark is never awarded for a document alone where the item requires worki
 
 ## Latest verified batch — 2026-11-27
 
-Commit: `2fa8cc7d51538c0c163ecea9cd73db8e1dd5785f`
+Commit: `d2d023b30503e5d3af169f344b0e1cb08f9c2182`
 
 Owner ran `npm run test:postgres:local` successfully:
 - `npm run check`: PASS.
-- `npm run check:windows-service`: PASS; temporary C# wrapper compiled. This is a source/compile check, not a service installation/reboot test.
-- `npm test`: 101 tests discovered, 100 passed, 0 failed, 1 expected PostgreSQL integration skip in the unit phase.
+- `npm run check:windows-service`: PASS; temporary C# wrapper compiled (SHA-256 `375e56ca4dd78c5013a7b34ba71a86b2c188d3d5da4dcdd5179babec69c8608f`). This is a source/compile check, not a service installation/reboot test.
+- `npm test`: 104 tests discovered, 103 passed, 0 failed, 1 expected PostgreSQL integration skip in the unit phase.
 - `npm run test:postgres`: 1 real PostgreSQL 18 integration test passed, 0 failed, 0 skipped.
 - End-to-end bridge test used a real spawned HTTPS Host child, the actual file-backed Client factory, DPAPI-protected device key, pinned Host trust and PostgreSQL runtime role. Login, session retrieval and logout succeeded; token was not returned over IPC and the session row was revoked.
 - Only disposable `dr_host_integration_poc` was used. The persistent `dr_host_poc`, production SQLite data, production install, native Electron packaged runtime and LAN listener were not changed/tested.
@@ -126,9 +126,19 @@ Owner ran `npm run test:postgres:local` successfully:
 - Added \`POST /api/v1/queries/{queryId}\`; exact raw request bytes are verified with the enrolled device signature and replay-protected nonce before the read-only executor runs.
 - Added a Manager-only account directory projection with strict criteria, stable keyset paging and an explicit minimal field allowlist. Password hashes and authentication/session/device secrets are not selected or returned.
 - Added \`HostIdentityClient.query()\` for signed requests over pinned HTTPS and a live disposable PostgreSQL integration call.
-- **Status:** source committed at \`aef40bd066fd2991591bfa1e11c8813ad1966560\`; owner Windows/PostgreSQL verification is pending. Items 19–20 are closed for the already-verified envelope/executor foundation; new route/projection evidence will be added after this run.
+- **Status:** source committed in `d2d023b30503e5d3af169f344b0e1cb08f9c2182`; owner Windows/PostgreSQL verification PASSED on 2026-11-27. Items 19–20 include the signed HTTPS route and Manager-scoped account-directory projection.
+
+## Patient directory first read slice — owner verification pending
+
+- Added migration `0009_patient_directory_foundation.sql` with typed patient identity/profile columns, required unique positive file numbers, optional unique normalized 10-digit national IDs, Jalali dates and a primary-doctor FK.
+- Added `patient.directory.search` to the existing signed HTTPS query registry. Search accepts file number, national ID, landline/mobile and first/last name; Persian/Arabic digits and common Arabic Yeh/Kaf variants normalize consistently.
+- Query returns only patient ID, file number, names, phone/mobile, Jalali registration date and active state. National ID is searchable but not included in this directory projection; clinical history, address, notes, balances and installment data are not returned.
+- PostgreSQL Runtime receives column-level SELECT only for this projection and search fields. The integration suite proves unrelated columns and patient writes remain denied.
+- R-07 patient scopes are not yet implemented, so this initial query is Manager-only. Ordinary users fail closed; no hidden role-based access was added.
+- Patient create/edit, transactional file-number allocation, medical/dental/referral data, SQLite migration and full patient UI remain open. Item 34 is in progress, not complete; the 23/60 verified count is unchanged.
+- **Source head:** `1b1e028540f8513d3b0619ee11781e7d19b8136e`. Owner rerun is required before this slice is marked verified.
 
 ## Next execution batch
 
-After the query-route validation passes, implement the patient-directory query only after reconciling its data fields, search keys, national-ID handling, permission and pagination with the approved field dictionary. Patient DDL and UI remain separate gates; no SQLite cutover in this batch.
-Every batch closes its code, affected tests and execution-log entry before moving on. The user is only asked to run a local command when owner-machine evidence is needed; previously passed install/login evidence is reused unless the artifact or test path changes.
+After this directory slice passes owner validation, build the typed Host command HTTP boundary and its idempotent signed request handling, then add Manager-scoped patient creation with transactional `patient_file_number` allocation. Do not expose patient writes until the command route and atomicity/failure tests pass. R-07 remains a separate scope decision; no ordinary-account patient access is inferred.
+Every batch closes its code, affected tests and execution-log entry before moving on. Previously passed install/login evidence is reused unless the artifact or test path changes.

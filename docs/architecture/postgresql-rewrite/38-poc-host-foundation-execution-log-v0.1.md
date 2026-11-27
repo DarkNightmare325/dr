@@ -926,3 +926,32 @@ The account-directory query selected \`dr.users.created_at\`. The existing Runti
 - Kept the existing least-privilege policy and migrations 0004/0008 unchanged; no broader database access was granted.
 
 **Status:** correction committed; owner Windows/PostgreSQL verification pending. The next run must prove the signed HTTPS query succeeds while the column-level denial remains in place.
+
+## 38. Owner verification — signed query route and PostgreSQL 18
+
+On 2026-11-27 the owner ran `npm run test:postgres:local` from `D:\dr-sales-host-poc-20261127\host` after fetching commit `d2d023b30503e5d3af169f344b0e1cb08f9c2182`.
+
+- The test guard confirmed `dr_host_migrator@127.0.0.1:5432/dr_host_integration_poc`.
+- `npm run check`: PASS.
+- `npm run check:windows-service`: PASS; temporary C# service wrapper compiled with SHA-256 `375e56ca4dd78c5013a7b34ba71a86b2c188d3d5da4dcdd5179babec69c8608f`. No service installation or restart was performed.
+- `npm test`: 104 discovered, 103 passed, 0 failed, 1 expected PostgreSQL integration skip during the unit phase.
+- `npm run test:postgres`: 1 real PostgreSQL 18 integration test passed, 0 failed, 0 skipped.
+- The signed HTTPS query route executed successfully through the pinned Client and least-privilege PostgreSQL Runtime identity. The account-directory projection returned the expected Manager row.
+- Only disposable `dr_host_integration_poc` was used. The persistent `dr_host_poc`, production SQLite database, production app, packaged Electron executable and LAN listener were not modified or accepted by this test.
+
+This closes owner verification for the signed HTTPS query route and account-directory projection in checklist items 19–20. It does not verify the subsequent patient-directory source head.
+
+## 39. Patient-directory first read slice — implementation committed, owner validation pending
+
+Source head: `1b1e028540f8513d3b0619ee11781e7d19b8136e`.
+
+- Added migration `0009_patient_directory_foundation.sql` for relational patient identity/profile columns and a minimal staff identity anchor for the primary-doctor FK.
+- Added a partial unique index for non-null normalized patient national IDs, a unique positive BIGINT file number and a `patient_file_number` counter initialized at 1. The actual transactional number allocator is not implemented in this slice.
+- Added generated normalized first/last name and phone search columns, plus `patient.directory.search` with bounded keyset pagination.
+- The result projection omits NID, address, clinical history, notes and financial balances. NID is used only in the search predicate for this query.
+- Runtime receives column-specific SELECT only. Patient writes and access to unrelated profile columns remain denied.
+- R-07 patient-resource scopes are not yet implemented; this first query is Manager-only and ordinary accounts fail closed.
+- Unit tests and live PostgreSQL integration assertions cover digit/name/phone matching, pagination, duplicate NID rejection, NID format validation and Runtime privilege boundaries.
+- This source head is **not owner-verified** until the next local `npm run test:postgres:local` passes.
+
+The patient create/edit command, file-number allocator, full patient subresources and SQLite data migration remain open.
