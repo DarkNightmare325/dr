@@ -80,7 +80,7 @@ export function registerDoctorCommissionPaymentCommand(registry) {
       );
       for(const allocation of allocations) {
         const accrual=await client.query(
-          'SELECT id,doctor_staff_id,bucket_code,period_key,payout_cadence,calculated_amount_rial::text FROM dr.doctor_commission_accruals WHERE id=$1::uuid',
+          'SELECT id,doctor_staff_id,bucket_code,period_key,payout_cadence,calculated_amount_rial::text FROM dr.doctor_commission_accruals WHERE id=$1::uuid FOR UPDATE',
           [allocation.accrualId],
         );
         if(accrual.rowCount!==1 || accrual.rows[0].doctor_staff_id!==payload.doctorStaffId) fail('COMMISSION_ACCRUAL_MISMATCH',409);
@@ -137,7 +137,7 @@ export function registerDoctorCommissionReversalCommand(registry) {
       }
       if(total!==BigInt(amount)) fail('COMMISSION_REVERSAL_TOTAL_MISMATCH');
       const originalPayment=await client.query(
-        'SELECT id,doctor_staff_id,doctor_name_snapshot,period_key,payment_model,payment_date_jalali::text AS payment_date_jalali FROM dr.doctor_commission_payments WHERE id=$1::uuid',
+        'SELECT id,doctor_staff_id,doctor_name_snapshot,period_key,payment_model,payment_date_jalali::text AS payment_date_jalali FROM dr.doctor_commission_payments WHERE id=$1::uuid FOR UPDATE',
         [payload.paymentId],
       );
       if(originalPayment.rowCount!==1 || originalPayment.rows[0].payment_model!=='bucket_allocated') fail('REVERSIBLE_COMMISSION_PAYMENT_NOT_FOUND',404);
@@ -147,7 +147,7 @@ export function registerDoctorCommissionReversalCommand(registry) {
       const originals=[];
       for(const allocation of allocations) {
         const original=await client.query(
-          'SELECT id,payment_id,accrual_id,bucket_code,allocated_amount_rial::text FROM dr.doctor_commission_payment_allocations WHERE id=$1::uuid',
+          'SELECT id,payment_id,accrual_id,bucket_code,allocated_amount_rial::text FROM dr.doctor_commission_payment_allocations WHERE id=$1::uuid FOR UPDATE',
           [allocation.allocationId],
         );
         if(original.rowCount!==1 || original.rows[0].payment_id!==payload.paymentId
