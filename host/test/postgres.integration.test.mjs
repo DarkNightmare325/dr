@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { daysInJalaliMonth } from '../src/calendar/jalali-date.mjs';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -298,16 +299,57 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       sql: commandAuthorizationMigrationSql,
       checksum: createHash('sha256').update(commandAuthorizationMigrationSql, 'utf8').digest('hex'),
     };
-    const migrationsThroughCommandAuthorization = [
+    const jalaliDateMigrationName = '0007_jalali_date_domain.sql';
+    const jalaliDateMigrationSql = await readFile(path.join(migrationsDirectory, jalaliDateMigrationName), 'utf8');
+    const jalaliDateMigration = {
+      version: 7,
+      name: jalaliDateMigrationName,
+      sql: jalaliDateMigrationSql,
+      checksum: createHash('sha256').update(jalaliDateMigrationSql, 'utf8').digest('hex'),
+    };
+    const migrationsThroughJalaliDate = [
       migrationOne, identityMigration, authMigration, runtimePrivilegesMigration,
-      requestProofMigration, commandAuthorizationMigration,
+      requestProofMigration, commandAuthorizationMigration, jalaliDateMigration,
     ];
-    const commandAuthorizationMigrationRun = await runMigrations(pool, migrationsThroughCommandAuthorization);
+    const commandAuthorizationMigrationRun = await runMigrations(pool, migrationsThroughJalaliDate);
     assert.ok(commandAuthorizationMigrationRun.applied.length === 0
       || (commandAuthorizationMigrationRun.applied.length === 1
         && commandAuthorizationMigrationRun.applied[0] === commandAuthorizationMigrationName));
-    const commandAuthorizationMigrationRepeat = await runMigrations(pool, migrationsThroughCommandAuthorization);
+    const commandAuthorizationMigrationRepeat = await runMigrations(pool, migrationsThroughJalaliDate);
     assert.deepEqual(commandAuthorizationMigrationRepeat.applied, []);
+
+    const jalaliProbeYears = [1, 2, 4, 1399, 1400, 1403, 1404, 1405, 1406, 1634, 1635, 1636, 3176, 3177];
+    const jalaliProbes = [];
+    for (const year of jalaliProbeYears) {
+      for (let month = 1; month <= 12; month += 1) {
+        const maximumDay = daysInJalaliMonth(year, month);
+        const prefix = String(year).padStart(4, '0') + '-' + String(month).padStart(2, '0') + '-';
+        jalaliProbes.push({ value: prefix + '01', expected: true });
+        jalaliProbes.push({ value: prefix + String(maximumDay).padStart(2, '0'), expected: true });
+        jalaliProbes.push({ value: prefix + String(maximumDay + 1).padStart(2, '0'), expected: false });
+      }
+    }
+    for (const value of ['0000-01-01', '3178-01-01', '1405-00-01', '1405-13-01', '1405-01-00', '۱۴۰۵-۰۱-۰۱', '1405/01/01', '1405-1-01']) {
+      jalaliProbes.push({ value, expected: false });
+    }
+    const jalaliProbeResult = await pool.query(
+      'SELECT candidate, dr.jalali_date_is_valid(candidate) AS valid ' +
+      'FROM unnest($1::text[]) AS probes(candidate)',
+      [jalaliProbes.map((probe) => probe.value)],
+    );
+    assert.equal(jalaliProbeResult.rowCount, jalaliProbes.length);
+    for (let index = 0; index < jalaliProbes.length; index += 1) {
+      assert.equal(jalaliProbeResult.rows[index].valid, jalaliProbes[index].expected,
+        'PostgreSQL Jalali validation mismatch for ' + jalaliProbes[index].value);
+    }
+    const acceptedJalaliDomainValue = await pool.query(
+      "SELECT $1::dr.jalali_date::text AS value", ['1405-01-01'],
+    );
+    assert.equal(acceptedJalaliDomainValue.rows[0].value, '1405-01-01');
+    await assert.rejects(
+      () => pool.query("SELECT $1::dr.jalali_date", ['1405-12-30']),
+      (error) => error.code === '23514',
+    );
 
     const seededCatalogue = await pool.query(
       'SELECT count(*)::integer AS total, ' +
@@ -839,15 +881,15 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     assert.deepEqual(allocated, ['1', '2']);
     await pool.query('DELETE FROM dr.business_number_counters WHERE counter_key = $1', [counterKey]);
 
-    const migrationSevenSql = 'CREATE TABLE dr.poc_should_rollback (id INTEGER); SELECT dr.poc_missing_function();';
-    const migrationSeven = {
-      version: 7,
-      name: '0007_failure_injection_test.sql',
-      sql: migrationSevenSql,
-      checksum: createHash('sha256').update(migrationSevenSql, 'utf8').digest('hex'),
+    const migrationEightSql = 'CREATE TABLE dr.poc_should_rollback (id INTEGER); SELECT dr.poc_missing_function();';
+    const migrationEight = {
+      version: 8,
+      name: '0008_failure_injection_test.sql',
+      sql: migrationEightSql,
+      checksum: createHash('sha256').update(migrationEightSql, 'utf8').digest('hex'),
     };
     await assert.rejects(() => runMigrations(pool, [
-      ...migrationsThroughCommandAuthorization, migrationSeven,
+      ...migrationsThroughJalaliDate, migrationEight,
     ]));
     const rollbackCheck = await pool.query(`
       SELECT to_regclass('dr.poc_should_rollback') AS table_name,
@@ -865,6 +907,14 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     try {
       const runtimeProbe = await runtimePool.query('SELECT 1 AS alive');
       assert.equal(runtimeProbe.rows[0].alive, 1);
+      const runtimeJalaliDomainProbe = await runtimePool.query(
+        "SELECT $1::dr.jalali_date::text AS value", ['1406-01-01'],
+      );
+      assert.equal(runtimeJalaliDomainProbe.rows[0].value, '1406-01-01');
+      await assert.rejects(
+        () => runtimePool.query("SELECT $1::dr.jalali_date", ['1405-12-30']),
+        (error) => error.code === '23514',
+      );
       const runtimeIdentityRead = await runtimePool.query(
         'SELECT user_id, username_normalized, password_hash, is_active, is_manager, auth_version FROM dr.users LIMIT 1',
       );
