@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { createIdentityApi } from './identity-api.mjs';
 
 const HEALTH_PATHS = new Set(['/health/live', '/health/ready']);
 
@@ -35,7 +36,7 @@ async function checkDatabase(pool, timeoutMs) {
   }
 }
 
-export function createHostServer({ pool, readinessTimeoutMs = 1200, onReadinessFailure = () => {} } = {}) {
+export function createHostServer({ pool, readinessTimeoutMs = 1200, onReadinessFailure = () => {}, onIdentityError = () => {} } = {}) {
   if (!pool || typeof pool.query !== 'function') {
     throw new TypeError('A PostgreSQL-compatible pool with query() is required.');
   }
@@ -43,6 +44,7 @@ export function createHostServer({ pool, readinessTimeoutMs = 1200, onReadinessF
     throw new RangeError('readinessTimeoutMs must be between 100 and 10000.');
   }
 
+  const identityApi = typeof pool.connect === 'function' ? createIdentityApi({ pool, onError: onIdentityError }) : null;
   const server = createServer({ maxHeaderSize: 8 * 1024 }, async (request, response) => {
     let pathname;
     try {
@@ -51,6 +53,8 @@ export function createHostServer({ pool, readinessTimeoutMs = 1200, onReadinessF
       writeJson(response, 400, { error: 'BAD_REQUEST' }, { headOnly: request.method === 'HEAD' });
       return;
     }
+
+    if (identityApi && await identityApi.handle(request, response)) return;
 
     if (!HEALTH_PATHS.has(pathname)) {
       writeJson(response, 404, { error: 'NOT_FOUND' }, { headOnly: request.method === 'HEAD' });

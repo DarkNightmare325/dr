@@ -26,17 +26,27 @@ Role provisioning also requires `DR_HOST_MIGRATOR_PASSWORD` and `DR_HOST_RUNTIME
 
 `PGHOST` must be `127.0.0.1`, `::1`, or `localhost`; `PGDATABASE` must end in `_poc` or `_test` for migrations/integration tests; `PGSSLMODE` must be `disable` because this POC connects only to loopback PostgreSQL. TLS for client-to-Host traffic is a later, mandatory milestone before any LAN exposure.
 
-## POC-2 identity implementation status
+## POC-2 identity primitives and loopback API
 
-The current POC branch adds internal, not-yet-routed identity primitives:
+The disposable POC now includes:
 - scrypt password-hash creation/verification with fixed versioned parameters;
-- 256-bit opaque token generation, with SHA-256 hashes intended for persistence;
+- 256-bit opaque session tokens; only SHA-256 token hashes are persisted;
 - Ed25519 device-key generation, fingerprinting and one-time challenge proof;
-- five-minute Manager-issued device enrollment challenges, storing only the challenge hash;
-- device enrollment, active-device/session binding, session expiration and revocation;
-- account `auth_version` checks so incrementing the version invalidates older sessions.
+- Manager-issued, short-lived enrollment challenges; only the challenge hash is stored;
+- device enrollment, active-device/session binding, session expiry and device/session revocation;
+- account `auth_version` checks so incrementing the version invalidates older sessions;
+- a versioned loopback HTTP identity API:
+  - `POST /api/v1/auth/device-challenge` — requires `X-DR-Device-ID`;
+  - `POST /api/v1/auth/login` — password plus a fresh signed device challenge;
+  - `GET /api/v1/auth/session` — bearer session bound to `X-DR-Device-ID`;
+  - `POST /api/v1/auth/logout` — revokes only the current session;
+  - `POST /api/v1/devices/enrollment-challenges` — Manager session creates a new device challenge;
+  - `POST /api/v1/devices/enroll` — completes enrollment using the candidate device's proof;
+  - `POST /api/v1/devices/{deviceId}/revoke` — Manager session revokes a device and its sessions.
 
-These functions are not a production login or LAN security system yet. There is no HTTP login/enrollment route, no TLS/mTLS listener, no Windows DPAPI key storage adapter, no login throttling/lockout, no refresh-token rotation and no Electron Client integration. The Host must remain loopback-only. A future API must derive the Manager/actor identity from an authenticated server-side session, never accept it as trusted client payload.
+The API never accepts a Manager/actor ID as authority from the request body. Protected routes derive the actor from the authenticated PostgreSQL session. JSON bodies are bounded to 24 KiB; unexpected fields, invalid JSON, unsupported content encodings and non-JSON bodies fail closed.
+
+**This remains a local disposable POC, not a production login or LAN security system.** There is no TLS/mTLS listener, Windows DPAPI/certificate-store adapter for device private keys, first-Manager/first-device setup ceremony, refresh-token rotation, Windows service supervision or Electron Client integration. The Host must remain loopback-only and must not be exposed to the LAN. The API must not be used with clinic data or production credentials.
 
 ## Commands
 

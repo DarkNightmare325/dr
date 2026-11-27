@@ -414,7 +414,135 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     });
     assert.ok(renewedSession);
 
-    // Eight failed attempts lock the account centrally; a correct password
+    // Exercise the real HTTP identity API. Actor identity for Manager-only
+    // operations must come from the authenticated session, never request JSON.
+    const identityApiServer = createHostServer({ pool });
+    await new Promise((resolve, reject) => {
+      identityApiServer.once('error', reject);
+      identityApiServer.listen(0, '127.0.0.1', resolve);
+    });
+    const identityApiAddress = identityApiServer.address();
+    const identityApiBase = 'http://127.0.0.1:' + identityApiAddress.port;
+    const managerHeaders = {
+      'content-type': 'application/json',
+      'x-dr-device-id': enrolledDevice.deviceId,
+      authorization: 'Bearer ' + renewedSession.accessToken,
+    };
+    try {
+      const unauthenticatedSession = await fetch(identityApiBase + '/api/v1/auth/session', {
+        headers: { 'x-dr-device-id': enrolledDevice.deviceId },
+      });
+      assert.equal(unauthenticatedSession.status, 401);
+
+      const deviceChallengeResponse = await fetch(identityApiBase + '/api/v1/auth/device-challenge', {
+        method: 'POST',
+        headers: { 'x-dr-device-id': enrolledDevice.deviceId },
+      });
+      assert.equal(deviceChallengeResponse.status, 200);
+      const apiDeviceChallenge = await deviceChallengeResponse.json();
+      const apiLoginResponse = await fetch(identityApiBase + '/api/v1/auth/login', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-dr-device-id': enrolledDevice.deviceId,
+        },
+        body: JSON.stringify({
+          username: raceUsernameTwo,
+          password: managerPassword,
+          challenge: apiDeviceChallenge.challenge,
+          signature: signDeviceChallenge(deviceKeyPair.privateKeyPem, apiDeviceChallenge.challenge),
+        }),
+      });
+      assert.equal(apiLoginResponse.status, 200);
+      const apiSession = await apiLoginResponse.json();
+      assert.match(apiSession.accessToken, /^[A-Za-z0-9_-]{43}$/);
+
+      const sessionResponse = await fetch(identityApiBase + '/api/v1/auth/session', {
+        headers: {
+          'x-dr-device-id': enrolledDevice.deviceId,
+          authorization: 'Bearer ' + apiSession.accessToken,
+        },
+      });
+      assert.equal(sessionResponse.status, 200);
+      const sessionView = await sessionResponse.json();
+      assert.equal(sessionView.userId, concurrentManagerTwo);
+      assert.equal(sessionView.isManager, true);
+
+      const apiEnrolledKeyPair = createDeviceKeyPair();
+      const actorSpoofResponse = await fetch(identityApiBase + '/api/v1/devices/enrollment-challenges', {
+        method: 'POST',
+        headers: managerHeaders,
+        body: JSON.stringify({
+          deviceName: 'API enrollment test device',
+          publicKeyPem: apiEnrolledKeyPair.publicKeyPem,
+          managerUserId: nonManagerId,
+        }),
+      });
+      assert.equal(actorSpoofResponse.status, 400);
+
+      const enrollmentChallengeResponse = await fetch(identityApiBase + '/api/v1/devices/enrollment-challenges', {
+        method: 'POST',
+        headers: {
+          ...managerHeaders,
+          authorization: 'Bearer ' + apiSession.accessToken,
+        },
+        body: JSON.stringify({
+          deviceName: 'API enrollment test device',
+          publicKeyPem: apiEnrolledKeyPair.publicKeyPem,
+        }),
+      });
+      assert.equal(enrollmentChallengeResponse.status, 200);
+      const apiEnrollmentChallenge = await enrollmentChallengeResponse.json();
+      const completeEnrollmentResponse = await fetch(identityApiBase + '/api/v1/devices/enroll', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          challenge: apiEnrollmentChallenge.challenge,
+          signature: signDeviceChallenge(apiEnrolledKeyPair.privateKeyPem, apiEnrollmentChallenge.challenge),
+        }),
+      });
+      assert.equal(completeEnrollmentResponse.status, 201);
+      const apiEnrolledDevice = await completeEnrollmentResponse.json();
+
+      const revokeResponse = await fetch(identityApiBase + '/api/v1/devices/' + apiEnrolledDevice.deviceId + '/revoke', {
+        method: 'POST',
+        headers: {
+          ...managerHeaders,
+          authorization: 'Bearer ' + apiSession.accessToken,
+        },
+        body: JSON.stringify({ reason: 'Integration API revoke' }),
+      });
+      assert.equal(revokeResponse.status, 200);
+      assert.deepEqual(await revokeResponse.json(), { revoked: true, deviceId: apiEnrolledDevice.deviceId });
+
+      const logoutResponse = await fetch(identityApiBase + '/api/v1/auth/logout', {
+        method: 'POST',
+        headers: {
+          'x-dr-device-id': enrolledDevice.deviceId,
+          authorization: 'Bearer ' + apiSession.accessToken,
+        },
+      });
+      assert.equal(logoutResponse.status, 200);
+      assert.deepEqual(await logoutResponse.json(), { loggedOut: true });
+
+      const afterLogoutResponse = await fetch(identityApiBase + '/api/v1/auth/session', {
+        headers: {
+          'x-dr-device-id': enrolledDevice.deviceId,
+          authorization: 'Bearer ' + apiSession.accessToken,
+        },
+      });
+      assert.equal(afterLogoutResponse.status, 401);
+
+      const revokedDeviceChallenge = await fetch(identityApiBase + '/api/v1/auth/device-challenge', {
+        method: 'POST',
+        headers: { 'x-dr-device-id': apiEnrolledDevice.deviceId },
+      });
+      assert.equal(revokedDeviceChallenge.status, 401);
+    } finally {
+      await new Promise((resolve, reject) => identityApiServer.close((error) => error ? reject(error) : resolve()));
+    }
+
+    // Eight failed attempts lock the account centrally; a correct password a correct password
     // remains blocked until the lock expires.
     const operatorPassword = 'integration-only-operator-password';
     const operatorHash = await hashPassword(operatorPassword);

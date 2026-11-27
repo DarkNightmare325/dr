@@ -505,6 +505,24 @@ export async function authenticateUserSession(pool, input) {
   });
 }
 
+
+export async function revokeUserSession(pool, input) {
+  const accessToken = input?.accessToken;
+  if (typeof accessToken !== 'string' || accessToken.length < 40 || accessToken.length > 128) {
+    throw new IdentityError('INVALID_INPUT', 'A valid access token is required.');
+  }
+  const deviceId = requireUuid(input?.deviceId, 'deviceId');
+  const tokenHash = hashOpaqueToken(accessToken);
+  return inTransaction(pool, async (client) => {
+    const result = await client.query(
+      "UPDATE dr.user_sessions SET revoked_at = clock_timestamp(), revoke_reason = 'User logout' " +
+      'WHERE access_token_hash = $1 AND device_id = $2 AND revoked_at IS NULL RETURNING session_id',
+      [tokenHash, deviceId],
+    );
+    return result.rowCount === 1;
+  });
+}
+
 export async function revokeDevice(pool, input) {
   const managerUserId = requireUuid(input?.managerUserId, 'managerUserId');
   const deviceId = requireUuid(input?.deviceId, 'deviceId');

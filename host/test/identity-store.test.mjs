@@ -8,6 +8,7 @@ import {
   issueDeviceEnrollmentChallenge,
   loginWithPassword,
   revokeDevice,
+  revokeUserSession,
 } from '../src/security/identity-store.mjs';
 
 const noDatabase = {
@@ -87,6 +88,23 @@ test('session authentication fails closed for malformed tokens and device identi
     accessToken: 'A'.repeat(43),
     deviceId: 'not-a-uuid',
   }), null);
+});
+
+test('logout rejects malformed credentials before touching PostgreSQL', async () => {
+  await assert.rejects(
+    () => revokeUserSession(noDatabase, {
+      accessToken: 'short',
+      deviceId: 'not-a-uuid',
+    }),
+    (error) => error instanceof IdentityError && error.code === 'INVALID_INPUT',
+  );
+  await assert.rejects(
+    () => revokeUserSession(noDatabase, {
+      accessToken: 'A'.repeat(43),
+      deviceId: 'not-a-uuid',
+    }),
+    (error) => error instanceof IdentityError && error.code === 'INVALID_INPUT',
+  );
 });
 
 test('device revocation requires structured Manager/device identifiers', async () => {
