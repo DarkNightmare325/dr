@@ -123,6 +123,10 @@ npm run service:install
 ```
 
 The installer:
+- Uses the locally pinned Node.js 26.13.1 toolchain to prepare and check the POC source, but installs Node.js 24.22.3 as the private Windows service runtime. The system-wide Node version is not changed.
+- Downloads the official Node.js 24.22.3 x64 ZIP, verifies the pinned SHA-256 checksum, runs a `crypto.randomBytes(64)` preflight and preserves the previous private runtime executable before replacement.
+- Compiles the Host service wrapper and the native SCM registration helper.
+
 If an earlier attempt created the Program Files directory but stopped before registering the service, do not delete the directory or TLS data. After confirming the service is not registered, use the guarded resume path from an elevated PowerShell terminal:
 
 ```powershell
@@ -145,7 +149,7 @@ If the service has been registered but exits during startup, the wrapper writes 
 npm run service:repair
 ```
 
-The repair script verifies the existing SCM binary path and virtual service account, requires the existing protected config and TLS identity, stops the service before replacing only its wrapper executable, and preserves PostgreSQL data and all TLS material.
+The repair script verifies the existing SCM binary path and virtual service account, requires the existing protected config and TLS identity, stops the service before updating its wrapper and checksum-pinned Node 24 runtime, and preserves PostgreSQL data and all TLS material.
 
 To unregister only the SCM service entry:
 
