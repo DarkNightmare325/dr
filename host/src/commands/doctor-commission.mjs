@@ -42,7 +42,7 @@ export function registerDoctorCommissionPaymentCommand(registry) {
       object(payload);
       if (Object.keys(payload).some((key)=>!['doctorStaffId','periodKey','paymentDateJalali','amountRial','method','reference','allocations'].includes(key))) fail('UNEXPECTED_COMMISSION_PAYMENT_FIELD');
       if (typeof payload.doctorStaffId !== 'string' || !UUID.test(payload.doctorStaffId)) fail('INVALID_DOCTOR_STAFF_ID');
-      if (typeof payload.periodKey !== 'string' || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(payload.periodKey)) fail('INVALID_COMMISSION_PERIOD_KEY');
+      if (typeof payload.periodKey !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(payload.periodKey)) fail('INVALID_COMMISSION_PERIOD_KEY');
       const paymentDate = date(payload.paymentDateJalali,'INVALID_COMMISSION_PAYMENT_DATE');
       const amount = rial(payload.amountRial,'INVALID_COMMISSION_PAYMENT_AMOUNT');
       if (!['cash','card','transfer','other'].includes(payload.method)) fail('INVALID_COMMISSION_PAYMENT_METHOD');
