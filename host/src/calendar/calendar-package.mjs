@@ -38,7 +38,7 @@ export function verifyCalendarPackage(envelope, publicKeyPem) {
     || payload.schemaVersion !== 1 || payload.calendar !== 'jalali'
     || !Number.isInteger(payload.year) || payload.year < 1 || payload.year > 3177
     || typeof payload.revision !== 'string' || !/^[A-Za-z0-9._-]{1,64}$/.test(payload.revision)
-    || typeof payload.publishedAt !== 'string' || Number.isNaN(Date.parse(payload.publishedAt))
+    || typeof payload.publishedAt !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$/.test(payload.publishedAt) || Number.isNaN(Date.parse(payload.publishedAt))
     || !Array.isArray(payload.events) || payload.events.length > 1000) {
     fail('INVALID_CALENDAR_PAYLOAD');
   }
@@ -51,7 +51,8 @@ export function verifyCalendarPackage(envelope, publicKeyPem) {
   } catch {
     fail('INVALID_CALENDAR_SIGNATURE');
   }
-  if (signature.length !== 64
+  if (key.asymmetricKeyType !== 'ed25519' || signature.length !== 64
+    || signature.toString('base64url') !== envelope.signature
     || !verifySignature(null, Buffer.from(canonicalJson(payload), 'utf8'), key, signature)) {
     fail('CALENDAR_SIGNATURE_VERIFICATION_FAILED');
   }
@@ -90,7 +91,7 @@ export async function downloadCalendarPackage(urlValue, {
 } = {}) {
   let url;
   try { url = new URL(urlValue); } catch { fail('INVALID_CALENDAR_FEED_URL'); }
-  if (url.protocol !== 'https:' || url.username || url.password || url.hash
+  if (urlValue.length > 2048 || url.protocol !== 'https:' || url.username || url.password || url.hash
     || typeof fetchImpl !== 'function'
     || !Number.isInteger(maxBytes) || maxBytes < 1024 || maxBytes > MAX_PACKAGE_BYTES) {
     fail('INVALID_CALENDAR_FEED_URL');
