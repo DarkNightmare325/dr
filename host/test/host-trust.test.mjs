@@ -6,9 +6,7 @@ import { createHostTrustBundle, createPinnedHttpsAgent, validateHostTrustBundle 
 import { createHostServer } from '../src/host-server.mjs';
 
 const certificatePem = await readFile(new URL('./fixtures/host-test-cert.pem', import.meta.url), 'utf8');
-const pfxText = await readFile(new URL('./fixtures/host-test.pfx.base64', import.meta.url), 'ascii');
-const pfx = Buffer.from(pfxText.replace(/\s+/g, ''), 'base64');
-const testPfxPassphrase = 'dr-host-test-fixture-passphrase-2026';
+const privateKeyPem = await readFile(new URL('./fixtures/host-test-key.pem', import.meta.url), 'utf8');
 
 function request(url, agent) {
   return new Promise((resolve, reject) => {
@@ -38,7 +36,7 @@ test('Host trust bundle is bound to the exact leaf certificate and SPKI pin', ()
 
 test('pinned HTTPS client connects only to the expected Host certificate', async () => {
   const pool = { query: async () => ({ rows: [{ ready: 1 }] }) };
-  const server = createHostServer({ pool, tlsOptions: { pfx, passphrase: testPfxPassphrase } });
+  const server = createHostServer({ pool, tlsOptions: { key: privateKeyPem, cert: certificatePem } });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
@@ -48,7 +46,7 @@ test('pinned HTTPS client connects only to the expected Host certificate', async
   try {
     const response = await request('https://127.0.0.1:' + server.address().port + '/health/live', agent);
     assert.equal(response.statusCode, 200);
-    assert.equal(response.headers.strict-transport-security, 'max-age=3153600');
+    assert.equal(response.headers['strict-transport-security'], 'max-age=3153600');
     assert.deepEqual(JSON.parse(response.body), { status: 'ok', service: 'dr-clinic-host-poc', apiVersion: 1 });
   } finally {
     agent.destroy();
@@ -58,5 +56,5 @@ test('pinned HTTPS client connects only to the expected Host certificate', async
 
 test('pinned HTTPS agent rejects a substituted public-key pin before connecting', () => {
   const bundle = createHostTrustBundle({ certificatePem, serverName: 'localhost' });
-  assert.throws(() => createPinnedHttpsAgent({ ...bundle, spkiPin: `sha256/$z'A'.repeat(43)=}` }), /does not match/);
+  assert.throws(() => createPinnedHttpsAgent({ ...bundle, spkiPin: `sha256/${'A'.repeat(43)}=` }), /does not match/);
 });
