@@ -1,0 +1,29 @@
+appId: ir.saadat.drclinic.hostpreview
+productName: DR Clinic Host Preview
+artifactName: DR-Clinic-Host-Preview-Setup-${version}.${ext}
+directories:
+  app: host/preview
+  output: release-host-preview
+files:
+  - "**/*"
+extraResources:
+  - from: host/src
+    to: host-client-src
+    filter:
+      - client/identity-client.mjs
+      - security/device-key-store.mjs
+      - security/host-trust.mjs
+      - security/identity-crypto.mjs
+electronVersion: 45.2.3
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: DR Clinic Host Preview
+  runAfterFinish: true

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>نسخه آزمایشی DR Clinic</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <div class="brand">DR Clinic</div>
+      <div class="subtitle">نمونهٔ آزمایشی اتصال به PostgreSQL</div>
+    </div>
+    <div class="top-status">
+      <span id="connection-indicator" class="indicator"></span>
+      <span id="connection-text">در حال بررسی اتصال</span>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="notice">
+      <strong>محیط آزمایشی</strong>
+      <span>این برنامه فقط به Host محلی و دیتابیس POC متصل می‌شود. به نرم‌افزار SQLite فعلی دسترسی ندارد.</span>
+    </div>
+
+    <section id="login-panel" class="panel login-panel">
+      <div class="section-heading">
+        <div>
+          <h1>ورود مدیر مطب</h1>
+          <p>ورود با حساب مدیر اولیهٔ ساخته‌شده در راه‌اندازی Host</p>
+        </div>
+        <span class="small-pill">Host · HTTPS · PostgreSQL</span>
+      </div>
+      <form id="login-form" class="login-form">
+        <label>نام کاربری
+          <input id="username" autocomplete="username" required minlength="2" maxlength="120">
+        </label>
+        <label>رمز عبور
+          <input id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="1024">
+        </label>
+        <button id="login-button" class="primary" type="submit">ورود امن</button>
+      </form>
+      <div id="login-message" class="message" role="status"></div>
+      <p class="hint">کلید دستگاه با DPAPI ویندوز محافظت می‌شود و رمز ورود یا توکن نشست در رابط کاربری ذخیره نمی‌شود.</p>
+    </section>
+
+    <section id="workspace" class="workspace hidden">
+      <div class="panel toolbar">
+        <div>
+          <h1>مدیریت پرونده‌های آزمایشی</h1>
+          <p id="session-label"></p>
+        </div>
+        <button id="logout-button" class="secondary" type="button">خروج از حساب</button>
+      </div>
+
+      <div class="columns">
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <h2>جست‌وجوی پرونده</h2>
+              <p>شماره پرونده، کد ملی، نام یا شماره تماس</p>
+            </div>
+          </div>
+          <form id="search-form" class="search-row">
+            <input id="search-term" placeholder="عبارت جست‌وجو…" maxlength="80">
+            <button class="secondary" type="submit">جست‌وجو</button>
+          </form>
+          <div id="search-message" class="message" role="status"></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>شماره پرونده</th><th>نام بیمار</th><th>تلفن همراه</th><th>تاریخ ثبت</th></tr></thead>
+              <tbody id="patient-rows">
+                <tr><td colspan="4" class="empty">برای نمایش پرونده‌ها جست‌وجو کنید.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="hint">این فهرست فقط projection مجاز پرونده را نشان می‌دهد؛ کد ملی، نشانی و اطلاعات پزشکی در پاسخ جست‌وجو قرار ندارند.</p>
+        </section>
+
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <h2>ثبت پرونده جدید</h2>
+              <p>اولین فرمان عملیاتی Host</p>
+            </div>
+            <span class="small-pill">فقط مدیر</span>
+          </div>
+          <form id="create-form" class="create-form">
+            <div class="form-grid">
+              <label>نام<input id="first-name" required maxlength="120"></label>
+              <label>نام خانوادگی<input id="last-name" required maxlength="120"></label>
+              <label>کد ملی<input id="national-id" required inputmode="numeric" maxlength="32"></label>
+              <label>تاریخ تولد شمسی<input id="birth-date" placeholder="مثلاً ۱۳۷۵/۰۲/۱۸" maxlength="24"></label>
+              <label>جنسیت
+                <select id="gender"><option value="">ثبت نشده</option><option value="زن">زن</option><option value="مرد">مرد</option></select>
+              </label>
+              <label>موبایل<input id="mobile" inputmode="tel" maxlength="40"></label>
+              <label>تلفن ثابت<input id="phone" inputmode="tel" maxlength="40"></label>
+              <label>تحصیلات<input id="education" maxlength="120"></label>
+            </div>
+            <label>نشانی<textarea id="address" rows="2" maxlength="1500"></textarea></label>
+            <label>یادداشت<textarea id="notes" rows="2" maxlength="4000"></textarea></label>
+            <button id="create-button" class="primary" type="submit">ثبت پرونده در PostgreSQL</button>
+          </form>
+          <div id="create-message" class="message" role="status"></div>
+          <p class="hint">شماره پرونده و تاریخ ثبت را سرور تولید می‌کند. ثبت بیمار، Audit و Idempotency در یک تراکنش انجام می‌شوند.</p>
+        </section>
+      </div>
+    </section>
+
+    <footer>نسخهٔ آزمایشی است؛ برای اطلاعات واقعی بیماران یا استفادهٔ روزمره مطب به کار نرود.</footer>
+  </main>
+  <script src="./renderer.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "name": "dr-clinic-host-preview",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Isolated desktop preview for the DR PostgreSQL Host proof of concept",
+  "main": "main.cjs"
+}

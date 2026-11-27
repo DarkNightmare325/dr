@@ -6,7 +6,9 @@ $scriptFiles = @(
   (Join-Path $PSScriptRoot 'install-host-service.ps1'),
   (Join-Path $PSScriptRoot 'uninstall-host-service.ps1'),
   (Join-Path $PSScriptRoot 'repair-host-service.ps1'),
-  (Join-Path $PSScriptRoot 'install-host-node-runtime.ps1')
+  (Join-Path $PSScriptRoot 'install-host-node-runtime.ps1'),
+  (Join-Path $PSScriptRoot 'install-host-preview.ps1'),
+  (Join-Path $PSScriptRoot 'uninstall-host-preview.ps1')
 )
 
 $wrapperText = Get-Content -LiteralPath $serviceSource -Raw

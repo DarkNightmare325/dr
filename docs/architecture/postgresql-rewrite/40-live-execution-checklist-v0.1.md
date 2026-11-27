@@ -17,12 +17,13 @@ A check mark is never awarded for a document alone where the item requires worki
 ## Current progress snapshot — 2026-11-27
 
 - Implementation branch: `implementation/postgresql-host-poc-20261127`
-- Last owner-verified test baseline: `65a66da70f0b3e49502f6182fb21c0b038024740`
-- Current implementation head: signed typed command route + first patient-create command `4d50f8d3387389feea8725a9348082c2f979abf8` (owner validation pending)
+- Last owner-verified test baseline: `17527e9b100d9b1520595ec516a389bde9aaf9e6` (Windows + PostgreSQL 18 owner run PASSED on 2026-11-27)
+- Current implementation increment: isolated Host Preview Electron client, NSIS build configuration and guarded Windows installation orchestration; owner build/install acceptance pending
 - Checklist closure: **23 / 60 items verified (38%)**
-- In progress: **3 items**
-- Not started: **34 items**
-- The patient-directory read slice in item 34 is owner-validated. The first Manager-scoped create command and transactional file-number allocation are now implemented but not yet owner-validated; patient edit, complete profile workflows and SQLite data migration remain open.
+- In progress: **6 items** (02, 09, 24, 25, 34, 57)
+- Not started: **31 items**
+- Item 34 now includes owner-validated patient creation, server-generated Jalali registration date, atomic file numbering, duplicate-NID rejection, and transactional audit/idempotency. Patient editing, ordinary-user resource scopes and the remaining patient workflows are open.
+- A separate Host Preview sample is being prepared for real owner feedback. It is not the current SQLite application, not a data cutover, and not a sales-ready product.
 - The percentage is the count of checklist deliverables closed, with each line counted once. It is not an effort-weighted estimate and does **not** mean the product is 35% sale-ready. Business modules, migration, installer and final acceptance are still outstanding.
 
 ## A. PostgreSQL and Host foundation
@@ -56,8 +57,8 @@ A check mark is never awarded for a document alone where the item requires worki
 - [x] **21.** Electron Main/Preload Host bridge is opt-in, disabled by default and fails closed.
 - [x] **22.** IPC rejects untrusted renderer calls and renderer-supplied identity/permission/URL authority; access tokens are not returned to the renderer.
 - [x] **23.** Real Host child process + PostgreSQL + DPAPI-backed Client + Electron bridge IPC-harness login/session/logout integration passes; database session revocation is verified.
-- [ ] **24.** Native Electron executable/package launches and runs the bridge against the Host; IPC-harness proof alone is not enough.
-- [ ] **25.** Actual renderer login/session UI is integrated with Host and does not report false success.
+- [~] **24.** A separate native Electron Host Preview app now has a dedicated NSIS build definition and Main/Preload IPC bridge to the pinned Host Client. Package build, installation and Windows launch against the real Host have not yet been owner-verified. This does not rewire or replace the current SQLite application's Electron entry point.
+- [~] **25.** A separate Persian RTL Host Preview renderer now exercises Manager login, safe patient-directory search and patient creation through narrow IPC methods; errors are surfaced without false success. The preview is not yet installed or owner-tested, and it is not the finished production renderer.
 - [ ] **26.** First-device enrollment and Host trust transfer/configuration UX is implemented and tested.
 - [ ] **27.** Production client no longer depends on generic local SQLite collection persistence or falls back to an empty/local clinic when Host is unavailable. This is a later, separately controlled cutover.
 - [ ] **28.** Two or more clients use the same Host concurrently; permission revocation, duplicate retries and network interruptions are tested across clients.
@@ -72,7 +73,7 @@ A check mark is never awarded for a document alone where the item requires worki
 ## E. Clinic business domains
 
 - [ ] **33.** Approved relational DDL for all operational clinic domains is implemented; no whole-record JSON/JSONB business storage and no pre-seeded insurers/tariffs.
-- [~] **34.** Patient-directory query is registered under its exact assignable permission; the permission authorizes the bounded directory projection without an extra Manager-only role ceiling. The relational patient table enforces required normalized 10-digit unique national ID and unique positive file number. **Owner PostgreSQL 18 validation of migrations 0001–0009, constraints, Runtime column grants and signed HTTPS directory query PASSED on 2026-11-27.** The first Manager-scoped `patient.profile.create` command, signed command route, idempotency/audit transaction, Jalali registration date and atomic counter allocator are implemented; migration 0010 limits Runtime INSERT to approved columns. This new write batch awaits owner PostgreSQL 18 validation. Patient edit, ordinary-user resource scopes, full profile workflows and SQLite data migration remain open.
+- [~] **34.** Patient-directory query is registered under its exact assignable permission; the permission authorizes the bounded directory projection without an extra Manager-only role ceiling. The relational patient table enforces required normalized 10-digit unique national ID and unique positive file number. **Owner PostgreSQL 18 validation of migrations 0001–0010, Runtime column grants, signed HTTPS directory query and the Manager-scoped patient-create command PASSED on 2026-11-27.** The create flow commits patient, audit and idempotency in one transaction, allocates file numbers atomically and generates the Jalali registration date using the clinic time zone. Migration 0010 limits Runtime INSERT to approved columns. Patient edit, ordinary-user resource scopes, full profile workflows and SQLite data migration remain open.
 - [ ] **35.** Appointments, edits/cancellations, follow-ups, patient linking, Jalali calendar and clinic workday/holiday rules are implemented.
 - [ ] **36.** Insurers, contracts, tariff versions/lines, ordering, activation/deactivation and contract expiry rules are implemented without hard-coded insurer/tariff data.
 - [ ] **37.** Treatment modes A/B/C/D, immutable financial snapshots, corrections and non-overridable Mode D confidentiality are implemented.
@@ -104,10 +105,32 @@ A check mark is never awarded for a document alone where the item requires worki
 
 ## H. Packaging and sale acceptance
 
-- [ ] **57.** Clean Windows 11 Host install/update/uninstall works for the agreed deployment profiles without silently deleting clinic data or recovery material.
+- [~] **57.** A combined PowerShell + NSIS Host Preview installation path is implemented. It builds a separate client, applies forward-only migrations to an explicitly confirmed persistent `_poc` database, bootstraps only an empty database, installs or validates the loopback Host service, pins the Host certificate for the current Windows user, and preserves data/recovery material on uninstall. Clean Windows 11 execution, repeat install/update and uninstall acceptance are still pending.
 - [ ] **58.** Client-only setup, enrollment, Host trust, LAN firewall/TLS isolation and multi-PC acceptance pass; clients cannot connect directly to PostgreSQL.
 - [ ] **59.** Full Persian RTL UI, Jalali dates/calendar, role-specific clinic workflows, printing and owner acceptance pass on the release candidate.
 - [ ] **60.** Signed release artifacts, update manifest, rollback/support procedures, recovery guide and final evidence bundle are ready.
+
+
+## Latest owner-verified Host batch — patient create and signed command route — 2026-11-27
+
+Owner ran `npm run test:postgres:local` on `17527e9b100d9b1520595ec516a389bde9aaf9e6`:
+- `npm run check`: PASS.
+- `npm run check:windows-service`: PASS; temporary C# wrapper compiled (SHA-256 `b7b78a522722f09d35670702396dd40480ed9147fd2dd7bc59bf8204687c006b`). No service was installed by this validation.
+- `npm test`: 117 tests discovered, 116 passed, 0 failed, 1 expected PostgreSQL integration skip during the unit-only phase.
+- `npm run test:postgres`: 1 real PostgreSQL 18 integration test passed, 0 failed, 0 skipped.
+- Real Host Client signed HTTPS call created a patient through the least-privilege Runtime role. The first file number, server-generated Jalali registration date, idempotent retry, changed-body conflict, malformed/duplicate NID handling and persisted patient/audit/idempotency/counter state all passed.
+- Runtime privilege tests confirmed allowed patient INSERT columns, denied is_active override and denied patient UPDATE.
+- Only disposable `dr_host_integration_poc` was reset/tested. Persistent `dr_host_poc`, production SQLite and installed clinic app were not changed.
+
+## Host Preview desktop sample — implementation added, owner Windows build/install pending
+
+- Separate Electron app directory and NSIS configuration; the existing production SQLite Electron entry point and installer remain unchanged.
+- Persian RTL sample renderer for Manager login, patient-directory search and patient creation.
+- Main/Preload boundary exposes only fixed operations; session token/device private key remain in Main, renderer has no Node integration, and no renderer connection to PostgreSQL exists.
+- Main process uses the same DPAPI CurrentUser device key and certificate-pinned HTTPS Host Client as the tested Host stack.
+- Combined PowerShell orchestrator checks the selected database name, applies only pending migrations, inspects bootstrap state, bootstraps the first Manager only when database business tables are empty, verifies or installs the loopback Host service, copies trust only when absent/equal, performs a pinned HTTPS readiness check, and launches the separate NSIS package.
+- The installer refuses the disposable integration database and all database names not ending in `_poc`; it does not reset tables or change SQLite data. Existing service configuration and trust material are not silently overwritten. Removal retains DPAPI keys, TLS trust, logs and PostgreSQL data.
+- **This source has not yet been built into an NSIS installer or installed on Windows.** Items 24, 25 and 57 remain IN PROGRESS until the owner builds, installs and exercises the desktop preview on the actual Windows machine. This is a workflow sample, not a full clinic application or a final sales installer.
 
 ## Latest verified batch — 2026-11-27
 

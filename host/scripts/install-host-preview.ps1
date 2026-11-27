@@ -1,0 +1,253 @@
+[CmdletBinding()]
+param(
+  [ValidatePattern('^[a-z][a-z0-9_]{2,47}$')]
+  [string]$DatabaseName = 'dr_host_poc'
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+function Assert-Admin {
+  $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+  if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'این نصب‌کننده باید در PowerShell با دسترسی Administrator اجرا شود.'
+  }
+}
+
+function Convert-SecureStringToPlainText([Security.SecureString]$Value) {
+  $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Value)
+  try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) }
+  finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
+}
+
+function Assert-ExitCode([string]$Operation) {
+  if ($LASTEXITCODE -ne 0) { throw "$Operation با کد خروج $LASTEXITCODE شکست خورد." }
+}
+
+function Get-ProtectedServiceConfiguration([string]$Path) {
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+    throw "پیکربندی محافظت‌شده سرویس پیدا نشد: $Path"
+  }
+  Add-Type -AssemblyName System.Security
+  $cipher = [IO.File]::ReadAllBytes($Path)
+  $entropy = [Text.Encoding]::UTF8.GetBytes('DR.Clinic.HostServiceConfig.v1')
+  $plainBytes = [Security.Cryptography.ProtectedData]::Unprotect(
+    $cipher, $entropy, [Security.Cryptography.DataProtectionScope]::LocalMachine
+  )
+  $text = [Text.Encoding]::UTF8.GetString($plainBytes)
+  $values = @{}
+  $lines = $text -split '\r?\n' | Where-Object { $_ -ne '' }
+  if ($lines.Count -lt 2 -or $lines[0] -ne 'version=1') {
+    throw 'ساختار پیکربندی DPAPI سرویس معتبر نیست.'
+  }
+  foreach ($line in $lines | Select-Object -Skip 1) {
+    $separator = $line.IndexOf('=')
+    if ($separator -lt 1) { throw 'خطی از پیکربندی سرویس معتبر نیست.' }
+    $key = $line.Substring(0, $separator)
+    $encoded = $line.Substring($separator + 1)
+    if ($values.ContainsKey($key)) { throw 'کلید تکراری در پیکربندی سرویس پیدا شد.' }
+    $values[$key] = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded))
+  }
+  return $values
+}
+
+Assert-Admin
+if (-not [Environment]::Is64BitOperatingSystem) {
+  throw 'نسخهٔ آزمایشی فعلاً فقط روی Windows x64 پشتیبانی می‌شود.'
+}
+if ($DatabaseName -eq 'dr_host_integration_poc' -or -not $DatabaseName.EndsWith('_poc')) {
+  throw 'نصاب فقط دیتابیس POC پایدار با پسوند _poc را می‌پذیرد؛ دیتابیس تست یکپارچه و دیتابیس تولیدی مجاز نیست.'
+}
+
+$rootDirectory = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$hostDirectory = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$nodeCommand = Get-Command node.exe -ErrorAction Stop
+$nodeVersion = (& $nodeCommand.Source --version).Trim()
+if ($LASTEXITCODE -ne 0 -or $nodeVersion -ne 'v26.13.1') {
+  throw "برای ساخت و راه‌اندازی این نمونه Node.js v26.13.1 لازم است؛ نسخهٔ فعلی $nodeVersion است."
+}
+if (-not (Test-Path -LiteralPath (Join-Path $hostDirectory 'node_modules\pg\package.json'))) {
+  throw 'وابستگی PostgreSQL در host\node_modules نصب نیست. ابتدا npm install را در پوشهٔ host اجرا کنید.'
+}
+if (-not (Test-Path -LiteralPath (Join-Path $rootDirectory 'node_modules\.bin\electron-builder.cmd'))) {
+  throw 'وابستگی Electron Builder در ریشهٔ پروژه نصب نیست. ابتدا npm install را در ریشهٔ پروژه اجرا کنید.'
+}
+
+$confirmation = Read-Host "برای تأیید دیتابیس هدف، نام دقیق $DatabaseName را وارد کنید"
+if ($confirmation.Trim() -cne $DatabaseName) {
+  throw 'نام دیتابیس تأیید نشد؛ هیچ تغییری انجام نشد.'
+}
+
+$migratorPasswordSecure = Read-Host 'رمز نقش dr_host_migrator برای migration افزایشی' -AsSecureString
+$migratorPassword = Convert-SecureStringToPlainText $migratorPasswordSecure
+if ([string]::IsNullOrWhiteSpace($migratorPassword) -or $migratorPassword.Length -lt 16) {
+  $migratorPassword = $null
+  throw 'رمز نقش Migrator کوتاه یا خالی است.'
+}
+
+$environmentNames = @(
+  'PGHOST', 'PGPORT', 'PGDATABASE', 'PGUSER', 'PGPASSWORD',
+  'PGSSLMODE', 'DR_PG_DISPOSABLE_CONFIRM', 'DR_HOST_POC_TRUST_BUNDLE_FILE'
+)
+$previousEnvironment = @{}
+foreach ($name in $environmentNames) {
+  $previousEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+}
+
+$serviceName = 'DRClinicHostPoc'
+$serviceConfigurationPath = Join-Path $env:ProgramData 'DR Clinic\Host\Service\service-config.dpapi'
+$programDataTrust = Join-Path $env:ProgramData 'DR Clinic\Host\Tls\host-trust.json'
+$deviceDirectory = Join-Path $env:LOCALAPPDATA 'DR Clinic\Device'
+$deviceIdentityPath = Join-Path $deviceDirectory 'device-identity.json'
+$userTrust = Join-Path $deviceDirectory 'host-trust.json'
+$runtimeDirectory = Join-Path $env:ProgramFiles 'DR Clinic\Host POC\runtime'
+$runtimeNode = Join-Path $runtimeDirectory 'node.exe'
+
+try {
+  Write-Host ''
+  Write-Host '[1/6] ساخت نصاب مستقل و جدا از نرم‌افزار SQLite'
+  Push-Location $rootDirectory
+  try {
+    & npm run dist:host-preview:win
+    Assert-ExitCode 'ساخت بستهٔ Host Preview'
+  }
+  finally {
+    Pop-Location
+  }
+  $releaseDirectory = Join-Path $rootDirectory 'release-host-preview'
+  $setup = Get-ChildItem -LiteralPath $releaseDirectory -Filter 'DR-Clinic-Host-Preview-Setup-*.exe' -File |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  if (-not $setup) { throw 'فایل NSIS نصاب Host Preview ساخته نشد.' }
+
+  Write-Host ''
+  Write-Host '[2/6] بررسی مقصد و اعمال migrationهای افزایشی'
+  $env:PGHOST = '127.0.0.1'
+  $env:PGPORT = '5432'
+  $env:PGDATABASE = $DatabaseName
+  $env:PGUSER = 'dr_host_migrator'
+  $env:PGPASSWORD = $migratorPassword
+  $env:PGSSLMODE = 'disable'
+  $env:DR_PG_DISPOSABLE_CONFIRM = 'YES'
+
+  Push-Location $hostDirectory
+  try {
+    & npm run migrate
+    Assert-ExitCode 'Migration افزایشی PostgreSQL'
+    $stateOutput = & $nodeCommand.Source --import ./src/load-env.mjs ./scripts/inspect-host-preview-db.mjs
+    Assert-ExitCode 'بررسی وضعیت دیتابیس Host Preview'
+    $state = (($stateOutput | Out-String).Trim()) | ConvertFrom-Json
+  }
+  finally {
+    Pop-Location
+  }
+
+  Write-Host ''
+  Write-Host '[3/6] بررسی حساب مدیر و کلید امن همین کاربر ویندوز'
+  if ($state.bootstrapRequired) {
+    Write-Host 'دیتابیس خالی است؛ ساخت اولین مدیر و اعتماد به این دستگاه انجام می‌شود.'
+    Push-Location $hostDirectory
+    try {
+      & npm run bootstrap:poc
+      Assert-ExitCode 'ساخت مدیر اولیه'
+    }
+    finally {
+      Pop-Location
+    }
+  }
+  elseif (-not (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf)) {
+    throw 'این دیتابیس قبلاً مدیر دارد، اما کلید DPAPI این کاربر موجود نیست. برای دستگاه جدید باید Enrollment تأییدشده توسط مدیر اجرا شود؛ نصب‌کننده کلید جدید را خودکار نمی‌سازد.'
+  }
+  else {
+    Write-Host 'مدیر قبلی و کلید محافظت‌شدهٔ همین دستگاه موجود است.'
+  }
+
+  Write-Host ''
+  Write-Host '[4/6] نصب یا اعتبارسنجی سرویس Host'
+  $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+  if (-not $service) {
+    & (Join-Path $PSScriptRoot 'install-host-service.ps1') -DatabaseName $DatabaseName
+    if (-not (Get-Service -Name $serviceName -ErrorAction SilentlyContinue)) {
+      throw 'سرویس Host پس از اجرای نصب‌کننده ثبت نشده است.'
+    }
+  }
+  else {
+    $configuration = Get-ProtectedServiceConfiguration $serviceConfigurationPath
+    foreach ($check in @(
+      @{ Key = 'pgDatabase'; Value = $DatabaseName },
+      @{ Key = 'pgHost'; Value = '127.0.0.1' },
+      @{ Key = 'pgPort'; Value = '5432' },
+      @{ Key = 'pgUser'; Value = 'dr_host_runtime' },
+      @{ Key = 'hostPort'; Value = '48321' }
+    )) {
+      if ($configuration[$check.Key] -cne $check.Value) {
+        throw "سرویس موجود با مقصد آزمایشی انتخاب‌شده یکسان نیست ($($check.Key)). هیچ پیکربندی موجودی بازنویسی نشد."
+      }
+    }
+    if ($service.Status -ne 'Running') {
+      throw 'سرویس Host از قبل ثبت شده اما Running نیست. ابتدا repair-host-service.ps1 را اجرا و علت توقف را بررسی کنید.'
+    }
+    Write-Host 'سرویس موجود، مقصد دیتابیس و پورت loopback تأیید شدند؛ پیکربندی بازنویسی نشد.'
+  }
+
+  Write-Host ''
+  Write-Host '[5/6] انتقال trust عمومی و بررسی HTTPS پین‌شده'
+  if (-not (Test-Path -LiteralPath $programDataTrust -PathType Leaf)) {
+    throw "Public Host trust bundle پیدا نشد: $programDataTrust"
+  }
+  New-Item -ItemType Directory -Path $deviceDirectory -Force | Out-Null
+  if (Test-Path -LiteralPath $userTrust -PathType Leaf) {
+    $sourceHash = (Get-FileHash -LiteralPath $programDataTrust -Algorithm SHA256).Hash
+    $existingHash = (Get-FileHash -LiteralPath $userTrust -Algorithm SHA256).Hash
+    if ($sourceHash -ne $existingHash) {
+      throw 'Trust bundle فعلی با گواهی سرویس متفاوت است؛ برای جلوگیری از جایگزینی بی‌صدا، نصب متوقف شد.'
+    }
+  }
+  else {
+    Copy-Item -LiteralPath $programDataTrust -Destination $userTrust
+  }
+  if (-not (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf)) {
+    throw 'کلید دستگاه DPAPI بعد از bootstrap پیدا نشد.'
+  }
+  if (-not (Test-Path -LiteralPath $runtimeNode -PathType Leaf)) {
+    throw "Node runtime سرویس پیدا نشد: $runtimeNode"
+  }
+
+  $env:DR_HOST_POC_TRUST_BUNDLE_FILE = $userTrust
+  & $runtimeNode (Join-Path $hostDirectory 'scripts\host-preview-healthcheck.mjs')
+  Assert-ExitCode 'بررسی HTTPS پین‌شده Host'
+
+  Write-Host ''
+  Write-Host '[6/6] نصب رابط دسکتاپ آزمایشی'
+  $installerProcess = Start-Process -FilePath $setup.FullName -Wait -PassThru
+  if ($installerProcess.ExitCode -ne 0) {
+    throw "نصاب NSIS با کد $($installerProcess.ExitCode) متوقف شد."
+  }
+
+  $desktopShortcut = Join-Path ([Environment]::GetFolderPath('Desktop')) 'DR Clinic Host Preview.lnk'
+  if (Test-Path -LiteralPath $desktopShortcut) {
+    Start-Process -FilePath $desktopShortcut
+  }
+
+  Write-Host ''
+  Write-Host 'HOST_PREVIEW_INSTALLED'
+  Write-Host "Database: $DatabaseName (persistent POC; no schema reset was performed)"
+  Write-Host 'Host URL: https://127.0.0.1:48321 (loopback only)'
+  Write-Host 'Device private key: Windows DPAPI CurrentUser'
+  Write-Host 'Host TLS private key and service config: Windows DPAPI LocalMachine'
+  Write-Host 'The existing SQLite application and database were not changed.'
+  Write-Host 'This preview currently supports Manager login, patient directory search and patient creation only.'
+}
+finally {
+  $migratorPassword = $null
+  $migratorPasswordSecure = $null
+  foreach ($name in $environmentNames) {
+    $value = $previousEnvironment[$name]
+    if ($null -eq $value) {
+      Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+    }
+    else {
+      Set-Item "Env:$name" $value
+    }
+  }
+  [GC]::Collect()
+}
