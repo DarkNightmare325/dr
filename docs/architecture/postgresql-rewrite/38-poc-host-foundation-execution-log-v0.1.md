@@ -831,7 +831,7 @@ This increment adds the missing read-side authorization primitive before any pat
 - \`executeAuthorizedQuery\` runs only trusted Host-registered handlers inside a PostgreSQL \`REPEATABLE READ READ ONLY\` transaction.
 - The executor resolves the active session, user, device and canonical permission from PostgreSQL; renderer-supplied identity/role/grants are not accepted.
 - A resource-scope evaluator is mandatory and must return exactly \`true\` before the query handler runs.
-- The executor applies a transaction-local statement timeout, validates bounded JSON results and rolls back/release the connection on failure.
+- The executor applies a transaction-local statement timeout and returns a standard versioned response envelope (`version`, `queryId`, `requestId`, `items`, `page`). It enforces that the handler returns only `items` and `nextCursor`, rejects non-object rows, rejects more rows than the requested page limit, validates the opaque next cursor and caps the final response at 64 KiB. Any failure rolls back and releases the connection.
 - Unit tests cover envelope validation, pagination bounds, exact permission matching, denial-before-handler, scope denial, inactive device/session, timeout, result size and rollback.
 - The package syntax check includes the new module; the standard unit test script discovers the new test file automatically.
 

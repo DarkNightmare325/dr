@@ -17,7 +17,8 @@ A check mark is never awarded for a document alone where the item requires worki
 ## Current progress snapshot — 2026-11-27
 
 - Implementation branch: `implementation/postgresql-host-poc-20261127`
-- Verified code/test baseline: `87c29ead992eed042d6a568586963ed1dd04afa9`
+- Last owner-verified test baseline: `87c29ead992eed042d6a568586963ed1dd04afa9`
+- Current implementation head: `75c74c9f6536e3c46faee8669bfa4886098668c1` (query batch verification pending)
 - Checklist closure: **21 / 60 items verified (35%)**
 - In progress: **4 items**
 - Not started: **35 items**
@@ -122,7 +123,7 @@ Owner ran `npm run test:postgres:local` successfully:
 ## Current implementation batch — query/read authorization foundation
 
 - Added a typed version-1 query envelope with strict top-level/page fields, criteria object, bounded cursor pagination and response-size validation.
-- Added a Host-only query executor using a repeatable-read, read-only PostgreSQL transaction, server-resolved session/actor, exact permission, mandatory resource scope, statement timeout and bounded response.
+- Added a Host-only query executor using a repeatable-read, read-only PostgreSQL transaction, server-resolved session/actor, exact permission, mandatory resource scope and statement timeout. It now emits a versioned response envelope and rejects more result rows than the requested limit, malformed cursors, non-object rows, extra result fields and responses above 64 KiB.
 - Added unit cases for versioning, malformed/oversized inputs, exact permission, denial-before-handler, scope enforcement, invalid session/device, timeout, rollback and result caps.
 - **Status:** implementation is committed, but the owner Windows validation is still pending. Items 19–20 remain IN PROGRESS until that command passes; HTTP routing and query-specific business projections remain later work.
 
