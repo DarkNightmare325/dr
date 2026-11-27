@@ -186,3 +186,42 @@ The next local-security increment adds a deliberate first-run bootstrap path for
 - PostgreSQL failure injection that raises during the final bootstrap audit write and asserts that clinic identity, Manager, device, enrollment, audit rows and Manager-guard counters all roll back.
 
 **Status at commit creation:** implementation is committed; these new checks have not yet been run on the owner's Windows/PostgreSQL environment. Do not mark bootstrap or DPAPI as verified until the full local test command passes.
+
+
+## 11. First-run bootstrap and Windows DPAPI — local verification update 2026-11-27
+
+The owner ran `npm run test:postgres:local` from the isolated Windows PowerShell worktree after updating to commit `cef300fea771e25ec711918b735010c1f878cdd7`.
+
+### 11.1 Results
+
+| Check | Result | Evidence |
+|---|---|---|
+| Syntax/configuration checks | PASS | `npm run check` completed successfully |
+| Unit tests | PASS | 39 discovered; 38 passed, 0 failed, 1 expected PostgreSQL integration skip in the unit-only phase |
+| Real Windows DPAPI | PASS | `Windows DPAPI current-user round trip protects a generated device key` passed |
+| PostgreSQL 18 integration | PASS | 1 test passed, 0 failed, 0 skipped |
+| Full local validation script | PASS | `SUCCESS: all local Host checks and PostgreSQL integration tests passed.` |
+
+The PostgreSQL integration test verified the disposable integration database `dr_host_integration_poc` using the `dr_host_migrator` role. It exercised the existing migration, constraint, Manager concurrency, audit immutability, idempotency, device enrollment/authentication, login throttling, session/device revocation, HTTP identity API, runtime least-privilege, and number-allocation checks. The newly added first-run checks also passed:
+
+- Bootstrap succeeds once and creates exactly one clinic identity, one active Manager, one active device and two bootstrap audit events.
+- The configured clinic time zone is persisted and the Manager state version advances once.
+- The first Manager can authenticate through the newly created device and receives an authenticated session.
+- A second bootstrap is rejected without creating another account.
+- An injected failure during the final device audit write rolls back the clinic identity, Manager, device, enrollment evidence, audit records and Manager guard state together.
+- The Windows DPAPI test protected and unprotected a generated device key under the current Windows user scope.
+
+The unit test phase reports one skipped PostgreSQL test by design because PostgreSQL integration is executed separately in phase 3. The actual integration phase reports zero skipped tests.
+
+### 11.2 Corrective change included in the verified commit
+
+Commit `cef300fea771e25ec711918b735010c1f878cdd7` renamed the first migration-run variable in `host/test/postgres.integration.test.mjs` to `initialMigrationRun`, removing a duplicate `const firstRun` declaration that had prevented the integration test module from loading. The subsequent full local run passed.
+
+### 11.3 Updated phase status
+
+- **POC-1 database foundation:** local syntax, unit, PostgreSQL 18 integration and role least-privilege assertions are verified for the exercised disposable environment. Clean-machine Windows service lifecycle, installer and backup/restore remain open.
+- **POC-2 identity/bootstrap slice:** Windows DPAPI current-user storage, initial Manager/device bootstrap, HTTP identity routes, authentication/session lifecycle, throttling and revocation have local unit/integration evidence.
+- **POC-2 transport/security completion:** still open. The server is plain HTTP and loopback-only. Host TLS certificate issuance/storage/rotation, HTTPS client trust/pinning, per-request device proof or mTLS, Windows service identity and Electron Client integration are not implemented. Do not enable LAN binding.
+- **POC-3/4/5:** not started; do not begin broad patient/business schema work until the POC-2 transport and Host trust gates have evidence.
+
+These results apply only to disposable synthetic POC databases. No clinic SQLite data, production branch, installer or live database was accessed.
