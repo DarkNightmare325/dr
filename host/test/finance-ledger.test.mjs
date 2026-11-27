@@ -135,3 +135,15 @@ test('payment metadata is normalized before being persisted', async () => {
   assert.equal(insert.params[6], 'POS-22');
   assert.equal(result.creditRial, '900');
 });
+
+test('duplicate external payment reference is rejected for the same patient', async () => {
+  const registry = registerFinanceCommands(new Map());
+  await assert.rejects(() => registry.get('finance.patient_payment.record').operation({
+    actor: { userId: actorId }, payload: { patientId, amountRial: '100', method: 'card', reference: 'POS-22' },
+    client: { query: async (sql) => {
+      if (sql.includes('SELECT id FROM dr.patients')) return { rowCount: 1, rows: [{ id: patientId }] };
+      if (sql.includes('payment_reference =')) return { rowCount: 1, rows: [{ id: treatmentId }] };
+      return { rowCount: 0, rows: [] };
+    } },
+  }), (e) => e.code === 'DUPLICATE_PAYMENT_REFERENCE');
+});

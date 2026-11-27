@@ -111,6 +111,10 @@ async function recordPatientPayment({ client, actor, payload }) {
   const reference = payload.reference == null ? null : payload.reference.trim();
   const patientLock = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR UPDATE', [payload.patientId]);
   if (patientLock.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
+  if (reference !== null) {
+    const duplicate = await client.query('SELECT id FROM dr.finance_ledger_entries WHERE patient_id = $1::uuid AND entry_type = \'patient_payment\' AND payment_reference = $2 FOR UPDATE', [payload.patientId, reference]);
+    if (duplicate.rowCount) fail('DUPLICATE_PAYMENT_REFERENCE', 409);
+  }
   const id = randomUUID();
   const result = await client.query(
     "INSERT INTO dr.finance_ledger_entries (id, patient_id, account_type, entry_type, direction, amount_rial, source_key, description_snapshot, created_by_user_id, payment_method, payment_reference) SELECT $1::uuid, p.id, 'patient_receivable', 'patient_payment', 'credit', $2::bigint, $3, $4, $5::uuid, $6, $7 FROM dr.patients p WHERE p.id = $8::uuid AND p.is_active = TRUE RETURNING id::text AS id",
