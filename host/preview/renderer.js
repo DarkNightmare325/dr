@@ -20,6 +20,11 @@ const ERROR_MESSAGES = {
   INVALID_GENDER: 'جنسیت واردشده معتبر نیست.',
   IDEMPOTENCY_KEY_REUSED: 'کلید درخواست با محتوای قبلی متفاوت است؛ فرم را بدون بررسی دوباره ثبت نکنید.',
   INVALID_CREDENTIALS: 'نام کاربری یا رمز عبور واردشده معتبر نیست.',
+  CALENDAR_UPDATES_NOT_CONFIGURED: 'منبع رسمی تقویم یا کلید امضای آن روی Host پیکربندی نشده است.',
+  CALENDAR_SIGNATURE_VERIFICATION_FAILED: 'امضای بستهٔ تقویم معتبر نیست؛ هیچ تغییری ذخیره نشد.',
+  CALENDAR_DOWNLOAD_FAILED: 'دریافت تقویم از منبع رسمی ناموفق بود.',
+  CALENDAR_FEED_YEAR_MISMATCH: 'سال تقویم دریافتی با سال انتخاب‌شده مطابقت ندارد.',
+  INVALID_CALENDAR_YEAR: 'سال شمسی واردشده معتبر نیست.',
 };
 
 function message(element, value, kind = '') {
@@ -90,6 +95,85 @@ function renderPatients(items) {
     tbody.appendChild(row);
   }
 }
+
+function calendarYear() {
+  const value = Number(byId('calendar-year').value);
+  if (!Number.isInteger(value) || value < 1 || value > 3177) {
+    message(byId('calendar-message'), errorText('INVALID_CALENDAR_YEAR'), 'error');
+    return null;
+  }
+  return value;
+}
+
+function renderCalendar(items) {
+  const tbody = byId('calendar-rows');
+  tbody.replaceChildren();
+  if (!items.length) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 3;
+    cell.className = 'empty';
+    cell.textContent = 'برای این سال هنوز تقویمی ذخیره نشده یا مناسبتی ثبت نشده است.';
+    row.appendChild(cell);
+    tbody.appendChild(row);
+    return;
+  }
+  const labels = {
+    official_holiday: 'تعطیل رسمی',
+    occasion: 'مناسبت',
+    school_holiday: 'تعطیلی مدارس',
+  };
+  for (const item of items) {
+    const row = document.createElement('tr');
+    for (const value of [item.dateJalali, item.title, labels[item.type] || item.type]) {
+      const cell = document.createElement('td');
+      cell.textContent = String(value ?? '');
+      row.appendChild(cell);
+    }
+    tbody.appendChild(row);
+  }
+}
+
+async function loadCalendar() {
+  const year = calendarYear();
+  if (year === null) return;
+  const button = byId('calendar-load-button');
+  button.disabled = true;
+  message(byId('calendar-message'), 'در حال خواندن تقویم ذخیره‌شده…');
+  const result = await api.getCalendarEvents(year);
+  button.disabled = false;
+  if (!result.ok) {
+    message(byId('calendar-message'), errorText(result.error), 'error');
+    if (result.error === 'AUTHENTICATION_REQUIRED') showLogin();
+    return;
+  }
+  renderCalendar(result.value.items || []);
+  const revision = result.value.revision ? ' · نسخه ' + result.value.revision : '';
+  message(byId('calendar-message'),
+    'سال ' + year + ' · ' + (result.value.items || []).length + ' مناسبت' + revision,
+    'success');
+}
+
+byId('calendar-load-button').addEventListener('click', loadCalendar);
+byId('calendar-refresh-button').addEventListener('click', async () => {
+  const year = calendarYear();
+  if (year === null) return;
+  const button = byId('calendar-refresh-button');
+  button.disabled = true;
+  message(byId('calendar-message'), 'در حال دانلود و بررسی امضای دیجیتال تقویم…');
+  const result = await api.refreshCalendar(year);
+  button.disabled = false;
+  if (!result.ok) {
+    message(byId('calendar-message'), errorText(result.error), 'error');
+    if (result.error === 'AUTHENTICATION_REQUIRED') showLogin();
+    return;
+  }
+  await loadCalendar();
+  const value = result.value?.result || result.value;
+  message(byId('calendar-message'),
+    'تقویم شمسی سال ' + year + ' با نسخهٔ ' + value.revision + ' دریافت و فعال شد.',
+    'success');
+});
 
 async function searchPatients(search = byId('search-term').value) {
   message(byId('search-message'), 'در حال دریافت فهرست از Host…');
