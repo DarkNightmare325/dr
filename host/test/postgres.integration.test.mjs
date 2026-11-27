@@ -645,10 +645,10 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     ]));
     const rollbackCheck = await pool.query(`
       SELECT to_regclass('dr.poc_should_rollback') AS table_name,
-             (SELECT count(*) FROM dr_meta.dr_schema_migrations WHERE version = 4) AS version_four_count
+             (SELECT count(*) FROM dr_meta.dr_schema_migrations WHERE version = 5) AS version_five_count
     `);
     assert.equal(rollbackCheck.rows[0].table_name, null);
-    assert.equal(rollbackCheck.rows[0].version_four_count, '0');
+    assert.equal(rollbackCheck.rows[0].version_five_count, '0');
 
     const runtimeConfig = loadConfig({
       ...process.env,
