@@ -16,8 +16,9 @@ const PAYLOAD = {
 
 test('permission edit validates bounded, explicit and disjoint changes', () => {
   assert.equal(normalizePermissionEditPayload(PAYLOAD).expectedGrantVersion, '3');
-  const scoped = normalizePermissionEditPayload({ targetUserId: TARGET, expectedGrantVersion: '3', expectedScopeVersion: '7', grantDoctorIds: [REQUEST], reason: 'تخصیص پزشک به حساب' });
+  const scoped = normalizePermissionEditPayload({ targetUserId: TARGET, expectedGrantVersion: '3', expectedScopeVersion: '7', grantDoctorIds: [REQUEST], grantStaffIds: [REQUEST], reason: 'تخصیص پزشک و کارمند به حساب' });
   assert.deepEqual(scoped.scopeChanges.doctor.grants, [REQUEST]);
+  assert.deepEqual(scoped.scopeChanges.staff.grants, [REQUEST]);
   assert.equal(scoped.expectedScopeVersion, '7');
   assert.throws(() => normalizePermissionEditPayload({ targetUserId: TARGET, expectedGrantVersion: '3', grantPatientIds: [REQUEST], reason: 'تخصیص بیمار به حساب' }), /EXPECTED_SCOPE_VERSION_REQUIRED/);
   for (const bad of [
@@ -133,6 +134,7 @@ test('Manager permission view returns catalogue grant state, provenance, and ver
         if (statement.startsWith('SELECT patient_id::text')) return { rowCount: 1, rows: [{ scope_id: REQUEST }] };
         if (statement.startsWith('SELECT doctor_staff_id::text')) return { rowCount: 0, rows: [] };
         if (statement.startsWith('SELECT insurer_id::text')) return { rowCount: 0, rows: [] };
+        if (statement.startsWith('SELECT staff_id::text')) return { rowCount: 1, rows: [{ scope_id: REQUEST }] };
         if (statement.startsWith('SELECT p.permission_id')) {
           return { rowCount: 2, rows: [
             { permission_id: 'patient.profile.create', description: 'Create', assignable: true, is_granted: true, grant_version: '5', granted_at: '2026-11-27', granted_by_user_id: MANAGER },
@@ -153,6 +155,8 @@ test('Manager permission view returns catalogue grant state, provenance, and ver
   assert.equal(result.meta.scopeSetVersion, '7');
   assert.deepEqual(result.meta.patientIds, [REQUEST]);
   assert.equal(result.meta.patientIdsTruncated, false);
+  assert.deepEqual(result.meta.staffIds, [REQUEST]);
+  assert.equal(result.meta.staffIdsTruncated, false);
   assert.ok(calls.some((statement) => statement.includes('LEFT JOIN dr.user_permission_grants')));
 });
 

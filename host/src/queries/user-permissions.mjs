@@ -31,6 +31,7 @@ export function registerUserPermissionViewQuery(registry){
       const patientScopes=await client.query('SELECT patient_id::text AS scope_id FROM dr.user_patient_scope_grants WHERE user_id=$1::uuid ORDER BY patient_id LIMIT 201',[targetUserId]);
       const doctorScopes=await client.query('SELECT doctor_staff_id::text AS scope_id FROM dr.user_doctor_scope_grants WHERE user_id=$1::uuid ORDER BY doctor_staff_id LIMIT 201',[targetUserId]);
       const insurerScopes=await client.query('SELECT insurer_id::text AS scope_id FROM dr.user_insurer_scope_grants WHERE user_id=$1::uuid ORDER BY insurer_id LIMIT 201',[targetUserId]);
+      const staffScopes=await client.query('SELECT staff_id::text AS scope_id FROM dr.user_staff_scope_grants WHERE user_id=$1::uuid ORDER BY staff_id LIMIT 201',[targetUserId]);
       const result=await client.query(
         'SELECT p.permission_id,p.description,p.assignable,(g.permission_id IS NOT NULL) AS is_granted,'+
         'v.grant_set_version::text AS grant_version,g.granted_at::text AS granted_at,g.granted_by_user_id::text AS granted_by_user_id '+
@@ -47,6 +48,7 @@ export function registerUserPermissionViewQuery(registry){
           patientIds:patientScopes.rows.slice(0,200).map(row=>row.scope_id), patientIdsTruncated:patientScopes.rowCount>200,
           doctorStaffIds:doctorScopes.rows.slice(0,200).map(row=>row.scope_id), doctorStaffIdsTruncated:doctorScopes.rowCount>200,
           insurerIds:insurerScopes.rows.slice(0,200).map(row=>row.scope_id), insurerIdsTruncated:insurerScopes.rowCount>200,
+          staffIds:staffScopes.rows.slice(0,200).map(row=>row.scope_id), staffIdsTruncated:staffScopes.rowCount>200,
         },
       };
     }}));

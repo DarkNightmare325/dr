@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerPayrollCommands } from '../src/commands/payroll.mjs';
 
-const actor = { userId: '11111111-1111-4111-8111-111111111111', displayName: 'مدیر' };
+const actor = { userId: '11111111-1111-4111-8111-111111111111', displayName: 'مدیر', isManager: true };
 const statementId = '22222222-2222-4222-8222-222222222222';
 
 function registry() {
@@ -17,6 +17,7 @@ test('canonical matrix payroll commands are registered alongside legacy operatio
     assert.equal(map.get(id)?.permissionId, id);
     assert.ok(map.get(id));
     assert.equal(await map.get(id).assertScope({ actor: { isManager: true } }), true);
+  assert.equal(await map.get(id).assertScope({ client: { query: async () => ({ rows: [{ allowed: true }] }) }, actor: { userId: actor.userId, isManager: false } }), true);
   }
 });
 
@@ -302,4 +303,37 @@ test('staff shift correction is append-only and cannot alter an issued payroll p
   await assert.rejects(command.operation({
     client: lockedClient, actor, payload: { shiftId, reason: 'اصلاح پس از صدور' },
   }), { code: 'SHIFT_BELONGS_TO_ISSUED_PAYROLL' });
+});
+
+test('payroll adjustment write rejects an unassigned staff target before business reads or writes', async () => {
+  const command = registry().get('payroll.adjustment.create');
+  let businessSql = 0;
+  const client = { query: async (sql) => {
+    if (String(sql).includes('user_staff_scope_grants')) return { rowCount: 1, rows: [{ allowed: false }] };
+    businessSql += 1;
+    throw new Error('Business SQL must not run without staff scope');
+  } };
+  await assert.rejects(command.operation({
+    client, actor: { userId: actor.userId, displayName: 'کاربر', isManager: false },
+    payload: { staffId: statementId, periodKey: '1405-01', direction: 'addition', amountRial: '1000', categoryCode: 'bonus', reason: 'پاداش عملکرد' },
+  }), { code: 'RESOURCE_SCOPE_DENIED', status: 403 });
+  assert.equal(businessSql, 0);
+});
+
+test('payroll employee payment SQL hides statements outside staff scope before row locking', async () => {
+  const command = registry().get('payroll.employee_payment.record');
+  const calls = [];
+  const client = { query: async (sql) => {
+    calls.push(String(sql));
+    if (String(sql).includes('FROM dr.payroll_statements s')) {
+      assert.match(String(sql), /user_staff_scope_grants/);
+      return { rowCount: 0, rows: [] };
+    }
+    throw new Error('No paid-total or write SQL should run for an out-of-scope statement');
+  } };
+  await assert.rejects(command.operation({
+    client, actor: { userId: actor.userId, displayName: 'کاربر', isManager: false },
+    payload: { statementId, amountRial: '1000', paymentMethod: 'cash', paymentDateJalali: '1405-01-15' },
+  }), { code: 'PAYROLL_STATEMENT_NOT_FOUND', status: 404 });
+  assert.equal(calls.length, 1);
 });

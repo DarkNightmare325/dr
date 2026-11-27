@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
+import { hasAnyStaffResourceScope, hasStaffResourceScope } from '../security/resource-scope.mjs';
 import { normalizeJalaliDateInput } from '../calendar/jalali-date.mjs';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -25,6 +26,10 @@ function nationalId(value){
 async function executeStaffDirectoryOperation({client,actor,payload}){
       object(payload);
       if(!['create','update','deactivate','reactivate'].includes(payload.operation))fail('INVALID_STAFF_OPERATION');
+      if(payload.operation!=='create'){
+        if(typeof payload.staffId!=='string'||!UUID.test(payload.staffId))fail('INVALID_STAFF_ID');
+        if(!(await hasStaffResourceScope(client,actor,payload.staffId)))fail('RESOURCE_SCOPE_DENIED',403);
+      }
       if(payload.operation==='create'){
         if(Object.keys(payload).some(k=>!['operation','fullName','nationalId','phone','mobile','positionCode','startDateJalali','notes'].includes(k)))fail('UNEXPECTED_STAFF_FIELD');
         const fullName=clean(payload.fullName,160,'INVALID_STAFF_NAME',{required:true});
@@ -73,15 +78,15 @@ async function executeStaffDirectoryOperation({client,actor,payload}){
 export function registerStaffDirectoryCommand(registry){
   if(!(registry instanceof Map))throw new TypeError('A Map command registry is required.');
   const definitions = [
-    ['staff.profile.create', ['create']],
-    ['staff.profile.edit', ['update']],
-    ['staff.profile.deactivate', ['deactivate', 'reactivate']],
+    ['staff.profile.create', ['create'], async ({ actor }) => actor?.isManager===true],
+    ['staff.profile.edit', ['update'], async ({ client, actor }) => hasAnyStaffResourceScope(client,actor)],
+    ['staff.profile.deactivate', ['deactivate', 'reactivate'], async ({ client, actor }) => hasAnyStaffResourceScope(client,actor)],
   ];
-  for(const [id, allowedOperations] of definitions){
+  for(const [id, allowedOperations, assertScope] of definitions){
     if(registry.has(id))throw new TypeError('Staff directory command registry collision: '+id);
     registry.set(id,Object.freeze({
       permissionId:id,entityType:'staff_member',resource:'staff_directory',maxExecutionMs:7000,
-      assertScope:async({actor})=>actor?.isManager===true,
+      assertScope,
       operation:async(context)=>{
         object(context?.payload);
         if(!allowedOperations.includes(context.payload.operation))fail('STAFF_OPERATION_PERMISSION_MISMATCH',403);

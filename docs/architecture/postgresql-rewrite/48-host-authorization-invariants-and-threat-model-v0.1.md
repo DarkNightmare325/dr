@@ -85,3 +85,18 @@ The Host now has an executable first slice for independent per-account resource 
 - Canonical commission settings, payout, reversal and accrual-generation operations are assignable at the permission layer, but ordinary execution is bounded to explicitly assigned doctor-staff IDs. Accrual candidate SQL applies the doctor-scope predicate to all four source branches (free, franchise, full-claim insurance, collected-insurance) rather than filtering only the final display projection.
 - Insurer settlement date reconciliation is assignable but reads the target settlement's insurer ID inside the transaction and requires that insurer to be explicitly scoped to the actor. Patient and insurer scope grants remain independent.
 - Shared account permission/scope transaction locking remains held during each authorized command transaction, so concurrent Manager revocation cannot race a write using a stale scope snapshot.
+
+
+## HR resource-scope hardening (2026-11-28)
+
+- Staff grants are a fourth independent resource type, stored in `user_staff_scope_grants` and protected by the same immutable-row triggers, active-Manager issuer checks, monotonic scope-set version and shared/exclusive account permission lock.
+- Ordinary staff directory and payroll queries include a row-level `EXISTS` predicate tied to the trusted actor user ID; caller-supplied staff filters never replace this predicate.
+- Payroll/compensation/shift mutation handlers load the target staff/shift row and re-check the exact staff scope inside the command transaction before any business write. Shift doctor assignments separately require doctor scope.
+- Doctor performance aggregate and detail projections both apply the actor's explicit doctor scope, avoiding aggregate leakage when the caller omits a doctor filter.
+- Staff profile edit/deactivate are assignable only after exact target-row scope checks; create remains fixed Manager-only. Period-wide payroll issue remains Manager-only because it snapshots all active employees in one operation.
+
+- `staff.compensation.view` and `shift.roster.view` each have a distinct operation/permission ID and a dedicated bounded projection. Ordinary Query SQL applies `user_staff_scope_grants` to every returned row; Jalali date windows and cursors are validated before SQL. Assigned-doctor names in roster are limited to the shift assignment snapshots needed to interpret that scoped staff roster.
+
+- Payroll period creation and period-wide issuance are explicitly non-assignable and Manager-only. Issuance reads and snapshots every active employee, so it cannot be safely exposed under one employee scope.
+
+- Payroll employee-payment and shift-void lookups apply the staff-scope predicate in the initial `SELECT ... FOR UPDATE`; an ordinary account receives the same not-found result for an unknown and an out-of-scope statement/shift, avoiding identifier-existence probing before the write path.

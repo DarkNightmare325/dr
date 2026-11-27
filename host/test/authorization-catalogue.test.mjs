@@ -69,3 +69,32 @@ test('HR profile-write grants remain non-assignable until per-staff resource sco
     assert.ok(migration.includes("'" + id + "'"), 'HR write permission must remain Manager-only: ' + id);
   }
 });
+
+test('staff row-scope migration creates an immutable, versioned staff-grant relation', async () => {
+  const migrationUrl = new URL('../migrations/0060_user_staff_resource_scopes.sql', import.meta.url);
+  const migration = await readFile(migrationUrl, 'utf8');
+  assert.match(migration, /CREATE TABLE dr\.user_staff_scope_grants/);
+  assert.match(migration, /REFERENCES dr\.staff_members\(id\)/);
+  assert.match(migration, /dr\.validate_user_resource_scope_grant/);
+  assert.match(migration, /dr\.prevent_user_resource_scope_update/);
+  assert.match(migration, /dr\.bump_user_resource_scope_version/);
+  assert.match(migration, /GRANT SELECT, INSERT, DELETE/);
+});
+
+test('staff edit/deactivate permissions are reopened only after staff row scopes exist', async () => {
+  const migrationUrl = new URL('../migrations/0061_enable_scoped_staff_profile_writes.sql', import.meta.url);
+  const migration = await readFile(migrationUrl, 'utf8');
+  assert.match(migration, /assignable = TRUE/);
+  assert.match(migration, /staff\.profile\.edit/);
+  assert.match(migration, /staff\.profile\.deactivate/);
+  assert.match(migration, /staff\.profile\.create/);
+  assert.match(migration, /assignable = FALSE/);
+});
+
+test('clinic-wide payroll period operations are present but non-assignable', async () => {
+  const migrationUrl = new URL('../migrations/0062_payroll_period_operations_manager_only.sql', import.meta.url);
+  const migration = await readFile(migrationUrl, 'utf8');
+  assert.match(migration, /payroll\.period\.create/);
+  assert.match(migration, /payroll\.period\.manage/);
+  assert.match(migration, /assignable = FALSE/);
+});

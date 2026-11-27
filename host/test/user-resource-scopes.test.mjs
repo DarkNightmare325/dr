@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizePermissionEditPayload, registerUserPermissionEditCommand } from '../src/commands/user-permissions.mjs';
-import { hasPatientIdentifierResourceScope, hasPatientResourceScope, hasInsurerResourceScope, hasDoctorResourceScope } from '../src/security/resource-scope.mjs';
+import { hasPatientIdentifierResourceScope, hasPatientResourceScope, hasInsurerResourceScope, hasDoctorResourceScope, hasStaffResourceScope, hasAnyStaffResourceScope } from '../src/security/resource-scope.mjs';
 
 const MANAGER = '00000000-0000-4000-8000-000000000001';
 const TARGET = '00000000-0000-4000-8000-000000000002';
 const PATIENT = '00000000-0000-4000-8000-000000000003';
 const DOCTOR = '00000000-0000-4000-8000-000000000004';
 const INSURER = '00000000-0000-4000-8000-000000000005';
+const STAFF = '00000000-0000-4000-8000-000000000006';
 
 test('patient scope accepts an explicit patient assignment and denies an absent assignment', async () => {
   let allowed = true;
@@ -39,6 +40,8 @@ test('Manager scope bypass is explicit and does not execute scope SQL', async ()
   const client = { async query() { throw new Error('Manager must not require scope rows'); } };
   assert.equal(await hasPatientResourceScope(client, { isManager: true }, PATIENT), true);
   assert.equal(await hasInsurerResourceScope(client, { isManager: true }, INSURER), true);
+  assert.equal(await hasStaffResourceScope(client, { isManager: true }, STAFF), true);
+  assert.equal(await hasAnyStaffResourceScope(client, { isManager: true }), true);
 });
 
 test('insurer scopes are independent of patient and doctor assignments', async () => {
@@ -56,10 +59,11 @@ test('Manager may atomically assign/revoke patient, doctor and insurer resource 
     grantPatientIds: [PATIENT], revokePatientIds: [],
     grantDoctorIds: [DOCTOR], revokeDoctorIds: [],
     grantInsurerIds: [], revokeInsurerIds: [INSURER],
+    grantStaffIds: [STAFF], revokeStaffIds: [],
     reason: 'تغییر محدوده دسترسی کاربر',
   };
   const normalized = normalizePermissionEditPayload(payload);
-  assert.equal(normalized.scopeChangeCount, 3);
+  assert.equal(normalized.scopeChangeCount, 4);
 
   const statements = [];
   const client = { async query(sql, values = []) {
@@ -70,12 +74,13 @@ test('Manager may atomically assign/revoke patient, doctor and insurer resource 
     if (q.includes('FROM dr.user_permission_set_versions')) return { rowCount: 1, rows: [{ grant_version: '3' }] };
     if (q.includes('FROM dr.user_resource_scope_set_versions')) {
       const count = statements.filter((x) => x.q.includes('FROM dr.user_resource_scope_set_versions')).length;
-      return { rowCount: 1, rows: [{ scope_version: count === 1 ? '9' : '12' }] };
+      return { rowCount: 1, rows: [{ scope_version: count === 1 ? '9' : '13' }] };
     }
     if (q.startsWith('SELECT permission_id, assignable')) return { rowCount: 0, rows: [] };
     if (q.startsWith('INSERT INTO dr.user_patient_scope_grants')) return { rowCount: 1, rows: [{ scope_id: PATIENT }] };
     if (q.startsWith('INSERT INTO dr.user_doctor_scope_grants')) return { rowCount: 1, rows: [{ scope_id: DOCTOR }] };
     if (q.startsWith('DELETE FROM dr.user_insurer_scope_grants')) return { rowCount: 1, rows: [{ scope_id: INSURER }] };
+    if (q.startsWith('INSERT INTO dr.user_staff_scope_grants')) return { rowCount: 1, rows: [{ scope_id: STAFF }] };
     if (q.startsWith('SELECT grant_set_version::text')) return { rowCount: 1, rows: [{ grant_version: '3' }] };
     throw new Error('Unexpected SQL: ' + q);
   } };
@@ -85,11 +90,11 @@ test('Manager may atomically assign/revoke patient, doctor and insurer resource 
   const out = await registry.get('user.permissions.edit').operation({
     client, actor: { userId: MANAGER, isManager: true }, payload,
   });
-  assert.equal(out.result.scopeVersion, '12');
-  assert.deepEqual(out.result.grantedResourceScopeIds, { patient: [PATIENT], doctor: [DOCTOR], insurer: [] });
-  assert.deepEqual(out.result.revokedResourceScopeIds, { patient: [], doctor: [], insurer: [INSURER] });
+  assert.equal(out.result.scopeVersion, '13');
+  assert.deepEqual(out.result.grantedResourceScopeIds, { patient: [PATIENT], doctor: [DOCTOR], insurer: [], staff: [STAFF] });
+  assert.deepEqual(out.result.revokedResourceScopeIds, { patient: [], doctor: [], insurer: [INSURER], staff: [] });
   assert.equal(out.auditDetails.scopeSetVersionBefore, '9');
-  assert.equal(out.auditDetails.scopeSetVersionAfter, '12');
+  assert.equal(out.auditDetails.scopeSetVersionAfter, '13');
   assert.ok(statements.findIndex((x) => x.q.includes('pg_advisory_xact_lock')) < statements.findIndex((x) => x.q.includes('FROM dr.user_resource_scope_set_versions')));
 });
 
@@ -133,4 +138,27 @@ test('doctor resource scope is independent and denies another doctor', async () 
 test('Manager doctor-scope bypass avoids database access', async () => {
   const client = { async query() { throw new Error('Manager must bypass doctor scope rows'); } };
   assert.equal(await hasDoctorResourceScope(client, { isManager: true }, DOCTOR), true);
+});
+
+test('staff scope is independent and denies an unassigned employee record', async () => {
+  let allowed = true;
+  let values;
+  const client = { async query(sql, params) {
+    assert.match(String(sql), /user_staff_scope_grants/);
+    values = params;
+    return { rowCount: 1, rows: [{ allowed }] };
+  } };
+  assert.equal(await hasStaffResourceScope(client, { userId: TARGET }, STAFF), true);
+  assert.deepEqual(values, [TARGET, STAFF]);
+  allowed = false;
+  assert.equal(await hasStaffResourceScope(client, { userId: TARGET }, STAFF), false);
+});
+
+test('hasAnyStaffResourceScope is false for an empty ordinary-account scope set', async () => {
+  const client = { async query(sql, params) {
+    assert.match(String(sql), /user_staff_scope_grants/);
+    assert.deepEqual(params, [TARGET]);
+    return { rowCount: 1, rows: [{ allowed: false }] };
+  } };
+  assert.equal(await hasAnyStaffResourceScope(client, { userId: TARGET }), false);
 });

@@ -11,6 +11,7 @@ const SCOPE_TYPES = Object.freeze([
   { key: 'patient', table: 'dr.user_patient_scope_grants', column: 'patient_id' },
   { key: 'doctor', table: 'dr.user_doctor_scope_grants', column: 'doctor_staff_id' },
   { key: 'insurer', table: 'dr.user_insurer_scope_grants', column: 'insurer_id' },
+  { key: 'staff', table: 'dr.user_staff_scope_grants', column: 'staff_id' },
 ]);
 
 function invalid(code) { throw new CommandAuthorizationError(code, 400); }
@@ -60,7 +61,7 @@ export function normalizePermissionEditPayload(payload) {
   const allowed = [
     'targetUserId', 'expectedGrantVersion', 'grantPermissionIds', 'revokePermissionIds',
     'expectedScopeVersion', 'grantPatientIds', 'revokePatientIds',
-    'grantDoctorIds', 'revokeDoctorIds', 'grantInsurerIds', 'revokeInsurerIds', 'reason',
+    'grantDoctorIds', 'revokeDoctorIds', 'grantInsurerIds', 'revokeInsurerIds', 'grantStaffIds', 'revokeStaffIds', 'reason',
   ];
   for (const key of Object.keys(payload)) if (!allowed.includes(key)) invalid('UNEXPECTED_PERMISSION_EDIT_FIELD');
   if (typeof payload.targetUserId !== 'string' || !UUID_PATTERN.test(payload.targetUserId)) invalid('INVALID_TARGET_USER_ID');

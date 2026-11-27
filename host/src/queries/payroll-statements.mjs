@@ -1,4 +1,5 @@
 import { QueryAuthorizationError } from '../security/query-authorization.mjs';
+import { hasAnyStaffResourceScope } from '../security/resource-scope.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function invalid(code) { throw new QueryAuthorizationError(code, 400); }
@@ -25,8 +26,8 @@ export function registerPayrollStatementQuery(registry) {
   if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Payroll statement query registry collision.');
   registry.set(id, Object.freeze({
     permissionId: id, resource: 'payroll_statements', maxExecutionMs: 5000,
-    assertScope: async () => true,
-    query: async ({ client, criteria, page }) => {
+    assertScope: async ({ client, actor }) => hasAnyStaffResourceScope(client, actor),
+    query: async ({ client, actor, criteria, page }) => {
       if (!criteria || typeof criteria !== 'object' || Array.isArray(criteria)
         || Object.getPrototypeOf(criteria) !== Object.prototype
         || Object.keys(criteria).some((key) => !['periodKey', 'staffId'].includes(key))) invalid('INVALID_PAYROLL_STATEMENT_QUERY');
@@ -45,12 +46,13 @@ export function registerPayrollStatementQuery(registry) {
         "FROM dr.payroll_statements s JOIN dr.payroll_periods p ON p.id=s.payroll_period_id " +
         "LEFT JOIN LATERAL (SELECT sum(x.amount_rial) AS amount_rial FROM dr.employee_payroll_payments x WHERE x.statement_id=s.id) paid ON TRUE " +
         "WHERE ($1::text IS NULL OR s.period_key=$1) AND ($2::uuid IS NULL OR s.staff_id=$2::uuid) " +
-        "AND ($3::text IS NULL OR s.period_key<$3 OR (s.period_key=$3 AND s.staff_id>$4::uuid) " +
-        "OR (s.period_key=$3 AND s.staff_id=$4::uuid AND s.revision<$5) " +
-        "OR (s.period_key=$3 AND s.staff_id=$4::uuid AND s.revision=$5 AND s.id<$6::uuid)) " +
-        "ORDER BY s.period_key DESC,s.staff_id ASC,s.revision DESC,s.id DESC LIMIT $7",
-        [periodKey, staffId, cursor?.periodKey ?? null, cursor?.staffId ?? null,
-          cursor?.revision ?? null, cursor?.id ?? null, page.limit + 1],
+        "AND ($3::boolean OR EXISTS (SELECT 1 FROM dr.user_staff_scope_grants ss WHERE ss.user_id=$4::uuid AND ss.staff_id=s.staff_id)) " +
+        "AND ($5::text IS NULL OR s.period_key<$5 OR (s.period_key=$5 AND s.staff_id>$6::uuid) " +
+        "OR (s.period_key=$5 AND s.staff_id=$6::uuid AND s.revision<$7) " +
+        "OR (s.period_key=$5 AND s.staff_id=$6::uuid AND s.revision=$7 AND s.id<$8::uuid)) " +
+        "ORDER BY s.period_key DESC,s.staff_id ASC,s.revision DESC,s.id DESC LIMIT $9",
+        [periodKey, staffId, actor?.isManager===true, actor?.userId??null,
+          cursor?.periodKey ?? null, cursor?.staffId ?? null, cursor?.revision ?? null, cursor?.id ?? null, page.limit + 1],
       );
       const visible = result.rows.slice(0, page.limit);
       return {

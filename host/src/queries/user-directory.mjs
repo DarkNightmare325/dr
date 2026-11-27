@@ -13,6 +13,8 @@ import { registerDoctorPerformanceReportQuery } from './doctor-performance-repor
 import { registerPayrollStatementQuery } from './payroll-statements.mjs';
 import { registerDoctorCommissionQuery } from './doctor-commission.mjs';
 import { registerStaffDirectoryQuery } from './staff-directory.mjs';
+import { registerStaffCompensationQuery } from './staff-compensation.mjs';
+import { registerStaffShiftRosterQuery } from './staff-shift-roster.mjs';
 import { registerClinicExpenseQuery } from './clinic-expenses.mjs';
 import { registerUserPermissionViewQuery } from './user-permissions.mjs';
 
@@ -129,6 +131,8 @@ export function createCoreQueryRegistry() {
   registerPayrollStatementQuery(registry);
   registerDoctorCommissionQuery(registry);
   registerStaffDirectoryQuery(registry);
+  registerStaffCompensationQuery(registry);
+  registerStaffShiftRosterQuery(registry);
   registerClinicExpenseQuery(registry);
   registerUserPermissionViewQuery(registry);
   return registry;

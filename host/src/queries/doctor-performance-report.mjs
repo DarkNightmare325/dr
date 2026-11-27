@@ -1,5 +1,6 @@
 import { QueryAuthorizationError } from '../security/query-authorization.mjs';
 import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
+import { hasAnyDoctorResourceScope, hasDoctorResourceScope } from '../security/resource-scope.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function invalid(code) { throw new QueryAuthorizationError(code, 400); }
@@ -43,12 +44,20 @@ export function registerDoctorPerformanceReportQuery(registry) {
   if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Doctor report query registry collision.');
   registry.set(id, Object.freeze({
     permissionId: id, resource: 'doctor_performance_report', maxExecutionMs: 9000,
-    assertScope: async () => true,
-    query: async ({ client, criteria, page }) => {
+    assertScope: async ({ client, actor, criteria }) => {
+      if (actor?.isManager===true) return true;
+      const normalized=normalizeCriteria(criteria);
+      return normalized.doctorStaffId
+        ? hasDoctorResourceScope(client,actor,normalized.doctorStaffId)
+        : hasAnyDoctorResourceScope(client,actor);
+    },
+    query: async ({ client, actor, criteria, page }) => {
       const f = normalizeCriteria(criteria);
       const cursor = decodeCursor(page.cursor);
-      const params = [f.startDateGregorian, f.endDateGregorian, f.doctorStaffId];
-      const where = "t.status = 'performed' AND t.service_date_gregorian BETWEEN $1::date AND $2::date AND ($3::uuid IS NULL OR t.doctor_staff_id = $3::uuid)";
+      const params = [f.startDateGregorian, f.endDateGregorian, f.doctorStaffId, actor?.isManager===true, actor?.userId??null];
+      const where = "t.status = 'performed' AND t.service_date_gregorian BETWEEN $1::date AND $2::date " +
+        "AND ($3::uuid IS NULL OR t.doctor_staff_id = $3::uuid) " +
+        "AND ($4::boolean OR EXISTS (SELECT 1 FROM dr.user_doctor_scope_grants ds WHERE ds.user_id=$5::uuid AND ds.doctor_staff_id=t.doctor_staff_id))";
       const summary = await client.query(
         "WITH selected AS (SELECT t.id, t.performed_service_name_snapshot AS service_name FROM dr.treatment_events t WHERE " + where + "), " +
         "charges AS (SELECT e.treatment_id, e.account_type, e.amount_rial FROM dr.finance_ledger_entries e JOIN selected s ON s.id=e.treatment_id WHERE e.entry_type='treatment_charge') " +
@@ -71,8 +80,8 @@ export function registerDoctorPerformanceReportQuery(registry) {
         "LEFT JOIN LATERAL (SELECT sum(a.amount_rial) amount_rial FROM dr.finance_payment_allocations a JOIN dr.finance_ledger_entries e ON e.id=a.charge_entry_id WHERE e.treatment_id=t.id AND e.account_type='patient_receivable') pp ON TRUE " +
         "LEFT JOIN LATERAL (SELECT sum(e.amount_rial) amount_rial FROM dr.finance_ledger_entries e WHERE e.treatment_id=t.id AND e.account_type='insurer_receivable' AND e.entry_type='treatment_charge') ic ON TRUE " +
         "LEFT JOIN LATERAL (SELECT sum(a.amount_rial) amount_rial FROM dr.insurer_settlement_allocations a JOIN dr.finance_ledger_entries e ON e.id=a.receivable_entry_id WHERE e.treatment_id=t.id) ip ON TRUE " +
-        "WHERE " + where + " AND ($4::date IS NULL OR t.service_date_gregorian<$4::date OR (t.service_date_gregorian=$4::date AND t.id<$5::uuid)) " +
-        "ORDER BY t.service_date_gregorian DESC,t.id DESC LIMIT $6",
+        "WHERE " + where + " AND ($6::date IS NULL OR t.service_date_gregorian<$6::date OR (t.service_date_gregorian=$6::date AND t.id<$7::uuid)) " +
+        "ORDER BY t.service_date_gregorian DESC,t.id DESC LIMIT $8",
         [...params, cursor?.date ?? null, cursor?.id ?? null, page.limit + 1],
       );
       const total = summary.rows[0];

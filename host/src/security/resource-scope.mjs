@@ -108,3 +108,37 @@ export async function hasOwnDoctorCommissionScope(client, actor, doctorStaffId) 
   );
   return result.rows?.[0]?.allowed === true;
 }
+
+export async function hasStaffResourceScope(client, actor, staffId) {
+  if (manager(actor)) return true;
+  if (!client || typeof client.query !== 'function'
+    || typeof actor?.userId !== 'string' || !UUID.test(actor.userId)
+    || typeof staffId !== 'string' || !UUID.test(staffId)) return false;
+  const result = await client.query(
+    'SELECT EXISTS (SELECT 1 FROM dr.user_staff_scope_grants WHERE user_id=$1::uuid AND staff_id=$2::uuid) AS allowed',
+    [actor.userId, staffId],
+  );
+  return result.rows?.[0]?.allowed === true;
+}
+
+export async function hasAnyStaffResourceScope(client, actor) {
+  if (manager(actor)) return true;
+  if (!client || typeof client.query !== 'function'
+    || typeof actor?.userId !== 'string' || !UUID.test(actor.userId)) return false;
+  const result = await client.query(
+    'SELECT EXISTS (SELECT 1 FROM dr.user_staff_scope_grants WHERE user_id=$1::uuid) AS allowed',
+    [actor.userId],
+  );
+  return result.rows?.[0]?.allowed === true;
+}
+
+export async function hasAnyDoctorResourceScope(client, actor) {
+  if (manager(actor)) return true;
+  if (!client || typeof client.query !== 'function'
+    || typeof actor?.userId !== 'string' || !UUID.test(actor.userId)) return false;
+  const result = await client.query(
+    'SELECT EXISTS (SELECT 1 FROM dr.user_doctor_scope_grants WHERE user_id=$1::uuid) AS allowed',
+    [actor.userId],
+  );
+  return result.rows?.[0]?.allowed === true;
+}

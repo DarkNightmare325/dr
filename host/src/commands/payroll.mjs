@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
+import { hasAnyStaffResourceScope, hasStaffResourceScope, hasDoctorResourceScope } from '../security/resource-scope.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_RIAL = 9223372036854775807n;
@@ -19,11 +20,11 @@ function rial(value) {
     || BigInt(normalized) > MAX_RIAL) fail('INVALID_PAYROLL_PAYMENT_AMOUNT');
   return normalized;
 }
-function register(registry, id, operation) {
+function register(registry, id, operation, assertScope = async ({ actor }) => actor?.isManager === true) {
   if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Payroll command registry collision.');
   registry.set(id, Object.freeze({
     permissionId: id, entityType: 'payroll', resource: 'payroll', maxExecutionMs: 7000,
-    assertScope: async ({ actor }) => actor?.isManager === true, operation,
+    assertScope, operation,
   }));
 }
 
@@ -75,8 +76,8 @@ async function recordEmployeePayment({ client, actor, payload }) {
     'SELECT s.id::text AS id, s.staff_id::text AS staff_id, s.staff_name_snapshot, s.period_key, ' +
     's.net_amount_rial::text AS net_amount_rial, p.status AS period_status ' +
     'FROM dr.payroll_statements s JOIN dr.payroll_periods p ON p.id = s.payroll_period_id ' +
-    'WHERE s.id = $1::uuid FOR UPDATE OF s, p',
-    [payload.statementId],
+    'WHERE s.id = $1::uuid AND ($2::boolean OR EXISTS (SELECT 1 FROM dr.user_staff_scope_grants ss WHERE ss.user_id=$3::uuid AND ss.staff_id=s.staff_id)) FOR UPDATE OF s, p',
+    [payload.statementId, actor?.isManager===true, actor?.userId??null],
   );
   if (statement.rowCount !== 1) fail('PAYROLL_STATEMENT_NOT_FOUND', 404);
   const row = statement.rows[0];
@@ -257,6 +258,7 @@ async function createCompensationTerm({ client, actor, payload }) {
     'baseAmountRial','hourlyAmountRial','perShiftAmountRial','overtimeMultiplier','reason'];
   if (Object.keys(payload).some((key) => !allowed.includes(key))) fail('UNEXPECTED_COMPENSATION_FIELD');
   const staffId = uuid(payload.staffId, 'INVALID_PAYROLL_STAFF_ID');
+  if (!(await hasStaffResourceScope(client, actor, staffId))) fail('RESOURCE_SCOPE_DENIED', 403);
   const start = date(payload.effectiveFromJalali, 'INVALID_COMPENSATION_START_DATE');
   const end = payload.effectiveToJalali == null ? null : date(payload.effectiveToJalali, 'INVALID_COMPENSATION_END_DATE');
   if (end && end < start) fail('INVALID_COMPENSATION_DATE_RANGE');
@@ -296,6 +298,7 @@ async function createPayrollAdjustment({ client, actor, payload }) {
   const allowed = ['staffId','periodKey','direction','amountRial','categoryCode','reason'];
   if (Object.keys(payload).some((key) => !allowed.includes(key))) fail('UNEXPECTED_PAYROLL_ADJUSTMENT_FIELD');
   const staffId = uuid(payload.staffId, 'INVALID_PAYROLL_STAFF_ID');
+  if (!(await hasStaffResourceScope(client, actor, staffId))) fail('RESOURCE_SCOPE_DENIED', 403);
   if (typeof payload.periodKey !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(payload.periodKey)) fail('INVALID_PAYROLL_PERIOD_KEY');
   if (!['addition','deduction'].includes(payload.direction)) fail('INVALID_PAYROLL_ADJUSTMENT_DIRECTION');
   const amount = rial(payload.amountRial);
@@ -317,6 +320,7 @@ async function createStaffShift({ client, actor, payload }) {
   const allowed = ['staffId','workDateJalali','startTimeLocal','endTimeLocal','attendanceState','overtimeMinutes','notes','doctorStaffIds'];
   if (Object.keys(payload).some((key) => !allowed.includes(key))) fail('UNEXPECTED_STAFF_SHIFT_FIELD');
   const staffId = uuid(payload.staffId, 'INVALID_SHIFT_STAFF_ID');
+  if (!(await hasStaffResourceScope(client, actor, staffId))) fail('RESOURCE_SCOPE_DENIED', 403);
   const workDate = date(payload.workDateJalali, 'INVALID_SHIFT_DATE');
   const startTime = payload.startTimeLocal;
   const endTime = payload.endTimeLocal;
@@ -334,6 +338,9 @@ async function createStaffShift({ client, actor, payload }) {
   if (!Array.isArray(doctorIds) || doctorIds.length > 8
     || doctorIds.some((id) => typeof id !== 'string' || !UUID.test(id))
     || new Set(doctorIds).size !== doctorIds.length) fail('INVALID_SHIFT_DOCTOR_ASSIGNMENTS');
+  for (const doctorId of doctorIds) {
+    if (!(await hasDoctorResourceScope(client, actor, doctorId))) fail('RESOURCE_SCOPE_DENIED', 403);
+  }
   const staff = await client.query('SELECT id::text AS id,full_name FROM dr.staff_members WHERE id=$1::uuid AND status=\'active\'', [staffId]);
   if (staff.rowCount !== 1) fail('ACTIVE_STAFF_NOT_FOUND', 404);
   let doctors = [];
@@ -370,9 +377,9 @@ async function voidStaffShift({ client, actor, payload }) {
   const shiftId = uuid(payload.shiftId, 'INVALID_SHIFT_ID');
   const reason = cleanText(payload.reason, 'INVALID_SHIFT_CORRECTION_REASON', 1000, 3);
   const shift = await client.query(
-    'SELECT id::text AS id, work_date_gregorian::text AS work_date_gregorian ' +
-    'FROM dr.staff_shifts WHERE id=$1::uuid FOR UPDATE',
-    [shiftId],
+    'SELECT id::text AS id,staff_id::text AS staff_id, work_date_gregorian::text AS work_date_gregorian ' +
+    'FROM dr.staff_shifts sh WHERE sh.id=$1::uuid AND ($2::boolean OR EXISTS (SELECT 1 FROM dr.user_staff_scope_grants ss WHERE ss.user_id=$3::uuid AND ss.staff_id=sh.staff_id)) FOR UPDATE',
+    [shiftId,actor?.isManager===true,actor?.userId??null],
   );
   if (shift.rowCount !== 1) fail('STAFF_SHIFT_NOT_FOUND', 404);
   const lockedPeriod = await client.query(
@@ -397,11 +404,11 @@ async function voidStaffShift({ client, actor, payload }) {
 
 export function registerPayrollCommands(registry) {
   register(registry, 'payroll.period.create', createPeriod);
-  register(registry, 'payroll.employee_payment.record', recordEmployeePayment);
+  register(registry, 'payroll.employee_payment.record', recordEmployeePayment, async ({ client, actor }) => hasAnyStaffResourceScope(client, actor));
   register(registry, 'payroll.period.manage', issuePeriod);
-  register(registry, 'staff.compensation.edit', createCompensationTerm);
-  register(registry, 'payroll.adjustment.create', createPayrollAdjustment);
-  register(registry, 'shift.create', createStaffShift);
-  register(registry, 'shift.attendance.change', voidStaffShift);
+  register(registry, 'staff.compensation.edit', createCompensationTerm, async ({ client, actor }) => hasAnyStaffResourceScope(client, actor));
+  register(registry, 'payroll.adjustment.create', createPayrollAdjustment, async ({ client, actor }) => hasAnyStaffResourceScope(client, actor));
+  register(registry, 'shift.create', createStaffShift, async ({ client, actor }) => hasAnyStaffResourceScope(client, actor));
+  register(registry, 'shift.attendance.change', voidStaffShift, async ({ client, actor }) => hasAnyStaffResourceScope(client, actor));
   return registry;
 }

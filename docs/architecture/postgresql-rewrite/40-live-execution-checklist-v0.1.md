@@ -101,7 +101,7 @@ A check mark is never awarded for a document alone where the item requires worki
 - [ ] **52.** Host-owned daily backup runs independently of UI lifetime with the approved seven-day retention and integrity verification.
 - [ ] **53.** Restore to an isolated replacement Host, recovery-key handling, attachment recovery and rollback are successfully rehearsed.
 - [ ] **54.** Representative 100k/1m-row synthetic performance and query-plan tests meet agreed response/lock/memory budgets.
-- [~] **55.** Shared/exclusive permission-set locking, Manager-only grant view/edit, optimistic grant-set versioning, reasoned audit detail, database-side assignability/issuer guards, ordinary account lifecycle, password reset/self-change, six reviewed canonical role presets and the initial FK-backed patient/doctor/insurer resource-scope editor/query enforcement are implemented with focused unit tests. Full 178-operation allow/deny, write-command scope enforcement, role/scope and projection coverage, PostgreSQL interleaving, UI and owner verification remain open.
+- [~] **55.** Shared/exclusive permission-set locking, Manager-only grant view/edit, optimistic grant-set versioning, reasoned audit detail, database-side assignability/issuer guards, ordinary account lifecycle, password reset/self-change, six reviewed canonical role presets and the initial FK-backed patient/doctor/insurer/staff resource-scope editor/query enforcement are implemented with focused unit tests. Full 178-operation allow/deny, write-command scope enforcement, role/scope and projection coverage, PostgreSQL interleaving, UI and owner verification remain open.
 - [ ] **56.** Failure-injection and concurrency suites cover business writes, counters, ledger allocation, claims, installments, stock, retries and lost API responses.
 
 ## H. Packaging and sale acceptance
@@ -257,3 +257,16 @@ HR write safety: migration 0059 keeps staff profile create/edit/deactivate non-a
 
 
 Finance/commission scope extension: commission rate edits, payouts, reversals and accrual generation now apply the actor's explicit doctor scopes inside the command transaction; non-Manager accrual candidates are filtered in every source branch. Insurer settlement date reconciliation is assignable but requires explicit insurer scope. Unit tests were authored/updated for scoped allow/deny paths; none were executed. Item 55 remains IN PROGRESS.
+
+
+2026-11-28 — Explicit HR row-scope increment:
+- Migration 0060 adds FK-backed staff scope grants to the same versioned Manager permission editor. Staff scope IDs are visible in the Manager permission-view projection.
+- Staff directory and payroll statement reads, doctor-performance report summary/detail, staff compensation changes, payroll adjustments/payments and shift operations now enforce employee/doctor row scope in their Host SQL/command paths.
+- Staff profile edit/deactivate become assignable only after their target staff row is checked; staff creation remains Manager-only.
+- Focused unit tests were added/updated for scoped allow/deny and no-write-on-denial. No tests, checks, migrations or PostgreSQL integration were run. Item 55 remains IN PROGRESS.
+
+
+HR read-query completion in this increment: `staff.compensation.view` and `shift.roster.view` now have dedicated Host Query handlers, registry wiring and focused unit tests. They enforce staff row scope in SQL and validate their Jalali/cursor filters. No tests or checks were executed; item 55 remains IN PROGRESS.
+
+
+Payroll period safety: migration 0062 adds the missing canonical `payroll.period.create` catalogue entry and makes both period creation and whole-clinic payroll issuance non-assignable. They remain Manager-only because period issuance snapshots every active employee. No checklist item was closed by this policy fix.
