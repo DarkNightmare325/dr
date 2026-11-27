@@ -229,6 +229,6 @@ async function issuePeriod({ client, actor, payload }) {
 export function registerPayrollCommands(registry) {
   register(registry, 'payroll.period.create', createPeriod);
   register(registry, 'payroll.payment.record', recordEmployeePayment);
-  register(registry, 'payroll.period.issue', issuePeriod);
+  register(registry, 'payroll.period.manage', issuePeriod);
   return registry;
 }
