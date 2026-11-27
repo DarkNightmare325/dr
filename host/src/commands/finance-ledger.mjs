@@ -241,8 +241,9 @@ function reconcileInsurerSettlementBusinessDate(registry) {
       let paymentDate;
       try { paymentDate=normalizeJalaliDateInput(payload.paymentDateJalali); } catch { fail('INVALID_INSURER_SETTLEMENT_DATE'); }
       if(typeof payload.reason!=='string' || !payload.reason.trim() || payload.reason.trim().length>500 || /[\u0000-\u001f\u007f]/.test(payload.reason)) fail('INVALID_INSURER_SETTLEMENT_DATE_REASON');
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text,0))',[payload.settlementId]);
       const settlement=await client.query(
-        'SELECT id,payment_date_jalali::text AS original_date FROM dr.insurer_settlements WHERE id=$1::uuid FOR UPDATE',
+        'SELECT id,payment_date_jalali::text AS original_date FROM dr.insurer_settlements WHERE id=$1::uuid',
         [payload.settlementId],
       );
       if(settlement.rowCount!==1) fail('INSURER_SETTLEMENT_NOT_FOUND',404);
