@@ -67,7 +67,7 @@ async function createTariffVersion({ client, actor, payload }) {
   const to = jalali(payload.effectiveToJalali, 'INVALID_EXPIRY_DATE');
   const fromGregorian = from ? jalaliToGregorianIsoDate(from) : null;
   const toGregorian = to ? jalaliToGregorianIsoDate(to) : null;
-  if (from && to && to < from) fail('TARIFF_EXPIRY_BEFORE_START');
+  if (fromGregorian && toGregorian && toGregorian < fromGregorian) fail('TARIFF_EXPIRY_BEFORE_START');
   const id = randomUUID();
   try {
     const result = await client.query("INSERT INTO dr.clinic_service_tariff_versions (id, service_id, version_number, version_label, effective_from_jalali, effective_to_jalali, effective_from_gregorian, effective_to_gregorian, created_by_user_id) SELECT $1::uuid, id, $3, $4, $5::dr.jalali_date, $6::dr.jalali_date, $7::date, $8::date, $9::uuid FROM dr.clinic_services WHERE id = $2::uuid AND status = 'active' RETURNING id::text AS id",
