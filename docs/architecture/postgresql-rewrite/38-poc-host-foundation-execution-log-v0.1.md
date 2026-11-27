@@ -473,3 +473,24 @@ The one unit-phase skip is intentional because the PostgreSQL test is executed s
 
 The child-process test runs the real Host entry point as a separate Node process but still uses the current interactive Windows account, a temporary test identity and an in-process test Client. A Windows Service Control Manager install/start/stop/recovery proof, trust transfer between independently installed machines, and a durable Host certificate lifecycle remain open. No LAN listener, Electron UI wiring, Windows service identity or business CRUD API is enabled by this increment.
 
+
+
+
+## 19. Persistent main-process Client identity loading — implementation committed, owner verification pending
+
+### 19.1 Implementation added
+
+- `createHostIdentityClientFromFiles()` is a main-process helper that accepts the HTTPS Host origin, an out-of-band public trust-bundle path and an optional protected device-identity path.
+- Before unprotecting any device key, it checks the trust file is a regular file within a strict 96 KiB limit, parses JSON, validates the trust-bundle schema/certificate/fingerprint/SPKI pin and confirms that the requested HTTPS origin matches the pinned server name.
+- It then loads the device identity through the existing Windows DPAPI `CurrentUser` adapter, including the stored public-key fingerprint and private/public key-pair proof, and constructs `HostIdentityClient`. Callers no longer need to pass a private-key PEM into the normal Client initialization path.
+- The default device identity location remains the current-user `%LOCALAPPDATA%\\DR Clinic\\Device\\device-identity.json`; the trust-bundle path is explicit because each Client must receive and protect its own trusted Host configuration out of band.
+- A Windows-only test provisions a real protected device key file, writes a public trust bundle, starts a local pinned HTTPS fixture, and exercises signed challenge, password login, session retrieval and logout using the file-backed factory. The test also asserts that the stored identity file contains only the protected private-key payload, not a PEM private key.
+- No existing Electron/SQLite files, app storage, production database or installer were changed.
+
+### 19.2 Verification status
+
+**Implementation committed; owner Windows verification pending.** Run `npm run test:postgres:local` after syncing the implementation branch. On Windows, the unit phase must execute the new DPAPI-backed Client test (it is intentionally skipped on non-Windows platforms) and the existing PostgreSQL 18 integration phase must remain green.
+
+### 19.3 Boundary
+
+This closes the missing protected-key-to-Client composition step in the isolated POC, but it does **not** mean the Client is wired into the existing Electron application's IPC/renderer command contract. Host trust still requires an authenticated out-of-band handoff; trust-file delivery over an untrusted network is not supported. Windows Service Control Manager supervision, dedicated service identity/ACL migration, certificate renewal/rotation, LAN trust bootstrap, business-command authorization and business APIs remain open. Host and PostgreSQL must remain loopback-only, and no clinic records or production credentials may be used.
