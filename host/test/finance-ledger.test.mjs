@@ -84,3 +84,21 @@ test('patient finance query returns balances as exact integer Rial strings', asy
   assert.equal(result.items[0].balanceRial, '-250');
   assert.equal(result.items[0].entries[0].amountRial, '250');
 });
+
+test('pre-existing advance credit is allocated automatically when a treatment is posted', async () => {
+  const registry = registerFinanceCommands(new Map());
+  const allocations = [];
+  const result = await registry.get('finance.treatment.post').operation({
+    actor: { userId: actorId }, payload: { treatmentId, patientAmountRial: '500' },
+    client: { query: async (sql) => {
+      if (sql.includes('FROM dr.treatment_events')) return { rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'A', status: 'performed', performed_service_name_snapshot: 'درمان' }] };
+      if (sql.includes('FROM dr.patients')) return { rowCount: 1, rows: [{ id: patientId }] };
+      if (sql.includes('SELECT 1 FROM dr.finance_ledger_entries')) return { rowCount: 0, rows: [] };
+      if (sql.includes('FROM dr.finance_ledger_entries e') && sql.includes("e.entry_type = 'patient_payment'")) return { rowCount: 1, rows: [{ id: '423e4567-e89b-12d3-a456-426614174000', amount_rial: '700', allocated: '100' }] };
+      if (sql.includes('INSERT INTO dr.finance_payment_allocations')) allocations.push(arguments);
+      return { rowCount: 1, rows: [] };
+    } },
+  });
+  assert.equal(result.patientAmountRial, '500');
+  assert.equal(allocations.length, 1);
+});
