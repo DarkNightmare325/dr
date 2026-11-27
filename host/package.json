@@ -19,7 +19,8 @@
     "setup:host-tls": "node --import ./src/load-env.mjs scripts/setup-host-tls.mjs",
     "service:install": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/install-host-service.ps1",
     "service:uninstall": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/uninstall-host-service.ps1",
-    "check:windows-service": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/check-host-service.ps1"
+    "check:windows-service": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/check-host-service.ps1",
+    "service:resume": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/install-host-service.ps1 -Resume"
   },
   "dependencies": {
     "pg": "8.23.1"
