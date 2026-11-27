@@ -26,7 +26,6 @@ const ERROR_MESSAGES = {
   CALENDAR_DOWNLOAD_FAILED: 'دریافت تقویم از منبع رسمی ناموفق بود.',
   CALENDAR_FEED_YEAR_MISMATCH: 'سال تقویم دریافتی با سال انتخاب‌شده مطابقت ندارد.',
   INVALID_CALENDAR_YEAR: 'سال شمسی واردشده معتبر نیست.',
-  CALENDAR_REVISION_IMMUTABLE_CONFLICT: 'نسخهٔ تقویم با همین شماره نسخه قبلاً با محتوای دیگری ثبت شده است.',
   CALENDAR_PACKAGE_ROLLBACK: 'نسخهٔ دریافتی از تقویم از نسخهٔ فعال قدیمی‌تر است؛ به‌روزرسانی رد شد.',
   CALENDAR_REVISION_IMMUTABLE_CONFLICT: 'نسخهٔ تقویم قبلاً با محتوای متفاوتی نصب شده و قابل بازنویسی نیست.',
 };
