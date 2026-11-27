@@ -320,6 +320,7 @@ test('Host POC query and command IPC reject forged fields, malformed envelopes a
       }),
       (error) => error instanceof HostPocBridgeError && error.code === 'UNTRUSTED_RENDERER',
     );
+    assert.equal(loaded, 0);
     await ipcMain.invoke('clinic-host-poc:login', trustedEvent, { username: 'manager', password: 'secret' });
 
     const invalidQueries = [
