@@ -133,7 +133,7 @@ test('commission payment reversal is manager-only, reasoned, append-only and sup
   const makeClient=()=>({query:async(sql,params)=>{
     if(sql.includes('FROM dr.doctor_commission_payments WHERE')) return {rowCount:1,rows:[{
       id:originalPaymentId,doctor_staff_id:doctorId,doctor_name_snapshot:'دکتر نمونه',
-      period_key:'1405-02',payment_model:'bucket_allocated',
+      period_key:'1405-02',payment_model:'bucket_allocated',payment_date_jalali:'1405-02-20',
     }]};
     if(sql.includes('FROM dr.doctor_commission_payment_allocations WHERE id=')) return {rowCount:1,rows:[{
       id:originalAllocationId,payment_id:originalPaymentId,accrual_id:accrualId,
