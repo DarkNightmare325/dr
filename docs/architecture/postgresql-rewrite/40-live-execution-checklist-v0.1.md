@@ -225,3 +225,5 @@ Additional item 42 evidence: the commission history query is registered in the c
 - Free basis = gross full-discount treatment value; franchise basis = patient share after treatment discount; insurance basis = full posted insurer receivable or actual settlement allocations under the manager's effective-dated policy. Collected-only recognition uses the remittance's explicit Jalali business month and the treatment-date commission rate.
 - Calculations use integer basis points and Rial rounding. Unit tests cover role guard, period validation, all three buckets, exact amounts, rerun idempotency and invalid stored rates. Tests/checks/migrations have not been executed.
 - Item 42 remains IN PROGRESS: payout cadence enforcement, correction/reversal flow, historical date reconciliation, UI, and end-to-end integration remain. Totals unchanged: 23 complete, 9 in progress, 28 not started.
+
+- Commission bucket safety: insurance-only Mode D treatments are excluded from free/franchise patient-side accruals and contribute only to insurance commission. This preserves the legacy exclusion of insurance-only rows from patient-side commission.
