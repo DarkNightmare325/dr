@@ -462,13 +462,56 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       (error) => error.code === '23514',
     );
 
-    const seededCatalogue = await pool.query(
-      'SELECT count(*)::integer AS total, ' +
-      'count(*) FILTER (WHERE assignable = TRUE)::integer AS assignable ' +
-      'FROM dr.permission_catalogue',
+    // Catalogue cardinality grows as later migrations add canonical operations and
+    // retain historical aliases. Assert the live contract instead of the obsolete
+    // v0.3 seed count: every current matrix permission must exist, while retired
+    // aliases must remain present but impossible to grant again.
+    const permissionMatrix = await readFile(
+      new URL('../../docs/architecture/postgresql-rewrite/42-canonical-host-query-command-access-matrix-v0.1.md', import.meta.url),
+      'utf8',
     );
-    assert.equal(seededCatalogue.rows[0].total, 159);
-    assert.equal(seededCatalogue.rows[0].assignable, 151);
+    const canonicalPermissionIds = permissionMatrix.split('\n')
+      .filter((line) => line.startsWith('|'))
+      .map((line) => line.split('|').map((cell) => cell.trim()))
+      .filter((cells) => /^\d+$/.test(cells[1] || ''))
+      .map((cells) => (cells[2] || '').replaceAll('`', ''));
+    assert.equal(canonicalPermissionIds.length, 178);
+    assert.equal(new Set(canonicalPermissionIds).size, canonicalPermissionIds.length);
+    const canonicalCatalogue = await pool.query(
+      'SELECT permission_id FROM dr.permission_catalogue ' +
+      'WHERE permission_id = ANY($1::text[]) ORDER BY permission_id',
+      [canonicalPermissionIds],
+    );
+    assert.deepEqual(
+      canonicalCatalogue.rows.map((row) => row.permission_id),
+      [...canonicalPermissionIds].sort(),
+      'every current operation in the canonical matrix must exist in the database catalogue',
+    );
+
+    const retiredPermissionIds = [
+      'insurance.referral.directory.view',
+      'report.doctor.performance.view',
+      'staff.directory.manage',
+      'payroll.statement.view',
+      'payroll.payment.record',
+      'payroll.compensation.manage',
+      'payroll.adjustment.manage',
+      'staff.shift.manage',
+      'staff.shift.correct',
+      'payroll.doctor.commission.view',
+      'payroll.doctor.commission.manage',
+      'payroll.doctor.commission.pay',
+    ];
+    const retiredCatalogue = await pool.query(
+      'SELECT permission_id, assignable FROM dr.permission_catalogue ' +
+      'WHERE permission_id = ANY($1::text[]) ORDER BY permission_id',
+      [retiredPermissionIds],
+    );
+    assert.deepEqual(
+      retiredCatalogue.rows,
+      [...retiredPermissionIds].sort().map((permission_id) => ({ permission_id, assignable: false })),
+      'all retired aliases must remain non-assignable in the live database catalogue',
+    );
     const identityTables = await pool.query(
       "SELECT to_regclass('dr.device_enrollment_challenges') AS challenges, " +
       "to_regclass('dr.devices') AS devices, " +
