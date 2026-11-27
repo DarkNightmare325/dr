@@ -12,6 +12,14 @@ contextBridge.exposeInMainWorld('clinicLicense', {
   activate: (token) => ipcRenderer.invoke('clinic-license:activate', token),
 });
 
+// Experimental PostgreSQL Host identity bridge. Access token and device key stay in Main.
+contextBridge.exposeInMainWorld('clinicHostPoc', {
+  status: () => ipcRenderer.invoke('clinic-host-poc:status'),
+  login: (credentials) => ipcRenderer.invoke('clinic-host-poc:login', credentials),
+  session: () => ipcRenderer.invoke('clinic-host-poc:session'),
+  logout: () => ipcRenderer.invoke('clinic-host-poc:logout'),
+});
+
 contextBridge.exposeInMainWorld('clinicAuth', {
   status: () => ipcRenderer.invoke('clinic-auth:status'),
   securityStatus: () => ipcRenderer.sendSync('clinic-security:status'),

@@ -1,5 +1,6 @@
 const { app, BrowserWindow, shell, ipcMain, safeStorage, session, dialog } = require('electron');
 const path = require('node:path');
+const { registerHostPocIdentityBridge } = require('./host-poc-bridge.cjs');
 const { isTrustedRendererUrl } = require('./trust.cjs');
 const { DeviceSecurityService, getRuntimeDeviceFingerprint, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall } = require('./device-security.cjs');
 const { OfflineLicenseService } = require('./license-service.cjs');
@@ -655,6 +656,19 @@ function isTrustedStorageSender(event) {
     return false;
   }
 }
+
+// Isolated identity-only bridge for the disposable PostgreSQL Host POC.
+// It stays disabled in ordinary clinic launches and exposes no SQLite fallback or business CRUD.
+const hostPocIdentityBridge = registerHostPocIdentityBridge({
+  ipcMain,
+  isTrustedSender: isTrustedStorageSender,
+  env: process.env,
+  getUserDataPath: () => app.getPath('userData'),
+  loadClient: async (options) => {
+    const { createHostIdentityClientFromFiles } = await import('../host/src/client/identity-client.mjs');
+    return createHostIdentityClientFromFiles(options);
+  },
+});
 
 function requireStorage(event, options = {}) {
   if (!isTrustedStorageSender(event)) throw new Error('درخواست ذخیره‌سازی از مبدأ نامعتبر رد شد.');
@@ -2949,6 +2963,7 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
 });
 
 app.on('before-quit', () => {
+  hostPocIdentityBridge.dispose();
   if (automaticBackupTimer) clearInterval(automaticBackupTimer);
   automaticBackupTimer = null;
   try { clinicStore?.close(); }

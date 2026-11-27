@@ -1,0 +1,233 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { registerHostPocIdentityBridge, HostPocBridgeError } = require('./host-poc-bridge.cjs');
+
+function createIpcHarness() {
+  const handlers = new Map();
+  return {
+    handlers,
+    handle(channel, handler) {
+      if (handlers.has(channel)) throw new Error('Duplicate IPC handler: ' + channel);
+      handlers.set(channel, handler);
+    },
+    invoke(channel, event, ...args) {
+      const handler = handlers.get(channel);
+      if (!handler) throw new Error('No handler registered for ' + channel);
+      return handler(event, ...args);
+    },
+  };
+}
+
+const trustedEvent = Object.freeze({ sender: 'main-renderer' });
+const untrustedEvent = Object.freeze({ sender: 'other-renderer' });
+const safeSession = Object.freeze({
+  sessionId: 'session-id',
+  userId: 'user-id',
+  deviceId: 'device-id',
+  username: 'manager',
+  displayName: 'Clinic Manager',
+  isManager: true,
+});
+
+function makeBridge({ enabled = true, env = {}, isTrustedSender = () => true, loadClient } = {}) {
+  const ipcMain = createIpcHarness();
+  const bridge = registerHostPocIdentityBridge({
+    ipcMain,
+    isTrustedSender,
+    env: {
+      DR_HOST_POC_ENABLED: enabled ? '1' : '0',
+      ...env,
+    },
+    getUserDataPath: () => path.resolve('test-user-data'),
+    loadClient,
+  });
+  return { ipcMain, bridge };
+}
+
+test('Host POC bridge is disabled by default and fails closed', async () => {
+  let loaded = 0;
+  const { ipcMain, bridge } = makeBridge({
+    enabled: false,
+    loadClient: async () => { loaded += 1; throw new Error('must not load'); },
+  });
+  try {
+    assert.deepEqual(await ipcMain.invoke('clinic-host-poc:status', trustedEvent), {
+      enabled: false,
+      configured: false,
+      authenticated: false,
+    });
+    await assert.rejects(
+      () => ipcMain.invoke('clinic-host-poc:login', trustedEvent, { username: 'manager', password: 'secret' }),
+      (error) => error instanceof HostPocBridgeError && error.code === 'HOST_POC_DISABLED',
+    );
+    assert.equal(loaded, 0);
+  } finally {
+    bridge.dispose();
+  }
+});
+
+test('Host POC IPC rejects an untrusted renderer before any Client work', async () => {
+  let loaded = 0;
+  const { ipcMain, bridge } = makeBridge({
+    isTrustedSender: () => false,
+    loadClient: async () => { loaded += 1; return {}; },
+  });
+  try {
+    await assert.rejects(
+      () => ipcMain.invoke('clinic-host-poc:login', untrustedEvent, { username: 'manager', password: 'secret' }),
+      (error) => error instanceof HostPocBridgeError && error.code === 'UNTRUSTED_RENDERER',
+    );
+    assert.equal(loaded, 0);
+  } finally {
+    bridge.dispose();
+  }
+});
+
+test('Host POC configuration cannot target LAN, plain HTTP or another port', async () => {
+  for (const baseUrl of [
+    'http://127.0.0.1:48321',
+    'https://192.168.1.10:48321',
+    'https://localhost:48321',
+    'https://127.0.0.1:5432',
+    'https://127.0.0.1:48321/api',
+  ]) {
+    const { ipcMain, bridge } = makeBridge({ env: { DR_HOST_POC_URL: baseUrl } });
+    try {
+      assert.deepEqual(await ipcMain.invoke('clinic-host-poc:status', trustedEvent), {
+        enabled: true,
+        configured: false,
+        authenticated: false,
+      });
+      await assert.rejects(
+        () => ipcMain.invoke('clinic-host-poc:login', trustedEvent, { username: 'manager', password: 'secret' }),
+        (error) => error instanceof HostPocBridgeError && error.code === 'HOST_POC_CONFIGURATION_INVALID',
+      );
+    } finally {
+      bridge.dispose();
+    }
+  }
+});
+
+test('Host POC passes only trusted local configuration into a DPAPI-backed Client factory', async () => {
+  let factoryOptions;
+  let closed = 0;
+  let logoutCalls = 0;
+  const fakeClient = {
+    async login(credentials) {
+      assert.deepEqual(credentials, { username: 'manager', password: 'secret' });
+      return { ...safeSession, accessToken: 'must-never-cross-ipc' };
+    },
+    async getSession() { return safeSession; },
+    async logout() { logoutCalls += 1; return true; },
+    close() { closed += 1; },
+  };
+  const { ipcMain, bridge } = makeBridge({
+    loadClient: async (options) => { factoryOptions = options; return fakeClient; },
+    env: {
+      DR_HOST_POC_URL: 'https://127.0.0.1:48321',
+      DR_HOST_POC_TRUST_BUNDLE_FILE: path.resolve('trusted-host/host-trust.json'),
+      DR_HOST_POC_DEVICE_IDENTITY_FILE: path.resolve('trusted-device/device-identity.json'),
+    },
+  });
+  try {
+    assert.deepEqual(await ipcMain.invoke('clinic-host-poc:status', trustedEvent), {
+      enabled: true,
+      configured: true,
+      authenticated: false,
+    });
+    assert.equal(await ipcMain.invoke('clinic-host-poc:session', trustedEvent), null);
+    const session = await ipcMain.invoke('clinic-host-poc:login', trustedEvent, {
+      username: 'manager',
+      password: 'secret',
+    });
+    assert.deepEqual(session, safeSession);
+    assert.equal(Object.hasOwn(session, 'accessToken'), false);
+    assert.equal(JSON.stringify(session).includes('must-never-cross-ipc'), false);
+    assert.equal(factoryOptions.baseUrl, 'https://127.0.0.1:48321');
+    assert.equal(factoryOptions.trustBundleFilePath, path.resolve('trusted-host/host-trust.json'));
+    assert.equal(factoryOptions.deviceIdentityFilePath, path.resolve('trusted-device/device-identity.json'));
+    assert.deepEqual(await ipcMain.invoke('clinic-host-poc:session', trustedEvent), safeSession);
+    assert.equal(await ipcMain.invoke('clinic-host-poc:logout', trustedEvent), true);
+    assert.equal(logoutCalls, 1);
+    assert.equal(closed, 1);
+    assert.deepEqual(await ipcMain.invoke('clinic-host-poc:status', trustedEvent), {
+      enabled: true,
+      configured: true,
+      authenticated: false,
+    });
+  } finally {
+    bridge.dispose();
+  }
+});
+
+test('Host POC rejects renderer-supplied identity, permission and URL fields', async () => {
+  let loaded = 0;
+  const { ipcMain, bridge } = makeBridge({
+    loadClient: async () => { loaded += 1; return {}; },
+  });
+  try {
+    for (const input of [
+      { username: 'manager', password: 'secret', deviceId: 'forged' },
+      { username: 'manager', password: 'secret', permissions: ['patient.profile.view'] },
+      { username: 'manager', password: 'secret', baseUrl: 'https://attacker.invalid' },
+      { username: 'x', password: 'secret' },
+      { username: 'manager', password: '' },
+    ]) {
+      await assert.rejects(
+        () => ipcMain.invoke('clinic-host-poc:login', trustedEvent, input),
+        (error) => error instanceof HostPocBridgeError && error.code === 'INVALID_CREDENTIALS',
+      );
+    }
+    assert.equal(loaded, 0);
+  } finally {
+    bridge.dispose();
+  }
+});
+
+test('Host POC clears the in-memory Client session when the Host rejects the session', async () => {
+  let closeCount = 0;
+  const fakeClient = {
+    async login() { return safeSession; },
+    async getSession() { throw Object.assign(new Error('expired'), { status: 401 }); },
+    async logout() { return true; },
+    close() { closeCount += 1; },
+  };
+  const { ipcMain, bridge } = makeBridge({ loadClient: async () => fakeClient });
+  try {
+    assert.deepEqual(await ipcMain.invoke('clinic-host-poc:login', trustedEvent, {
+      username: 'manager',
+      password: 'secret',
+    }), safeSession);
+    assert.equal(await ipcMain.invoke('clinic-host-poc:session', trustedEvent), null);
+    assert.equal(closeCount, 1);
+    assert.deepEqual(await ipcMain.invoke('clinic-host-poc:status', trustedEvent), {
+      enabled: true,
+      configured: true,
+      authenticated: false,
+    });
+  } finally {
+    bridge.dispose();
+  }
+});
+
+test('Host POC bridge disposal closes the in-memory Client and rejects later calls', async () => {
+  let closeCount = 0;
+  const fakeClient = {
+    async login() { return safeSession; },
+    async getSession() { return safeSession; },
+    async logout() { return true; },
+    close() { closeCount += 1; },
+  };
+  const { ipcMain, bridge } = makeBridge({ loadClient: async () => fakeClient });
+  await ipcMain.invoke('clinic-host-poc:login', trustedEvent, { username: 'manager', password: 'secret' });
+  bridge.dispose();
+  bridge.dispose();
+  assert.equal(closeCount, 1);
+  await assert.rejects(
+    () => ipcMain.invoke('clinic-host-poc:status', trustedEvent),
+    (error) => error instanceof HostPocBridgeError && error.code === 'BRIDGE_CLOSED',
+  );
+});

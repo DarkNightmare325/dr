@@ -715,3 +715,22 @@ This closes the specific Migration 0007 parser defect. It does **not** yet estab
 - The run did not install or restart the Windows service; the service wrapper stage is a source/compile check only.
 - No clinic records, production SQLite store, application branch, installer or live database were accessed.
 - Host and PostgreSQL remain loopback-only. No LAN listener was enabled.
+
+## 27. Electron Main-process Host identity bridge — implementation committed, verification pending
+
+### 27.1 Added
+
+- Added `electron/host-poc-bridge.cjs` as an isolated IPC bridge to the existing pinned-HTTPS `HostIdentityClient` file-backed factory.
+- Added a `clinicHostPoc` preload namespace exposing only status, login, session and logout. The renderer never receives the access token, device private key, Host trust-bundle path or device identity path.
+- The Main process validates the exact trusted top-level renderer, rejects renderer-supplied device/role/permission/Host URL fields, keeps the Host Client and access token in Main-process memory, and closes the Client during app shutdown.
+- The bridge is disabled unless `DR_HOST_POC_ENABLED=1`. The POC URL is restricted to `https://127.0.0.1:48321`; plain HTTP, alternate ports and LAN destinations are rejected. Trust and device-key file paths are Main-process environment/configuration only.
+- The Host identity library is loaded lazily from the isolated POC source tree. The existing SQLite authentication/storage IPC and UI startup flow were not replaced or redirected; this is an opt-in identity-only bridge, not the production client cutover.
+- Added seven bridge unit tests and included the new Main/Preload/bridge syntax checks in the local Host validation script.
+
+### 27.2 Verification still required
+
+The source is committed but has **not yet been run by the owner**. The next `npm run test:postgres:local` should execute the seven new Electron bridge tests in the unit phase in addition to the existing Host tests and PostgreSQL integration.
+
+This bridge proves only an opt-in Main-process-to-Host authentication/session channel. It does not replace the current renderer's SQLite business workflows, provide patient/appointment CRUD, or qualify the Electron release package. The current Electron Builder file allowlist does not yet package the isolated Host Client library; packaging, trusted Host-bundle provisioning, Manager-approved new-device enrollment UX and full renderer login cutover remain later gates.
+
+No clinic database, production SQLite store, installer, service registration, LAN listener or production branch was accessed or changed by this source increment.
