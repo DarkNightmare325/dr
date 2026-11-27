@@ -40,7 +40,7 @@ CREATE INDEX finance_allocations_charge_idx ON dr.finance_payment_allocations (c
 
 CREATE FUNCTION dr.validate_finance_payment_allocation() RETURNS trigger
 LANGUAGE plpgsql
-AS $
+AS $$
 DECLARE
   payment_row dr.finance_ledger_entries%ROWTYPE;
   charge_row dr.finance_ledger_entries%ROWTYPE;
@@ -67,7 +67,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 CREATE TRIGGER finance_payment_allocation_validate
   BEFORE INSERT ON dr.finance_payment_allocations
   FOR EACH ROW EXECUTE FUNCTION dr.validate_finance_payment_allocation();
