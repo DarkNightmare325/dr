@@ -8,7 +8,7 @@ ALTER TABLE dr.staff_members
     end_date_jalali IS NULL OR start_date_jalali IS NULL OR end_date_jalali >= start_date_jalali
   );
 
-GRANT SELECT (id, full_name, phone, mobile, position_code, status, start_date_jalali, end_date_jalali, notes, created_at_utc, updated_at_utc)
+GRANT SELECT (id, full_name, national_id_normalized, phone, mobile, position_code, status, start_date_jalali, end_date_jalali, notes, created_at_utc, updated_at_utc)
   ON TABLE dr.staff_members TO dr_host_runtime;
 GRANT INSERT (id, full_name, national_id_normalized, phone, mobile, position_code, status, start_date_jalali, end_date_jalali, notes, created_by_user_id, created_at_utc, updated_at_utc)
   ON TABLE dr.staff_members TO dr_host_runtime;
