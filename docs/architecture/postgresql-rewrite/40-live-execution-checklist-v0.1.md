@@ -18,7 +18,7 @@ A check mark is never awarded for a document alone where the item requires worki
 
 - Implementation branch: `implementation/postgresql-host-poc-20261127`
 - Last owner-verified test baseline: `d2d023b30503e5d3af169f344b0e1cb08f9c2182`
-- Current implementation head: patient-directory first read slice `e30fcbce2752ed5f14c34bf8e513f6cf68839c1a` (owner rerun pending)
+- Current implementation head: migration-harness and patient-constraint correction `6fc78f3f21a370cdce3fd43fb0c0de0669bf884a` (owner rerun pending)
 - Checklist closure: **23 / 60 items verified (38%)**
 - In progress: **3 items**
 - Not started: **34 items**
@@ -71,7 +71,7 @@ A check mark is never awarded for a document alone where the item requires worki
 ## E. Clinic business domains
 
 - [ ] **33.** Approved relational DDL for all operational clinic domains is implemented; no whole-record JSON/JSONB business storage and no pre-seeded insurers/tariffs.
-- [~] **34.** First Manager-scoped patient-directory query, normalized search fields and database uniqueness/format constraints are implemented. Patient create/edit commands, transactional file-number allocation and full migration remain open; non-Manager access stays fail-closed until R-07 patient scopes are implemented. Owner validation of this first slice is pending.
+- [~] **34.** Patient-directory query is registered under its exact assignable permission; the permission itself authorizes the bounded directory projection without an extra Manager-only role ceiling. The relational patient table enforces required normalized 10-digit unique national ID and unique positive file number. Patient create/edit commands, transactional file-number allocation and full SQLite data migration remain open. Owner validation of the corrected migration/test chain is pending.
 - [ ] **35.** Appointments, edits/cancellations, follow-ups, patient linking, Jalali calendar and clinic workday/holiday rules are implemented.
 - [ ] **36.** Insurers, contracts, tariff versions/lines, ordering, activation/deactivation and contract expiry rules are implemented without hard-coded insurer/tariff data.
 - [ ] **37.** Treatment modes A/B/C/D, immutable financial snapshots, corrections and non-overridable Mode D confidentiality are implemented.
@@ -128,16 +128,15 @@ Owner ran `npm run test:postgres:local` successfully:
 - Added \`HostIdentityClient.query()\` for signed requests over pinned HTTPS and a live disposable PostgreSQL integration call.
 - **Status:** source committed in `d2d023b30503e5d3af169f344b0e1cb08f9c2182`; owner Windows/PostgreSQL verification PASSED on 2026-11-27. Items 19–20 include the signed HTTPS route and Manager-scoped account-directory projection.
 
-## Patient directory first read slice — owner verification pending
+## Patient directory and integration-migration correction — owner verification pending
 
-- Added migration `0009_patient_directory_foundation.sql` with typed patient identity/profile columns, required unique positive file numbers, optional unique normalized 10-digit national IDs, Jalali dates and a primary-doctor FK.
-- Added `patient.directory.search` to the existing signed HTTPS query registry. Search accepts file number, national ID, landline/mobile and first/last name; Persian/Arabic digits and common Arabic Yeh/Kaf variants normalize consistently. Integration coverage exercises all five search paths and keyset pagination.
-- Query returns only patient ID, file number, names, phone/mobile, Jalali registration date and active state. National ID is searchable but not included in this directory projection; clinical history, address, notes, balances and installment data are not returned.
-- PostgreSQL Runtime receives column-level SELECT only for this projection and search fields. The integration suite proves unrelated columns and patient writes remain denied.
-- R-07 patient scopes are not yet implemented, so this initial query is Manager-only. Ordinary users fail closed; no hidden role-based access was added.
-- Patient create/edit, transactional file-number allocation, medical/dental/referral data, SQLite migration and full patient UI remain open. Item 34 is in progress, not complete; the 23/60 verified count is unchanged.
-- **Source head:** `e30fcbce2752ed5f14c34bf8e513f6cf68839c1a`. Owner rerun is required before this slice is marked verified.
-
+- Migration `0009_patient_directory_foundation.sql` creates typed patient identity/profile columns, a required normalized 10-digit national ID with a unique constraint, a unique positive BIGINT file number, Jalali dates, normalized search columns and the primary-doctor FK.
+- `patient.directory.search` uses the existing signed HTTPS query route. It supports file number, national ID, landline/mobile and first/last name; Persian/Arabic digits and common Arabic Yeh/Kaf variants normalize consistently. Results are bounded and keyset-paginated.
+- The directory projection returns patient ID, file number, names, phone/mobile, Jalali registration date and active state. It does not return national ID, address, clinical history, notes or financial balances.
+- The exact assignable `patient.directory.search` permission is the authorization boundary. No extra Manager-only restriction is imposed; a regular account with this exact grant can query the directory. This does not grant full patient-profile, medical-history, balance, dental-chart or referral access.
+- Runtime has column-level SELECT only for the projection and search predicates. Patient writes and unrelated profile columns remain denied.
+- Patient create/edit, transactional file-number allocation, complete clinical/financial subresources, full SQLite migration and UI remain open. Item 34 is in progress, not complete; the 23/60 verified count is unchanged.
+- **Source head:** `6fc78f3f21a370cdce3fd43fb0c0de0669bf884a`. Owner rerun is required before this slice is marked verified.
 ## Next execution batch
 
 After this directory slice passes owner validation, build the typed Host command HTTP boundary and its idempotent signed request handling, then add Manager-scoped patient creation with transactional `patient_file_number` allocation. Do not expose patient writes until the command route and atomicity/failure tests pass. R-07 remains a separate scope decision; no ordinary-account patient access is inferred.

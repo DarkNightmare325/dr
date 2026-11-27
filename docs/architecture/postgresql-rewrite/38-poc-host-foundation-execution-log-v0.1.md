@@ -955,3 +955,27 @@ Source head: `e30fcbce2752ed5f14c34bf8e513f6cf68839c1a`.
 - This source head is **not owner-verified** until the next local `npm run test:postgres:local` passes.
 
 The patient create/edit command, file-number allocator, full patient subresources and SQLite data migration remain open.
+## 40. PostgreSQL integration migration-chain root cause — correction committed, owner verification pending
+
+Owner validation on the prior patient-directory source reached:
+- Syntax/configuration: PASS.
+- Windows service wrapper/installer source compile: PASS; no service installation was performed.
+- Unit tests: 108 discovered, 107 passed, 0 failed, 1 expected PostgreSQL integration skip.
+- PostgreSQL integration: failed before the patient query with PostgreSQL 42P01, relation dr.patients does not exist, at the Runtime column-privilege assertion in host/test/postgres.integration.test.mjs.
+
+Three-why root-cause analysis:
+
+1. Why did the query fail? The integration test attempted SELECT FROM dr.patients before migration 0009 had created that table.
+2. Why was migration 0009 not applied? The integration test manually assembled its migration list only through 0007. Its later rollback test used a synthetic failed migration named/versioned as 0008, so the real 0008 and 0009 migration files were never applied in that scenario.
+3. Why did this escape the previous validation? The unit suite uses mock database clients for the directory query and intentionally skips the PostgreSQL integration test. The integration fixture had a second hard-coded migration list and no assertion that all real migrations in the directory were loaded/applied before referencing newer schema objects.
+
+Correction in source head 6fc78f3f21a370cdce3fd43fb0c0de0669bf884a:
+
+- Exported loadMigrations() from the migration runner and added a unit test proving the on-disk SQL migration set is contiguous, ordered and includes migrations 0008 and 0009.
+- Updated the real PostgreSQL integration test to load the complete migration directory after its deliberately staged 0001–0007 checks, apply every remaining real migration and verify the patient/staff tables exist before running Runtime projection assertions.
+- Moved the synthetic failure/rollback migration to latest real version + 1, so new real migration numbers cannot collide with the test fixture.
+- Added required/unique national-ID and unique file-number constraint probes, plus a missing-NID rejection.
+- Removed the arbitrary Manager-only ceiling from patient.directory.search; the exact assignable query permission is sufficient for the bounded directory projection. Other patient subresources remain separately permissioned.
+- No grant was added to patient INSERT/UPDATE/DELETE, and no unrelated Runtime column access was widened.
+
+Status: source correction committed; owner rerun pending. The prior run is recorded as a failed integration validation, not a pass. The next local run must prove the full 0001–0009 migration chain, Runtime query permissions, patient constraints and signed HTTPS query path together.
