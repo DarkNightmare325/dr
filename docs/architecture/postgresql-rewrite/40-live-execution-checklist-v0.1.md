@@ -210,3 +210,10 @@ Additional item 42 evidence: the commission history query is registered in the c
 - `finance.insurer_receivables.view` now returns separate `claimedRial`, `collectedRial` (all remittances), `allocatedToClaimsRial`, `outstandingRial`, and `unappliedCreditRial` aggregates. This keeps actual cash received distinct from amounts applied to claim receivables; `receivableRial` remains a compatibility alias for outstanding.
 - Migration `0048_insurer_settlement_business_date.sql` adds the actual Jalali receipt date and derived Gregorian date to insurer remittances. New settlement commands require the Jalali business date. Historical settlement dates remain NULL until explicitly reconciled; UTC timestamps are not silently used as a substitute.
 - Tests were updated/added and the finance unit test was added to the source syntax-check list. **No checks, tests or migrations were executed.** Item 42 remains IN PROGRESS because accrual generation, discount-source mapping, cadence generation, reversals and UI are still open. Item 44 remains IN PROGRESS. Checklist totals remain 23 verified, 9 in progress, 28 not started.
+
+
+## Treatment financial source increment — 2026-11-27
+
+- Migration `0049_treatment_financial_snapshots.sql` adds one immutable financial snapshot per posted treatment, reconciling gross amount, patient share before/after discount, insurer share, discount amount and full-discount flag.
+- Ordinary treatment posting now requires gross/patient-before-discount inputs, derives the net patient receivable, validates discount bounds/reason and rejects conflicting net amounts. Full-discount treatments preserve gross basis with no patient receivable. Mode D uses only its tariff snapshot and stores a zero-discount snapshot.
+- Unit tests were added for discount arithmetic, full-discount handling, and invalid discount amounts. They have not been run. Item 42 remains IN PROGRESS until accrual generation, cadence, reversals, and UI are completed. Checklist totals remain unchanged: 23 complete, 9 in progress, 28 not started.
