@@ -146,7 +146,17 @@ try {
   Grant-PathAccess $programDataParent "$($serviceAccount):(RX)"
   Grant-PathAccess $programDataRoot "$($serviceAccount):(RX)"
   Grant-PathAccess $serviceDataDirectory "$($serviceAccount):(OI)(CI)(RX)"
-  Grant-PathAccess $logDirectory "$($serviceAccount):(OI)(CI)(M)"
+  $logAclArguments = @(
+    $logDirectory,
+    '/inheritance:r',
+    '/grant',
+    "$($serviceAccount):(OI)(CI)(M)",
+    '*S-1-5-18:(OI)(CI)(F)',
+    '*S-1-5-32-544:(OI)(CI)(F)',
+    '/C'
+  )
+  & $icacls @logAclArguments | Out-Null
+  Assert-NativeSuccess 'Restricting the service log directory ACL'
 
   if (-not (Test-Path -LiteralPath $identityPath)) {
     $oldIdentity = $env:DR_HOST_TLS_IDENTITY_FILE
@@ -214,8 +224,8 @@ try {
     '/inheritance:r',
     '/grant',
     "$($serviceAccount):(OI)(CI)(RX)",
-    'SYSTEM:(OI)(CI)(F)',
-    'BUILTIN\Administrators:(OI)(CI)(F)',
+    '*S-1-5-18:(OI)(CI)(F)',
+    '*S-1-5-32-544:(OI)(CI)(F)',
     '/C'
   )
   & $icacls @configAclArguments | Out-Null
