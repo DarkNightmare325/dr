@@ -184,6 +184,6 @@ test('commission payment reference rejects control characters before database ac
   const command=registry.get('payroll.doctor.commission.pay');
   await assert.rejects(command.operation({client:{query:async()=>{throw new Error('unexpected database access');}},
     actor,payload:{doctorStaffId:doctorId,periodKey:'1405-02',paymentDateJalali:'1405-02-20',
-      amountRial:'100',method:'transfer',reference:'PAY-1\\n',allocations:[{accrualId,amountRial:'100'}]}}),
+      amountRial:'100',method:'transfer',reference:'PAY-1\n',allocations:[{accrualId,amountRial:'100'}]}}),
     {code:'INVALID_COMMISSION_PAYMENT_REFERENCE'});
 });
