@@ -69,9 +69,9 @@ async function createContract({ client, actor, payload }) {
   const contractNumber = text(payload.contractNumber, 'INVALID_CONTRACT_NUMBER', 120, false);
   const from = jalali(payload.effectiveFromJalali, 'INVALID_EFFECTIVE_DATE');
   const to = jalali(payload.expiryDateJalali, 'INVALID_EXPIRY_DATE');
-  if (to < from) fail('CONTRACT_EXPIRY_BEFORE_START');
   const fromGregorian = jalaliToGregorianIsoDate(from);
   const toGregorian = jalaliToGregorianIsoDate(to);
+  if (toGregorian < fromGregorian) fail('CONTRACT_EXPIRY_BEFORE_START');
   const notes = text(payload.notes, 'INVALID_CONTRACT_NOTES', 4000, false);
   const id = randomUUID();
   const result = await client.query(
@@ -90,9 +90,9 @@ async function createTariffVersion({ client, actor, payload }) {
   if (!Number.isSafeInteger(payload.versionOrder) || payload.versionOrder < 1 || payload.versionOrder > 2147483647) fail('INVALID_TARIFF_VERSION_ORDER');
   const from = jalali(payload.effectiveFromJalali, 'INVALID_EFFECTIVE_DATE', true);
   const to = jalali(payload.effectiveToJalali, 'INVALID_EXPIRY_DATE', true);
-  if (from && to && to < from) fail('TARIFF_EXPIRY_BEFORE_START');
   const fromGregorian = from === null ? null : jalaliToGregorianIsoDate(from);
   const toGregorian = to === null ? null : jalaliToGregorianIsoDate(to);
+  if (fromGregorian && toGregorian && toGregorian < fromGregorian) fail('TARIFF_EXPIRY_BEFORE_START');
   const id = randomUUID();
   try {
     const result = await client.query(
@@ -159,9 +159,9 @@ async function createPatientReferral({ client, actor, payload }) {
   const policyNumber = text(payload.policyNumber, 'INVALID_POLICY_NUMBER', 120);
   const issued = jalali(payload.issuedDateJalali, 'INVALID_ISSUED_DATE');
   const expiry = jalali(payload.expiryDateJalali, 'INVALID_EXPIRY_DATE');
-  if (expiry < issued) fail('REFERRAL_EXPIRY_BEFORE_ISSUE');
   const issuedGregorian = jalaliToGregorianIsoDate(issued);
   const expiryGregorian = jalaliToGregorianIsoDate(expiry);
+  if (expiryGregorian < issuedGregorian) fail('REFERRAL_EXPIRY_BEFORE_ISSUE');
   const notes = text(payload.notes, 'INVALID_REFERRAL_NOTES', 2000, false);
   const id = randomUUID();
   try {
