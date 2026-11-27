@@ -264,3 +264,23 @@ This closes the specific test gap where identity HTTP routes had previously been
 - **Production readiness:** not established. This does not authorize LAN exposure, installer release, production clinic data, or live SQLite migration.
 
 No clinic SQLite data or live-clinic database was accessed.
+
+
+## 13. Per-request signed device proof and replay protection — implementation committed, verification pending
+
+The next POC-2 transport/security increment adds request-level device possession proof to every existing-device identity API route.
+
+### 13.1 Implementation added
+
+- `host/src/security/identity-crypto.mjs` now creates 128-bit random request nonces and signs/verifies a canonical Ed25519 request message containing device ID, uppercase HTTP method, path, Unix-millisecond timestamp, nonce and SHA-256 of the exact request-body bytes.
+- `host/src/identity-api.mjs` verifies the active enrolled device's signature on challenge issuance, password login, session reads, logout, Manager device-enrollment approval and device revocation. It rejects query strings/fragments, missing or stale proof headers, modified bodies and invalid signatures.
+- The device request timestamp must be within 60 seconds of Host time. Each signed request must carry a fresh 128-bit nonce.
+- `host/migrations/0005_device_request_proof.sql` adds a device-bound nonce ledger and a narrow SECURITY DEFINER function to atomically consume a nonce and prune expired entries. Its search path is fixed; the Runtime role can execute the function but cannot read, update or delete the ledger.
+- The only existing-device-proof exception is completion of a Manager-approved one-time enrollment challenge. That operation still requires the candidate device's Ed25519 signature over the exact single-use challenge.
+- Unit tests cover request canonicalization and field/body binding. PostgreSQL integration tests cover missing proof, body tampering, stale timestamps, replay rejection, Runtime-role execution and denial of direct nonce-ledger access.
+
+### 13.2 Safety and current boundary
+
+Request signatures add device authenticity, integrity and replay protection; they do not encrypt the network connection. The Host remains bound to loopback and plain HTTP. HTTPS, pinned Host certificate trust, certificate provisioning/rotation, protected Host service identity, Windows service supervision and Electron Client wiring remain mandatory open work. Do not enable LAN binding.
+
+**Status:** implementation is committed; the new crypto/API/migration/integration changes have not yet been run on the owner's Windows/PostgreSQL environment. Do not mark this increment verified until `npm run test:postgres:local` passes.
