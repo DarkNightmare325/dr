@@ -148,5 +148,6 @@ export function registerDoctorCommissionCommands(registry) {
       };
     },
   }));
+  registerDoctorCommissionPaymentCommand(registry);
   return registry;
 }
