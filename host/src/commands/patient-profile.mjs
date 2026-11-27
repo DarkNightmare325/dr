@@ -169,7 +169,7 @@ async function createPatient({ client, payload }) {
       '$1::uuid, $2::bigint, $3, $4, $5, $6, $7::dr.jalali_date, $8::date, $9, $10, $11, $12, $13, ' +
       '$14, $15, $16, $17, $18, $19::uuid, $20, $21::dr.jalali_date, $22::date, $23' +
       ') RETURNING id::text AS patient_id, file_number::text AS file_number, ' +
-      'registration_date_jalali::text AS registration_date_jalali, registration_date_gregorian::text AS registration_date_gregorian, first_name, last_name',
+      'registration_date_jalali::text AS registration_date_jalali, first_name, last_name',
       [
         patientId,
         allocated.rows[0].file_number,
