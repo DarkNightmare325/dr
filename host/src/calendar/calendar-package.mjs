@@ -100,7 +100,7 @@ export async function downloadCalendarPackage(urlValue, {
     method: 'GET',
     redirect: 'error',
     headers: { accept: 'application/json' },
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(7000),
   });
   if (!response.ok) fail('CALENDAR_DOWNLOAD_FAILED');
   const contentType = response.headers?.get?.('content-type') ?? '';
