@@ -278,3 +278,10 @@ Payroll period safety: migration 0062 adds the missing canonical `payroll.period
 - Outbound movement locks item and balance projection, checks exact stock and rejects negative balance; item deactivation requires zero stock.
 - Unit tests were authored for initial stock, CRUD, stock underflow/overflow, read projections and exports. No tests/checks/migrations/PostgreSQL tests were run.
 - Inventory UI, correction/reversal policy, workday-block policy, projection rebuild validation and concurrency verification remain open. Item 50 and item 55 remain IN PROGRESS.
+
+
+2026-11-28 — Dashboard aggregate increment:
+- Dedicated Query handlers are registered for appointment counts, treatment counts and inventory summary. Each has its own canonical permission.
+- Appointment and treatment aggregates apply per-row patient/doctor scope in SQL before counting; appointment counts exclude archived rows. Ordinary-user treatment counts exclude Mode D and hidden-from-reception rows until the wider clinical policy is resolved.
+- Inventory summary returns only aggregate counts from the balance projection, never movement detail.
+- Focused unit tests were authored/updated; no tests, checks or migrations were run. No checklist item was closed.

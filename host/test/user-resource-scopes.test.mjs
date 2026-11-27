@@ -162,3 +162,18 @@ test('hasAnyStaffResourceScope is false for an empty ordinary-account scope set'
   } };
   assert.equal(await hasAnyStaffResourceScope(client, { userId: TARGET }), false);
 });
+
+test('any patient-or-doctor scope is required for dashboard patient/appointment aggregates', async () => {
+  const { hasAnyPatientOrDoctorResourceScope } = await import('../src/security/resource-scope.mjs');
+  const client = { async query(sql, params) {
+    assert.match(String(sql), /user_patient_scope_grants/);
+    assert.match(String(sql), /user_doctor_scope_grants/);
+    assert.deepEqual(params, [TARGET]);
+    return { rows: [{ allowed: true }] };
+  } };
+  assert.equal(await hasAnyPatientOrDoctorResourceScope(client, { userId: TARGET }), true);
+  const denied = { query: async () => ({ rows: [{ allowed: false }] }) };
+  assert.equal(await hasAnyPatientOrDoctorResourceScope(denied, { userId: TARGET }), false);
+  const manager = { query: async () => { throw new Error('Manager bypass must not query'); } };
+  assert.equal(await hasAnyPatientOrDoctorResourceScope(manager, { isManager: true }), true);
+});

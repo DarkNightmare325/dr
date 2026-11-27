@@ -340,3 +340,7 @@ Every dashboard widget, report view/export/print and document preview/print has 
 For each of the 159 operations in document 42: exact grant success; missing/unrelated grant denial before mutation; out-of-scope denial without existence leakage; projection field allowlist; trusted actor; typed failure; atomic rollback after every write stage; same-key idempotent retry; same-key/different-payload conflict; and applicable concurrency tests. Global regressions include Mode D non-disclosure, patient overpayment credit, zero receipt without credit, no tariff defaults, and no credential exposure.
 
 These statements are reviewed patterns. They must be finalized against the frozen DDL/field types and PostgreSQL EXPLAIN/constraint tests before production use.
+
+### 9.1 Dashboard aggregate queries
+
+Appointment and treatment dashboard queries must include the same resource-scope and confidentiality predicates as their underlying row families before applying COUNT/SUM/GROUP BY. Do not query a broad aggregate and then attempt to subtract or hide disallowed rows in Electron. Inventory summary may use `inventory_items` plus `inventory_balance_projections`, but it returns aggregate counts only and never movement detail.

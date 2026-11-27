@@ -110,3 +110,10 @@ The Host now has an executable first slice for independent per-account resource 
 - Movement command locks item then projection in a stable order. Exact thousandth arithmetic validates quantity/overflow; outbound checks available stock in application logic and again in the SQL UPDATE predicate.
 - Item deactivation is blocked while stock is nonzero. Reconciliation/rebuild and race-condition verification remain outstanding.
 - Correction/reversal movement, workday-close policy, user interface and export file generation are not yet implemented. The current Host route does not infer the legacy renderer's closed-workday restriction because no authoritative Host workday policy is available.
+
+
+## Dashboard aggregate disclosure controls (2026-11-28)
+
+- Dashboard appointment counts filter raw appointment rows by the actor's explicit doctor or patient scope before aggregation. Supplying a doctor filter requires that exact doctor scope.
+- Dashboard treatment counts apply the row predicate before aggregation; all non-Manager output excludes Mode D and `hidden_from_reception` rows pending final product policy. Manager can view the full aggregate.
+- Inventory dashboard summary is a count-only projection. It cannot be used to infer individual item quantities or movement details.

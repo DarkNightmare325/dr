@@ -146,8 +146,8 @@ Table lists are the minimum relations read for preflight/query and the intended 
 | 93 | `inventory.stock.movement.record` | Mutation command | `inventory.stock.movement.record` | INV | Manager; no preset (per-account grant only) | inventory_items, inventory_balance_projections | inventory_movements, inventory_balance_projections |
 | 94 | `inventory.catalog.export` | Export command | `inventory.catalog.export` | INV | Manager; no preset (per-account grant only) | inventory_items, inventory_balance_projections | none |
 | 95 | `inventory.movement.export` | Export command | `inventory.movement.export` | INV | Manager; no preset (per-account grant only) | inventory_movements, inventory_items | none |
-| 96 | `dashboard.appointment_counts.view` | Query | `dashboard.appointment_counts.view` | DASH | Manager; no preset (per-account grant only) | appointments | none |
-| 97 | `dashboard.treatment_counts.view` | Query | `dashboard.treatment_counts.view` | DASH | Manager; no preset (per-account grant only) | treatment_events | none |
+| 96 | `dashboard.appointment_counts.view` | Query | `dashboard.appointment_counts.view` | DASH | Manager; no preset (per-account grant only) | appointments, patients, staff_members, user_patient_scope_grants, user_doctor_scope_grants | none |
+| 97 | `dashboard.treatment_counts.view` | Query | `dashboard.treatment_counts.view` | DASH | Manager; no preset (per-account grant only) | treatment_events, patients, user_patient_scope_grants, user_doctor_scope_grants | none |
 | 98 | `dashboard.inventory_summary.view` | Query | `dashboard.inventory_summary.view` | DASH | Manager; no preset (per-account grant only) | inventory_items, inventory_balance_projections | none |
 | 99 | `dashboard.financial_summary.view` | Query | `dashboard.financial_summary.view` | DASH | Manager; حسابدار | patient_balance_projections, insurer_receivable_projections, payment_receipts, expenses | none |
 | 100 | `dashboard.patient_debt_summary.view` | Query | `dashboard.patient_debt_summary.view` | DASH | Manager; حسابدار | patient_balance_projections | none |
@@ -390,3 +390,10 @@ Migration `0063_inventory_ledger_and_balance_projection.sql` adds `inventory_ite
 - Export operations return bounded (5,000-row maximum) allowlisted payloads under their own permissions; UI file generation remains pending.
 - The source renderer had a closed-workday movement restriction, but the Host POC still lacks an authoritative workday policy/table for this route. No hidden restriction is currently added; the policy is an owner-review blocker.
 - Unit tests are authored but unexecuted; projection rebuild, concurrency and UI/owner validation remain open.
+
+
+## Dashboard aggregate authorization boundaries
+
+- `dashboard.appointment_counts.view` applies doctor-scope OR patient-scope predicates in SQL before status/prospect/patient aggregates. A supplied doctor filter requires that exact doctor scope.
+- `dashboard.treatment_counts.view` applies row scope before aggregation. Until the ordinary-user Mode D visibility policy is explicitly resolved and enforced consistently across all clinical routes, all non-Manager aggregates exclude Mode D and `hidden_from_reception` rows. Manager aggregates may include them.
+- `dashboard.inventory_summary.view` returns only aggregate item counts (active, inactive, low stock, out of stock) from the item and balance projection; it does not expose item identities or movement history.

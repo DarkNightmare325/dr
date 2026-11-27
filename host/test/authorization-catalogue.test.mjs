@@ -138,3 +138,12 @@ test('inventory migration preserves an append-only ledger and a separate stock p
   assert.match(migration, /current_quantity NUMERIC\(18,3\) NOT NULL DEFAULT 0 CHECK \(current_quantity >= 0\)/);
   assert.match(migration, /GRANT UPDATE \([\s\S]*current_quantity, source_movement_version, updated_at_utc/);
 });
+
+test('dashboard aggregate widgets are individually registered with canonical operation IDs', () => {
+  const queries = createCoreQueryRegistry();
+  for (const id of [
+    'dashboard.appointment_counts.view',
+    'dashboard.treatment_counts.view',
+    'dashboard.inventory_summary.view',
+  ]) assert.equal(queries.get(id)?.permissionId, id);
+});
