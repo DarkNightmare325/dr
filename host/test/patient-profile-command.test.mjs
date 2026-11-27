@@ -78,7 +78,7 @@ test('patient create allocates the next file number transactionally and returns 
   const calls = [];
   const client = {
     async query(sql, values = []) {
-      const normalized = String(sql).replace(/\\s+/g, ' ').trim();
+      const normalized = String(sql).replace(/\s+/g, ' ').trim();
       calls.push({ sql: normalized, values });
       if (normalized.startsWith('SELECT time_zone FROM dr.clinic_instance')) {
         return { rowCount: 1, rows: [{ time_zone: 'Asia/Tehran' }] };
@@ -109,7 +109,7 @@ test('patient create allocates the next file number transactionally and returns 
   assert.equal(result.firstName, 'نرگس');
   assert.equal(result.lastName, 'رضایی');
   assert.equal(typeof result.entityId, 'string');
-  assert.match(result.registrationDateJalali, /^\\d{4}-\\d{2}-\\d{2}$/);
+  assert.match(result.registrationDateJalali, /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(Object.hasOwn(result, 'nationalId'), false);
   assert.equal(calls.length, 4);
   assert.ok(calls[2].sql.includes("WHERE counter_key = 'patient_file_number'"));
