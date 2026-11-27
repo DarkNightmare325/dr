@@ -124,7 +124,7 @@ export function registerDoctorCommissionReversalCommand(registry) {
       const amount=rial(payload.amountRial,'INVALID_COMMISSION_REVERSAL_AMOUNT');
       if(!['cash','card','transfer','other'].includes(payload.method)) fail('INVALID_COMMISSION_REVERSAL_METHOD');
       if(payload.reference!=null && (typeof payload.reference!=='string' || !payload.reference.trim() || payload.reference.trim().length>120)) fail('INVALID_COMMISSION_REVERSAL_REFERENCE');
-      if(typeof payload.reason!=='string' || !payload.reason.trim() || payload.reason.trim().length>500 || /[\\u0000-\\u001f\\u007f]/.test(payload.reason)) fail('INVALID_COMMISSION_REVERSAL_REASON');
+      if(typeof payload.reason!=='string' || !payload.reason.trim() || payload.reason.trim().length>500 || /[\u0000-\u001f\u007f]/.test(payload.reason)) fail('INVALID_COMMISSION_REVERSAL_REASON');
       if(!Array.isArray(payload.allocations) || payload.allocations.length<1 || payload.allocations.length>100) fail('INVALID_COMMISSION_REVERSAL_ALLOCATIONS');
       const seen=new Set(); let total=0n; const allocations=[];
       for(const item of payload.allocations) {
