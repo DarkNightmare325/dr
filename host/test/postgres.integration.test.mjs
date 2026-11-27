@@ -140,18 +140,19 @@ async function waitForPinnedHostProcess({ child, url, agent, getOutput = () => '
 }
 
 async function stopHostChildProcess(child, closedPromise) {
-  if (child.exitCode !== null || child.signalCode !== null) {
-    return {
-      graceful: false,
-      alreadyExited: true,
-      exitCode: child.exitCode,
-      signalCode: child.signalCode,
-    };
-  }
   if (!closedPromise || typeof closedPromise.then !== 'function') {
     throw new TypeError('A Host child close promise is required for complete shutdown diagnostics.');
   }
   const exited = closedPromise;
+  if (child.exitCode !== null || child.signalCode !== null) {
+    const result = await exited;
+    return {
+      graceful: false,
+      alreadyExited: true,
+      exitCode: result.exitCode,
+      signalCode: result.signalCode,
+    };
+  }
   let stopCommandWritten = false;
   let stdinError = null;
   try {
