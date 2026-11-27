@@ -363,7 +363,7 @@ test('tariff deactivation serializes on the insurer before locking the active ve
  });
  assert.equal(result.status,'inactive');
  assert.ok(calls[1].sql.endsWith('FOR UPDATE'));
- assert.ok(calls[2].sql.endsWith('FOR UPDATE'));
+ assert.match(calls[2].sql, /FROM dr\.tariff_versions v[\s\S]*FOR UPDATE OF v$/);
  assert.match(calls[3].sql,/UPDATE dr\.tariff_versions/);
 });
 
