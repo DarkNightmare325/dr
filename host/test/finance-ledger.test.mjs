@@ -283,3 +283,18 @@ test('insurer settlement date reconciliation rejects unchanged dates and malform
     settlementId,paymentDateJalali:'1405-02-21',reason:'bad\nreason',
   }}),{code:'INVALID_INSURER_SETTLEMENT_DATE_REASON'});
 });
+
+test('insurer settlement date cannot be changed after commission accrual has been generated',async()=>{
+  const registry=registerFinanceCommands(new Map());
+  const command=registry.get('finance.insurer_payment.date.reconcile');
+  const settlementId='423e4567-e89b-12d3-a456-426614174000';
+  const client={query:async(sql)=> {
+    if(sql.includes('FROM dr.insurer_settlements')) return {rowCount:1,rows:[{id:settlementId,original_date:null}]};
+    if(sql.includes('FROM dr.insurer_settlement_date_reconciliations')) return {rowCount:0,rows:[]};
+    if(sql.includes('FROM dr.doctor_commission_accruals')) return {rowCount:1,rows:[{one:1}]};
+    return {rowCount:1,rows:[]};
+  }};
+  await assert.rejects(command.operation({client,actor:{userId:actorId,displayName:'مدیر'},payload:{
+    settlementId,paymentDateJalali:'1405-02-20',reason:'تطبیق رسید',
+  }}),{code:'INSURER_SETTLEMENT_DATE_ALREADY_ACCRUED'});
+});
