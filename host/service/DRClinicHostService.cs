@@ -160,11 +160,22 @@ internal sealed class DrClinicHostService : ServiceBase
         start.Arguments = "--import " + Quote(preload) + " " + Quote(entry);
 
         start.EnvironmentVariables.Clear();
-        CopyMachineEnvironment(start, "SystemRoot");
-        CopyMachineEnvironment(start, "WINDIR");
-        CopyMachineEnvironment(start, "TEMP");
-        CopyMachineEnvironment(start, "TMP");
-        CopyMachineEnvironment(start, "PATH");
+
+        // Build an explicit service environment without losing Windows' mandatory
+        // SystemRoot. Machine-scope lookup alone is insufficient: service processes
+        // can receive SystemRoot in their process block even when the registry
+        // Machine scope lookup does not return it.
+        string windowsDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        if (String.IsNullOrWhiteSpace(windowsDirectory) || !Directory.Exists(windowsDirectory))
+            throw new InvalidOperationException("The Windows directory could not be resolved for the Host child environment.");
+        windowsDirectory = Path.GetFullPath(windowsDirectory);
+        start.EnvironmentVariables["SystemRoot"] = windowsDirectory;
+        start.EnvironmentVariables["WINDIR"] = windowsDirectory;
+
+        CopyHostEnvironment(start, "SystemDrive");
+        CopyHostEnvironment(start, "ComSpec");
+        CopyHostEnvironment(start, "PATH");
+
         string temporaryDirectory = Path.Combine(_configuration.LogDirectory, "Temp");
         Directory.CreateDirectory(temporaryDirectory);
         start.EnvironmentVariables["TEMP"] = temporaryDirectory;
@@ -179,6 +190,10 @@ internal sealed class DrClinicHostService : ServiceBase
         start.EnvironmentVariables["DR_HOST_BIND_ADDRESS"] = "127.0.0.1";
         start.EnvironmentVariables["DR_HOST_PORT"] = _configuration.HostPort;
         start.EnvironmentVariables["DR_HOST_TLS_IDENTITY_FILE"] = _configuration.HostTlsIdentityFile;
+
+        WriteLog("Node child SystemRoot: " + start.EnvironmentVariables["SystemRoot"]);
+        WriteLog("Node child PATH present: " + (!String.IsNullOrWhiteSpace(start.EnvironmentVariables["PATH"])).ToString());
+        VerifyNodeCsprng(start);
 
         _stopping = false;
         _ready.Reset();
@@ -303,10 +318,58 @@ internal sealed class DrClinicHostService : ServiceBase
         }
     }
 
-    private static void CopyMachineEnvironment(ProcessStartInfo start, string name)
+    private static void CopyHostEnvironment(ProcessStartInfo start, string name)
     {
-        string value = Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.Machine);
-        if (!String.IsNullOrEmpty(value)) start.EnvironmentVariables[name] = value;
+        string value = Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.Process);
+        if (String.IsNullOrEmpty(value))
+            value = Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.Machine);
+        if (!String.IsNullOrEmpty(value))
+            start.EnvironmentVariables[name] = value;
+    }
+
+    private void VerifyNodeCsprng(ProcessStartInfo hostStart)
+    {
+        ProcessStartInfo probeStart = new ProcessStartInfo();
+        probeStart.FileName = hostStart.FileName;
+        probeStart.WorkingDirectory = hostStart.WorkingDirectory;
+        probeStart.UseShellExecute = false;
+        probeStart.CreateNoWindow = true;
+        probeStart.RedirectStandardOutput = true;
+        probeStart.RedirectStandardError = true;
+        probeStart.Arguments = "-e " + Quote(
+            "const c=require('node:crypto');c.randomBytes(32);process.stdout.write('NODE_CSPRNG_OK');"
+        );
+        foreach (string name in hostStart.EnvironmentVariables.Keys)
+            probeStart.EnvironmentVariables[name] = hostStart.EnvironmentVariables[name];
+
+        using (Process probe = new Process())
+        {
+            probe.StartInfo = probeStart;
+            if (!probe.Start())
+                throw new InvalidOperationException("The Node CSPRNG preflight process could not start.");
+
+            string output = probe.StandardOutput.ReadToEnd();
+            string errorOutput = probe.StandardError.ReadToEnd();
+            if (!probe.WaitForExit(15000))
+            {
+                try { probe.Kill(); } catch { }
+                throw new InvalidOperationException("The Node CSPRNG preflight timed out.");
+            }
+
+            if (probe.ExitCode != 0 || output.Trim() != "NODE_CSPRNG_OK")
+            {
+                string diagnostic = errorOutput ?? String.Empty;
+                if (diagnostic.Length > 1200) diagnostic = diagnostic.Substring(0, 1200);
+                WriteLog("Node CSPRNG preflight failed; exit=" + probe.ExitCode.ToString()
+                    + "; SystemRoot=" + (probeStart.EnvironmentVariables["SystemRoot"] ?? "<missing>")
+                    + "; stderr=" + diagnostic.Replace(Environment.NewLine, " "));
+                throw new InvalidOperationException(
+                    "The Node CSPRNG preflight failed under the exact Host service environment. See host-service.log."
+                );
+            }
+        }
+
+        WriteLog("Node CSPRNG preflight passed under the exact Host service environment.");
     }
 
     private static string Quote(string value)
