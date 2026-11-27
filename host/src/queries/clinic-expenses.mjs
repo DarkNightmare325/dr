@@ -25,7 +25,7 @@ function decodeCursor(value) {
   try {
     const json=Buffer.from(value,'base64url').toString('utf8'), c=JSON.parse(json);
     if (Buffer.from(json,'utf8').toString('base64url')!==value || !c || Object.keys(c).sort().join(',')!=='date,id'
-      || typeof c.date!=='string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(c.date)
+      || typeof c.date!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(c.date)
       || typeof c.id!=='string' || !/^[0-9a-f-]{36}$/i.test(c.id)) throw new Error();
     return c;
   } catch { fail('INVALID_EXPENSE_CURSOR'); }
