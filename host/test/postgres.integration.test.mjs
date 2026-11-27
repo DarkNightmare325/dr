@@ -1129,7 +1129,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         (error) => error.code === '42501',
       );
       await assert.rejects(
-        () => runtimePool.query("UPDATE dr.patients SET address = 'forbidden' WHERE file_number = 101"),
+        () => runtimePool.query("UPDATE dr.patients SET created_at_utc = clock_timestamp() WHERE file_number = 101"),
         (error) => error.code === '42501',
       );
       const hostServer = createHostServer({ pool: runtimePool, allowPlainHttpForTests: true });
@@ -1178,7 +1178,9 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         "has_column_privilege(current_user, 'dr.business_number_counters', 'updated_at', 'UPDATE') AS counter_timestamp_update, " +
         "has_column_privilege(current_user, 'dr.users', 'created_at', 'SELECT') AS user_created_at_read, " +
         "has_column_privilege(current_user, 'dr.patients', 'address', 'SELECT') AS patient_profile_address_read, " +
+        "has_column_privilege(current_user, 'dr.patients', 'address', 'UPDATE') AS patient_profile_address_write, " +
         "has_column_privilege(current_user, 'dr.patients', 'created_at_utc', 'SELECT') AS patient_created_at_read, " +
+        "has_column_privilege(current_user, 'dr.patients', 'created_at_utc', 'UPDATE') AS patient_created_at_write, " +
         "has_column_privilege(current_user, 'dr.patients', 'national_id_normalized', 'INSERT') AS patient_nid_insert, " +
         "has_column_privilege(current_user, 'dr.patients', 'is_active', 'INSERT') AS patient_active_override_insert, " +
         "has_table_privilege(current_user, 'dr.patients', 'UPDATE') AS patient_table_update",
@@ -1196,7 +1198,9 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       assert.equal(runtimePrivileges.rows[0].counter_timestamp_update, true);
       assert.equal(runtimePrivileges.rows[0].user_created_at_read, false);
       assert.equal(runtimePrivileges.rows[0].patient_profile_address_read, true);
+      assert.equal(runtimePrivileges.rows[0].patient_profile_address_write, true);
       assert.equal(runtimePrivileges.rows[0].patient_created_at_read, false);
+      assert.equal(runtimePrivileges.rows[0].patient_created_at_write, false);
       assert.equal(runtimePrivileges.rows[0].patient_nid_insert, true);
       assert.equal(runtimePrivileges.rows[0].patient_active_override_insert, false);
       assert.equal(runtimePrivileges.rows[0].patient_table_update, false);
