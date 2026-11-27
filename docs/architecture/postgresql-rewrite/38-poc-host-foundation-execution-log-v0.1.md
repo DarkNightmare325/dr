@@ -337,7 +337,7 @@ This increment moves the real Host entry point from plain HTTP to HTTPS and adds
 - `host/src/security/host-trust.mjs` validates the trust-bundle schema, SAN, certificate lifetime, exact certificate fingerprint and SPKI pin. `createPinnedHttpsAgent()` also uses normal TLS chain/hostname validation and rejects a different leaf certificate or public key.
 - `host/src/main.mjs` now loads the protected TLS identity before creating/listening on the Host. It always starts HTTPS and has no plain-HTTP fallback.
 - `host/src/host-server.mjs` enforces TLS by default, limits TLS to 1.2–1.3 / HTTP/1.1, and emits HSTS only on encrypted responses. Plain HTTP is available only by explicitly passing `allowPlainHttpForTests: true` in isolated test harnesses.
-- Unit tests include a test-only self-signed certificate/private key fixture (documented as public and never valid for deployment), pinned HTTPS handshake, pin-mismatch rejection, the no-HTTP-default guard and a Windows-only real certificate/DPAPI provisioning-load round trip.
+- Unit tests include a test-only self-signed certificate/private key fixture (documented as public and never valid for deployment), pinned HTTPS handshake, pin-mismatch rejection, the no-HTTP-default guard and a Windows-only real certificate/DPAPI LocalMachine provisioning-load round trip. The Windows test also starts the Host with the protected PFX and completes a TLS request through the pinned client Agent.
 - `host/README.md` and `.env.example` document provisioning, trust handoff and the current service identity boundary.
 
 ### 15.2 Preliminary implementation checks
