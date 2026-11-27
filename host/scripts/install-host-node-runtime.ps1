@@ -22,6 +22,20 @@ if (-not [Environment]::Is64BitOperatingSystem) {
   throw 'The Windows Host POC service runtime package is currently pinned to Windows x64.'
 }
 
+# Skip the 100 MB download on repeat repair runs when the already-installed
+# private runtime is exactly the pinned version and its CSPRNG self-test passes.
+if (Test-Path -LiteralPath $installedNodePath -PathType Leaf) {
+  $existingVersion = (& $installedNodePath --version).Trim()
+  if ($LASTEXITCODE -eq 0 -and $existingVersion -eq "v$version") {
+    $existingProbe = & $installedNodePath -e "const c=require('node:crypto'); c.randomBytes(64); process.stdout.write('CSPRNG_OK');"
+    if ($LASTEXITCODE -eq 0 -and ($existingProbe -join '') -eq 'CSPRNG_OK') {
+      Write-Host "HOST_NODE_RUNTIME_ALREADY_READY: $existingVersion"
+      Write-Host 'Installed Node CSPRNG preflight: PASS'
+      return
+    }
+  }
+}
+
 New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
 try {
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
