@@ -348,14 +348,15 @@ internal sealed class DrClinicHostService : ServiceBase
             if (!probe.Start())
                 throw new InvalidOperationException("The Node CSPRNG preflight process could not start.");
 
-            string output = probe.StandardOutput.ReadToEnd();
-            string errorOutput = probe.StandardError.ReadToEnd();
             if (!probe.WaitForExit(15000))
             {
                 try { probe.Kill(); } catch { }
+                try { probe.WaitForExit(5000); } catch { }
                 throw new InvalidOperationException("The Node CSPRNG preflight timed out.");
             }
 
+            string output = probe.StandardOutput.ReadToEnd();
+            string errorOutput = probe.StandardError.ReadToEnd();
             if (probe.ExitCode != 0 || output.Trim() != "NODE_CSPRNG_OK")
             {
                 string diagnostic = errorOutput ?? String.Empty;
