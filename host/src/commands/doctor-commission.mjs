@@ -80,7 +80,7 @@ export function registerDoctorCommissionPaymentCommand(registry) {
       );
       for(const allocation of allocations) {
         const accrual=await client.query(
-          'SELECT id,doctor_staff_id,bucket_code,period_key,payout_cadence,calculated_amount_rial::text FROM dr.doctor_commission_accruals WHERE id=$1::uuid FOR UPDATE',
+          'SELECT id,doctor_staff_id,bucket_code,period_key,payout_cadence,calculated_amount_rial::text FROM dr.doctor_commission_accruals WHERE id=$1::uuid',
           [allocation.accrualId],
         );
         if(accrual.rowCount!==1 || accrual.rows[0].doctor_staff_id!==payload.doctorStaffId) fail('COMMISSION_ACCRUAL_MISMATCH',409);
@@ -137,15 +137,17 @@ export function registerDoctorCommissionReversalCommand(registry) {
       }
       if(total!==BigInt(amount)) fail('COMMISSION_REVERSAL_TOTAL_MISMATCH');
       const originalPayment=await client.query(
-        'SELECT id,doctor_staff_id,doctor_name_snapshot,period_key,payment_model,payment_date_jalali::text AS payment_date_jalali FROM dr.doctor_commission_payments WHERE id=$1::uuid FOR UPDATE',
+        'SELECT id,doctor_staff_id,doctor_name_snapshot,period_key,payment_model,payment_date_jalali::text AS payment_date_jalali FROM dr.doctor_commission_payments WHERE id=$1::uuid',
         [payload.paymentId],
       );
       if(originalPayment.rowCount!==1 || originalPayment.rows[0].payment_model!=='bucket_allocated') fail('REVERSIBLE_COMMISSION_PAYMENT_NOT_FOUND',404);
       if(paymentDate<originalPayment.rows[0].payment_date_jalali) fail('COMMISSION_REVERSAL_DATE_PRECEDES_PAYMENT',409);
+      const doctorLock=await client.query('SELECT id FROM dr.staff_members WHERE id=$1::uuid FOR UPDATE',[originalPayment.rows[0].doctor_staff_id]);
+      if(doctorLock.rowCount!==1) fail('COMMISSION_REVERSAL_DOCTOR_NOT_FOUND',404);
       const originals=[];
       for(const allocation of allocations) {
         const original=await client.query(
-          'SELECT id,payment_id,accrual_id,bucket_code,allocated_amount_rial::text FROM dr.doctor_commission_payment_allocations WHERE id=$1::uuid FOR UPDATE',
+          'SELECT id,payment_id,accrual_id,bucket_code,allocated_amount_rial::text FROM dr.doctor_commission_payment_allocations WHERE id=$1::uuid',
           [allocation.allocationId],
         );
         if(original.rowCount!==1 || original.rows[0].payment_id!==payload.paymentId
