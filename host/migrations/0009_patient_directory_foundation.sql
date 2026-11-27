@@ -85,7 +85,8 @@ CREATE TABLE dr.patients (
   ) STORED,
   created_at_utc TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
   updated_at_utc TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
-  CONSTRAINT patient_national_id_format CHECK (national_id_normalized ~ '^[0-9]{10}
+  CONSTRAINT patient_national_id_format CHECK (national_id_normalized ~ '^[0-9]{10}$'),
+  CONSTRAINT patients_national_id_unique UNIQUE (national_id_normalized)
 );
 
 CREATE INDEX patients_directory_name_idx
@@ -119,10 +120,6 @@ ON CONFLICT (counter_key) DO NOTHING;
 ),
   CONSTRAINT patients_national_id_unique UNIQUE (national_id_normalized)
 );
-
-CREATE UNIQUE INDEX patients_national_id_unique_idx
-  ON dr.patients (national_id_normalized)
-  WHERE national_id_normalized IS NOT NULL;
 
 CREATE INDEX patients_directory_name_idx
   ON dr.patients (last_name_normalized, first_name_normalized, id);

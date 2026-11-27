@@ -1251,6 +1251,22 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       ),
       (error) => error.code === '23514',
     );
+    await assert.rejects(
+      () => pool.query(
+        'INSERT INTO dr.patients (id, file_number, first_name, last_name, mobile, registration_date_jalali) ' +
+        "VALUES ($1, 305, 'بدون', 'کدملی', '09000000002', '1405-01-03'::dr.jalali_date)",
+        [randomUUID()],
+      ),
+      (error) => error.code === '23502',
+    );
+    await assert.rejects(
+      () => pool.query(
+        'INSERT INTO dr.patients (id, file_number, national_id_normalized, first_name, last_name, mobile, registration_date_jalali) ' +
+        "VALUES ($1, 101, '1234567890', 'تکرار', 'شماره پرونده', '09000000003', '1405-01-03'::dr.jalali_date)",
+        [randomUUID()],
+      ),
+      (error) => error.code === '23505',
+    );
 
     // Exercise the pinned HTTPS Client adapter against the real Host HTTP stack
     // and PostgreSQL using the actual least-privilege Runtime role.

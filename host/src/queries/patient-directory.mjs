@@ -80,8 +80,8 @@ function decodeCursor(value) {
 }
 
 /**
- * R-07 patient-resource scopes are not implemented yet. This first slice
- * is deliberately restricted to Manager sessions; ordinary accounts fail closed.
+ * This directory projection is authorized by the exact assignable
+ * patient.directory.search permission. It does not grant profile or clinical access.
  */
 export function registerPatientDirectoryQuery(registry) {
   if (!(registry instanceof Map) || registry.has(QUERY_ID)) {

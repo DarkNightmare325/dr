@@ -25,7 +25,7 @@ test('patient search normalizes Persian/Arabic digits and common Arabic letter v
   assert.equal(normalizePatientSearchTerm('   '), null);
 });
 
-test('patient-directory query uses its own exact permission without an extra Manager-only restriction', async () => {
+test('patient-directory query uses its own exact permission without hidden role ceilings', async () => {
   const registry = createCoreQueryRegistry();
   const query = registry.get('patient.directory.search');
   assert.ok(query);
