@@ -225,3 +225,24 @@ test('scope evaluator is mandatory and rejected before acquiring a connection', 
   await assert.rejects(executeAuthorizedCommand(mock.pool, value), /explicit resource-scope evaluator/);
   assert.equal(mock.released, false);
 });
+
+
+test('command executor stores trusted handler audit details once without returning them to the Renderer', async () => {
+  const mock = mockPool({ manager: true, grant: false });
+  const result = await executeAuthorizedCommand(mock.pool, input({
+    operation: async () => ({
+      result: { entityId: ENTITY_ID, fileNumber: '1' },
+      auditDetails: { reason: 'approved correction', grantVersionBefore: '3', grantVersionAfter: '5', grantedPermissionIds: ['patient.profile.create'] },
+    }),
+  }));
+  assert.equal(result.fileNumber, '1');
+  assert.equal(Object.hasOwn(result, 'auditDetails'), false);
+  const audit = mock.statements.find((entry) => entry.sql.includes('INSERT INTO dr.audit_events'));
+  assert.ok(audit);
+  const details = JSON.parse(audit.values[6]);
+  assert.equal(details.reason, 'approved correction');
+  assert.equal(details.grantVersionBefore, '3');
+  assert.equal(details.grantVersionAfter, '5');
+  assert.equal(details.outcome, 'committed');
+  assert.equal(mock.statements.filter((entry) => entry.sql.includes('INSERT INTO dr.audit_events')).length, 1);
+});

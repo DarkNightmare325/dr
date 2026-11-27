@@ -7,6 +7,7 @@ const ACCESS_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const COMMAND_PATTERN = /^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*$/;
 const MAX_REQUEST_BYTES = 24 * 1024;
 const MAX_RESPONSE_BYTES = 64 * 1024;
+const MAX_AUDIT_DETAILS_BYTES = 16 * 1024;
 
 export class CommandAuthorizationError extends Error {
   constructor(code, status = 400) {
@@ -50,6 +51,20 @@ function serializeSnapshot(value) {
   } catch {
     throw new CommandAuthorizationError('INVALID_COMMAND_RESULT', 500);
   }
+}
+
+function serializeCommandOutput(value) {
+  const wrapped = value && typeof value === 'object' && !Array.isArray(value)
+    && Object.getPrototypeOf(value) === Object.prototype
+    && Object.keys(value).sort().join(',') === 'auditDetails,result';
+  if (!wrapped) return { snapshot: serializeSnapshot(value), auditDetails: {} };
+  const snapshot = serializeSnapshot(value.result);
+  const auditDetails = serializeSnapshot(value.auditDetails);
+  const detailsBytes = Buffer.byteLength(JSON.stringify(auditDetails), 'utf8');
+  if (detailsBytes > MAX_AUDIT_DETAILS_BYTES) {
+    throw new CommandAuthorizationError('AUDIT_DETAILS_TOO_LARGE', 500);
+  }
+  return { snapshot, auditDetails };
 }
 
 /**
@@ -227,8 +242,8 @@ export async function executeAuthorizedCommand(pool, input = {}) {
       return snapshot;
     }
 
-    const result = await input.operation({ client, actor, requestId, commandId });
-    const snapshot = serializeSnapshot(result);
+    const operationOutput = await input.operation({ client, actor, requestId, commandId });
+    const { snapshot, auditDetails } = serializeCommandOutput(operationOutput);
     const entityId = snapshot.entityId === undefined ? null : snapshot.entityId;
     if (entityId !== null && (typeof entityId !== 'string' || !UUID_PATTERN.test(entityId))) {
       throw new CommandAuthorizationError('INVALID_COMMAND_ENTITY_ID', 500);
@@ -245,7 +260,7 @@ export async function executeAuthorizedCommand(pool, input = {}) {
         entityType,
         entityId,
         requestId,
-        JSON.stringify({ requestId, outcome: 'committed' }),
+        JSON.stringify({ ...auditDetails, requestId, outcome: 'committed' }),
       ],
     );
     await client.query(

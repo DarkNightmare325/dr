@@ -12,7 +12,11 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM dr.users WHERE user_id=NEW.granted_by_user_id AND is_manager=TRUE AND is_active=TRUE) THEN RAISE EXCEPTION 'Permission grant issuer must be an active Manager.' USING ERRCODE='23514'; END IF;
  RETURN NEW;
 END; $$;
-CREATE TRIGGER user_permission_grants_validate BEFORE INSERT OR UPDATE ON dr.user_permission_grants FOR EACH ROW EXECUTE FUNCTION dr.validate_user_permission_grant();
+CREATE TRIGGER user_permission_grants_validate BEFORE INSERT ON dr.user_permission_grants FOR EACH ROW EXECUTE FUNCTION dr.validate_user_permission_grant();
+CREATE FUNCTION dr.prevent_user_permission_grant_update() RETURNS TRIGGER LANGUAGE plpgsql AS $
+BEGIN RAISE EXCEPTION 'Permission grants are immutable; use revoke and grant operations.' USING ERRCODE='55000'; END; $;
+CREATE TRIGGER user_permission_grants_no_update BEFORE UPDATE ON dr.user_permission_grants FOR EACH ROW EXECUTE FUNCTION dr.prevent_user_permission_grant_update();
+REVOKE ALL ON FUNCTION dr.prevent_user_permission_grant_update() FROM PUBLIC;
 CREATE FUNCTION dr.bump_user_permission_set_version() RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,dr AS $$
 DECLARE target_user_id UUID;
 BEGIN

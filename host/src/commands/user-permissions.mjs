@@ -56,11 +56,10 @@ async function editUserPermissions({client,actor,requestId,payload}) {
   if(!grantedIds.length&&!revokedIds.length) throw new CommandAuthorizationError('PERMISSION_SET_UNCHANGED',409);
   const after=await client.query('SELECT grant_set_version::text AS grant_version FROM dr.user_permission_set_versions WHERE user_id = $1::uuid',[value.targetUserId]);
   if(after.rowCount!==1) throw new CommandAuthorizationError('PERMISSION_SET_STATE_MISSING',500);
-  await client.query(
-    'INSERT INTO dr.audit_events (event_id,actor_user_id,command_id,entity_type,entity_id,request_id,details) '+
-    "VALUES ($1,$2,$3,'user',$4::uuid,$5::uuid,$6::jsonb)",
-    [randomUUID(),actor.userId,COMMAND_ID,value.targetUserId,requestId,JSON.stringify({reason:value.reason,grantVersionBefore:before.rows[0].grant_version,grantVersionAfter:after.rows[0].grant_version,grantedPermissionIds:grantedIds,revokedPermissionIds:revokedIds})]);
-  return {entityId:value.targetUserId,grantVersion:after.rows[0].grant_version,grantedPermissionIds:grantedIds,revokedPermissionIds:revokedIds};
+  return {
+    result: {entityId:value.targetUserId,grantVersion:after.rows[0].grant_version,grantedPermissionIds:grantedIds,revokedPermissionIds:revokedIds},
+    auditDetails: {reason:value.reason,grantVersionBefore:before.rows[0].grant_version,grantVersionAfter:after.rows[0].grant_version,grantedPermissionIds:grantedIds,revokedPermissionIds:revokedIds},
+  };
 }
 export function registerUserPermissionEditCommand(registry) {
   if(!(registry instanceof Map)||registry.has(COMMAND_ID)) throw new TypeError('A command registry without user-permission edit is required.');

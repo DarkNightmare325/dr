@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { hashOpaqueToken } from './identity-crypto.mjs';
 import {
   acquireUserPermissionSetSharedSessionLock,
+  permissionSetLockIdentity,
   releaseUserPermissionSetSharedSessionLock,
 } from './permission-set-lock.mjs';
 
@@ -225,7 +226,8 @@ export async function executeAuthorizedQuery(pool, input = {}) {
     if (candidateHint.rowCount !== 1) {
       throw new QueryAuthorizationError('AUTHENTICATION_REQUIRED', 401);
     }
-    permissionLockIdentity = await acquireUserPermissionSetSharedSessionLock(client, candidateHint.rows[0].user_id);
+    permissionLockIdentity = permissionSetLockIdentity(candidateHint.rows[0].user_id);
+    await acquireUserPermissionSetSharedSessionLock(client, candidateHint.rows[0].user_id);
 
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     transactionOpen = true;
