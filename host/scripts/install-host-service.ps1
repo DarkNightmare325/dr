@@ -148,6 +148,15 @@ try {
     throw 'The copied Node.js runtime does not match the pinned version.'
   }
 
+  $nodeRuntimeInstaller = Join-Path $repoHostDirectory 'scripts\install-host-node-runtime.ps1'
+  if (-not (Test-Path -LiteralPath $nodeRuntimeInstaller -PathType Leaf)) {
+    throw 'The pinned Windows-safe Node.js service runtime installer is missing.'
+  }
+  & $nodeRuntimeInstaller -DestinationDirectory $runtimeDirectory
+  if ((& $runtimeNode --version).Trim() -ne 'v24.22.3') {
+    throw 'The Windows service runtime must be Node.js v24.22.3 after the verified runtime installation.'
+  }
+
   New-Item -ItemType Directory -Path $programDataRoot -Force | Out-Null
   New-Item -ItemType Directory -Path $serviceDataDirectory -Force | Out-Null
   New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
