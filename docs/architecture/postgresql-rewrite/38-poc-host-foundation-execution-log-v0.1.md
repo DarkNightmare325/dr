@@ -640,9 +640,21 @@ The first restart attempt from a non-elevated PowerShell session failed with `Ca
 - Unit tests cover Manager authority, denial before the handler, fixed Manager-only operations, identical replay, key/body conflict, scope denial, single-permission identity, and mandatory scope policy.
 - The PostgreSQL integration test applies and repeats migration v6, checks the 159/151 catalogue totals, verifies Runtime privileges, and exercises a real Runtime-role command with counter allocation, audit, idempotent replay, and conflict behavior.
 
-### 24.2 Verification status
+### 24.2 Windows/PostgreSQL verification — owner supplied 2026-11-27
 
-**Implementation committed; Windows/PostgreSQL execution is pending.** Do not count this increment as passed until the owner runs the focused local test script once on the updated branch. That single run covers syntax, Windows service-source compilation, the unit suite and the disposable `dr_host_integration_poc` integration suite.
+The owner updated the isolated Windows worktree to commit `7676a19503bda5f7ed6c3495ab1315798a36cea8` and ran `npm run test:postgres:local`.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Syntax/configuration | PASS | `npm run check` completed successfully. |
+| Windows service wrapper source | PASS | `check:windows-service` reported `WINDOWS_HOST_SERVICE_SOURCE_CHECKS_PASSED`; this is a source/compile check, not a new service installation. |
+| Unit suite | PASS | 68 discovered; 67 passed, 0 failed, 1 expected PostgreSQL integration skip in the unit-only phase. |
+| PostgreSQL 18 integration | PASS | 1 passed, 0 failed, 0 skipped against disposable `dr_host_integration_poc`. |
+| Complete local validation script | PASS | Ended with `SUCCESS: all local Host checks and PostgreSQL integration tests passed.`. |
+
+The integration test verified the 159-entry command catalogue (151 assignable, eight fixed Manager-only), Runtime-role least-privilege, Manager command execution, transactional counter increment, append-only audit insertion, idempotent replay without a second operation, conflicting-body rejection, and persisted audit/idempotency/counter effects. The final persisted-row verification uses the migration-role test connection because the Runtime role intentionally has INSERT-only access to audit events; no extra Runtime SELECT privilege was granted.
+
+**Status: VERIFIED LOCALLY for this disposable Windows/PostgreSQL 18 test scope.** This closes the test gap for the command-authorization utility. It does not prove that a patient/appointment HTTP command route exists; that typed business API is still future work.
 
 ### 24.3 Boundary
 
