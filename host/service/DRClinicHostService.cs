@@ -313,6 +313,26 @@ internal sealed class DrClinicHostService : ServiceBase
 
 internal static class Program
 {
+    private static void WriteBootstrapFailure(string configurationPath, Exception error)
+    {
+        try
+        {
+            string serviceDirectory = Path.GetDirectoryName(Path.GetFullPath(configurationPath));
+            string hostDirectory = Directory.GetParent(serviceDirectory).FullName;
+            string logDirectory = Path.Combine(hostDirectory, "Logs");
+            Directory.CreateDirectory(logDirectory);
+            string logPath = Path.Combine(logDirectory, "service-bootstrap.log");
+            string message = DateTime.UtcNow.ToString("o")
+                + " Startup failure: " + error.GetType().FullName
+                + ": " + error.Message + Environment.NewLine;
+            File.AppendAllText(logPath, message, new UTF8Encoding(false));
+        }
+        catch
+        {
+            // Bootstrap diagnostics must never mask the original service failure.
+        }
+    }
+
     private static int Main(string[] args)
     {
         if (args.Length != 1)
@@ -322,8 +342,9 @@ internal static class Program
             ServiceBase.Run(new DrClinicHostService(args[0]));
             return 0;
         }
-        catch
+        catch (Exception error)
         {
+            WriteBootstrapFailure(args[0], error);
             return 1;
         }
     }
