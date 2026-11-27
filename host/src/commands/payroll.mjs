@@ -125,6 +125,8 @@ async function issuePeriod({ client, actor, payload }) {
     'c.id::text AS compensation_id, c.compensation_model, c.base_amount_rial::text AS base_amount_rial, ' +
     'c.hourly_amount_rial::text AS hourly_amount_rial, c.per_shift_amount_rial::text AS per_shift_amount_rial, ' +
     'c.overtime_multiplier::text AS overtime_multiplier, c.effective_from_jalali::text AS effective_from_jalali, ' +
+    'EXISTS (SELECT 1 FROM dr.staff_compensation_terms c2 WHERE c2.staff_id=s.id ' +
+    'AND c2.effective_from_jalali > $2::dr.jalali_date AND c2.effective_from_jalali <= $3::dr.jalali_date) AS has_midperiod_change, ' +
     'COALESCE(sh.shift_count, 0)::text AS shift_count, COALESCE(sh.shift_units, 0)::text AS shift_units, ' +
     'COALESCE(sh.worked_minutes, 0)::text AS worked_minutes, COALESCE(sh.overtime_minutes, 0)::text AS overtime_minutes, ' +
     'COALESCE(adj.additions, 0)::text AS additions, COALESCE(adj.deductions, 0)::text AS deductions ' +
@@ -134,7 +136,8 @@ async function issuePeriod({ client, actor, payload }) {
     'AND (x.effective_to_jalali IS NULL OR x.effective_to_jalali >= $3::dr.jalali_date) ' +
     'ORDER BY x.effective_from_jalali DESC, x.created_at_utc DESC LIMIT 1) c ON TRUE ' +
     'LEFT JOIN LATERAL (SELECT count(*) AS shift_count, ' +
-    'sum(CASE WHEN a.assignment_count > 0 THEN a.assignment_count ELSE 1 END) AS shift_units, ' +
+    'sum(CASE WHEN x.attendance_state IN (\'present\',\'late\') ' +
+    'THEN CASE WHEN a.assignment_count > 0 THEN a.assignment_count ELSE 1 END ELSE 0 END) AS shift_units, ' +
     'sum(CASE WHEN x.attendance_state IN (\'present\',\'late\') THEN ' +
     'extract(epoch FROM ((CASE WHEN x.end_time_local <= x.start_time_local THEN x.end_time_local + interval \'24 hours\' ELSE x.end_time_local END) - x.start_time_local))/60 ELSE 0 END) AS worked_minutes, ' +
     'sum(CASE WHEN x.attendance_state IN (\'present\',\'late\') THEN x.overtime_minutes ELSE 0 END) AS overtime_minutes ' +
@@ -148,6 +151,9 @@ async function issuePeriod({ client, actor, payload }) {
     [payload.periodKey, period.start_jalali, period.end_jalali, period.start_gregorian, period.end_gregorian],
   );
 
+  if (staffResult.rows.some((row) => row.has_midperiod_change)) {
+    fail('PAYROLL_COMPENSATION_CHANGED_DURING_PERIOD', 409);
+  }
   if (staffResult.rows.some((row) => !row.compensation_id)) {
     fail('PAYROLL_COMPENSATION_MISSING_FOR_ACTIVE_STAFF', 409);
   }
