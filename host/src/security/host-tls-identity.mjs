@@ -36,7 +36,7 @@ function runPowerShell(script, input, { runner = spawnSync, executable = powersh
 function decodeBase64Strict(value, name, maxBytes) {
   if (typeof value !== 'string' || value.length < 4 || value.length > Math.ceil(maxBytes * 4 / 3) + 8
     || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
-    throw new Error("${name} is malformed.");
+    throw new Error(`${name} is malformed.`);
   }
   const bytes = Buffer.from(value, 'base64');
   if (bytes.length < 1 || bytes.length > maxBytes || bytes.toString('base64') !== value) {
@@ -92,7 +92,9 @@ function validateDnsNames(values) {
     }
     return name;
   }))];
-  for (const required of ['localhost', '127.0.0.1']) {\n    if (!normalized.includes(required)) normalized.push(required);\n  }
+  for (const required of ['localhost', '127.0.0.1']) {
+    if (!normalized.includes(required)) normalized.push(required);
+  }
   return normalized;
 }
 
@@ -114,14 +116,13 @@ $certificate = $null
 $tempDirectory = Join-Path $env:TEMP ('DR-Host-TLS-' + [guid]::NewGuid().ToString('N'))
 $tempPfx = Join-Path $tempDirectory 'host.pfx'
 try {
-  [void][IO.Directory]::CreateDirectory($tempDirectory)
-  Set-Acl -LiteralPath $tempDirectory -AclObject $directoryAcl
+  [void][IO.Directory]::CreateDirectory($tempDirectory, $directoryAcl)
   $sanEntries = foreach ($name in @($payload.dnsNames)) {
     $parsedAddress = $null
     if ([Net.IPAddress]::TryParse([string]$name, [ref]$parsedAddress)) { 'IPAddress=' + $parsedAddress.ToString() }
     else { 'DNS=' + [string]$name }
   }
-  $sanExtension = '2.5.29.17}{text}' + ($sanEntries -join '&')
+  $sanExtension = '2.5.29.17={text}' + ($sanEntries -join '&')
   $certificate = New-SelfSignedCertificate -Subject 'CN=DR Clinic Host' -TextExtension @($sanExtension) -CertStoreLocation 'Cert:\CurrentUser\My' -KeyAlgorithm RSA -KeyLength 3072 -HashAlgorithm SHA256 -KeyExportPolicy Exportable -NotAfter (Get-Date).AddMonths(12) -Type SSLServerAuthentication
   $password = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
   $securePassword = ConvertTo-SecureString -String $password -AsPlainText -Force
@@ -140,7 +141,7 @@ try {
   [Console]::Out.Write(($record | ConvertTo-Json -Depth 4 -Compress))
 } finally {
   if (Test-Path -LiteralPath $tempPfx) { Remove-Item -LiteralPath $tempPfx -Force }
-  if (Test-Path -LiteralPath $tempDirectory) { Remove-Item -LiteralPath $tempDirectory -Force -Recurse -Force }
+  if (Test-Path -LiteralPath $tempDirectory) { Remove-Item -LiteralPath $tempDirectory -Recurse -Force }
   if ($null -ne $certificate) { Remove-Item -LiteralPath ('Cert:\CurrentUser\My\' + $certificate.Thumbprint) -Force -ErrorAction SilentlyContinue }
 }`;
 
