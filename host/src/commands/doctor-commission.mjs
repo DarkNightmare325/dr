@@ -239,5 +239,6 @@ export function registerDoctorCommissionCommands(registry) {
     },
   }));
   registerDoctorCommissionPaymentCommand(registry);
+  registerDoctorCommissionReversalCommand(registry);
   return registry;
 }
