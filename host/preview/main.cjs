@@ -155,6 +155,37 @@ ipcMain.handle('dr-host-preview:create-patient', reply(async (idempotencyKey, pa
   return client.command('patient.profile.create', request);
 }));
 
+ipcMain.handle('dr-host-preview:refresh-calendar', reply(async (year) => {
+  if (!Number.isInteger(year) || year < 1 || year > 3177) {
+    const error = new Error('INVALID_CALENDAR_YEAR');
+    error.code = 'INVALID_CALENDAR_YEAR';
+    throw error;
+  }
+  const client = await requireSession();
+  if (activeSession?.isManager !== true) {
+    const error = new Error('MANAGER_REQUIRED');
+    error.code = 'MANAGER_REQUIRED';
+    throw error;
+  }
+  return client.command('calendar.dataset.refresh', {
+    idempotencyKey: require('node:crypto').randomUUID(),
+    payload: { year },
+  });
+}));
+
+ipcMain.handle('dr-host-preview:get-calendar-events', reply(async (year) => {
+  if (!Number.isInteger(year) || year < 1 || year > 3177) {
+    const error = new Error('INVALID_CALENDAR_YEAR');
+    error.code = 'INVALID_CALENDAR_YEAR';
+    throw error;
+  }
+  const client = await requireSession();
+  return client.query('calendar.events.view', {
+    criteria: { year },
+    page: { limit: 1000 },
+  });
+}));
+
 ipcMain.handle('dr-host-preview:logout', reply(async () => {
   const client = hostClient;
   activeSession = null;
