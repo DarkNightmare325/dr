@@ -13,7 +13,7 @@ function fakePool(rowsByPair) {
         return { rowCount: 0, rows: [] };
       }
       if (sql.startsWith('SELECT ')) {
-        const match = /FROM (dr\\.\\w+) WHERE (\\w+) IS NOT NULL AND (\\w+) IS NULL/.exec(sql);
+        const match = /FROM (dr\.\w+) WHERE (\w+) IS NOT NULL AND (\w+) IS NULL/.exec(sql);
         if (!match) throw new Error('Unexpected fake SELECT: ' + sql);
         const key = match[1] + '.' + match[2];
         const rows = params[0] === null && !selectedPairs.has(key) ? (rowsByPair[key] || []) : [];
