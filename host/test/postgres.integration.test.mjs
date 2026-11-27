@@ -157,7 +157,7 @@ async function stopHostChildProcess(child) {
     if (!child.stdin || child.stdin.destroyed || child.stdin.writableEnded) {
       throw new Error('Host stdin pipe is not writable.');
     }
-    stopCommandWritten = child.stdin.write('DR_HOST_STOP\\n');
+    stopCommandWritten = child.stdin.write('DR_HOST_STOP\n');
   } catch (error) {
     stdinError = error?.message || 'Could not write the Host stop command.';
   }
