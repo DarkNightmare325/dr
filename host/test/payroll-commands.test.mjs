@@ -255,3 +255,31 @@ test('staff shift creation snapshots employee and two doctor assignments', async
   assert.equal(calls.filter((call) => call.sql.includes('INSERT INTO dr.shift_doctor_assignments')).length, 2);
   assert.equal(calls.find((call) => call.sql.includes('INSERT INTO dr.staff_shifts')).params[4], '2026-03-21');
 });
+
+
+test('staff shift correction is append-only and cannot alter an issued payroll period', async () => {
+  const shiftId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const command = registry().get('staff.shift.correct');
+  const calls = [];
+  const client = { query: async (sql, params) => {
+    calls.push({ sql, params });
+    if (sql.includes('FROM dr.staff_shifts WHERE')) return {
+      rowCount: 1, rows: [{ id: shiftId, work_date_gregorian: '2026-03-21' }],
+    };
+    if (sql.includes('FROM dr.payroll_periods')) return { rowCount: 0, rows: [] };
+    return { rowCount: 1, rows: [] };
+  } };
+  const result = await command.operation({
+    client, actor, payload: { shiftId, reason: 'ثبت ساعت پایان اشتباه بود' },
+  });
+  assert.equal(result.status, 'voided');
+  assert.equal(result.replacementRequired, true);
+  assert.ok(calls.at(-1).sql.includes('INSERT INTO dr.staff_shift_void_events'));
+
+  const lockedClient = { query: async (sql) => sql.includes('FROM dr.staff_shifts WHERE')
+    ? { rowCount: 1, rows: [{ id: shiftId, work_date_gregorian: '2026-03-21' }] }
+    : { rowCount: 1, rows: [{}] } };
+  await assert.rejects(command.operation({
+    client: lockedClient, actor, payload: { shiftId, reason: 'اصلاح پس از صدور' },
+  }), { code: 'SHIFT_BELONGS_TO_ISSUED_PAYROLL' });
+});
