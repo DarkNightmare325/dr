@@ -50,6 +50,13 @@ test('calendar packages reject tampering and malformed event dates', () => {
   assert.throws(() => verifyCalendarPackage(invalidDate, publicKeyPem), { code: 'INVALID_CALENDAR_EVENT_DATE' });
 });
 
+test('calendar packages require canonical UTC publication timestamps', () => {
+  const nonCanonical = packageEnvelope({ publishedAt: '2026-11-27T11:30:00+03:30' });
+  assert.throws(() => verifyCalendarPackage(nonCanonical, publicKeyPem), {
+    code: 'INVALID_CALENDAR_PAYLOAD',
+  });
+});
+
 test('calendar packages reject duplicate events and events from another year', () => {
   const duplicate = packageEnvelope({
     events: [
