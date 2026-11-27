@@ -5,6 +5,7 @@ import { backfillDualCalendarDates } from '../src/calendar/dual-date-backfill.mj
 function fakePool(rowsByPair) {
   const calls = [];
   let rolledBack = false;
+  const selectedPairs = new Set();
   const client = {
     async query(sql, params = []) {
       calls.push({ sql, params });
@@ -14,8 +15,10 @@ function fakePool(rowsByPair) {
       if (sql.startsWith('SELECT ')) {
         const match = /FROM (dr\\.\\w+) WHERE (\\w+) IS NOT NULL AND (\\w+) IS NULL/.exec(sql);
         if (!match) throw new Error('Unexpected fake SELECT: ' + sql);
-        return { rowCount: (rowsByPair[match[1] + '.' + match[2]] || []).length,
-          rows: rowsByPair[match[1] + '.' + match[2]] || [] };
+        const key = match[1] + '.' + match[2];
+        const rows = params[0] === null && !selectedPairs.has(key) ? (rowsByPair[key] || []) : [];
+        selectedPairs.add(key);
+        return { rowCount: rows.length, rows };
       }
       if (sql.startsWith('UPDATE ')) {
         const rows = JSON.parse(params[0]);
