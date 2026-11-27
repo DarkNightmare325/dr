@@ -99,7 +99,7 @@ export function registerDoctorCommissionCommands(registry) {
       object(payload);
       const allowed = [
         'doctorStaffId','effectiveFromJalali','effectiveToJalali',
-        'freeRate','franchiseRate','insuranceRate','insuranceBasis',
+        'freeRate','franchiseRate','insuranceRate','insuranceBasis','insurancePayoutBasis',
         'freePayoutCadence','franchisePayoutCadence','insurancePayoutCadence',
       ];
       if (Object.keys(payload).some((key) => !allowed.includes(key))) fail('UNEXPECTED_DOCTOR_COMMISSION_FIELD');
@@ -111,6 +111,8 @@ export function registerDoctorCommissionCommands(registry) {
       const franchiseRate = percent(payload.franchiseRate, 'INVALID_FRANCHISE_COMMISSION_RATE');
       const insuranceRate = percent(payload.insuranceRate, 'INVALID_INSURANCE_COMMISSION_RATE');
       if (!['performed_value','patient_received','insurer_received'].includes(payload.insuranceBasis)) fail('INVALID_INSURANCE_COMMISSION_BASIS');
+      const insurancePayoutBasis = payload.insurancePayoutBasis ?? 'collected_only';
+      if (!['collected_only','full_claimed'].includes(insurancePayoutBasis)) fail('INVALID_INSURANCE_PAYOUT_BASIS');
       const freeCadence = cadence(payload.freePayoutCadence, 'INVALID_FREE_PAYOUT_CADENCE');
       const franchiseCadence = cadence(payload.franchisePayoutCadence, 'INVALID_FRANCHISE_PAYOUT_CADENCE');
       const insuranceCadence = cadence(payload.insurancePayoutCadence, 'INVALID_INSURANCE_PAYOUT_CADENCE');
@@ -132,18 +134,18 @@ export function registerDoctorCommissionCommands(registry) {
       await client.query(
         'INSERT INTO dr.doctor_commission_rate_history ' +
         '(id,doctor_staff_id,effective_from_jalali,effective_to_jalali,free_rate,franchise_rate,insurance_rate,' +
-        'insurance_basis,free_payout_cadence,franchise_payout_cadence,insurance_payout_cadence,' +
+        'insurance_basis,insurance_payout_basis,free_payout_cadence,franchise_payout_cadence,insurance_payout_cadence,' +
         'actor_user_id,actor_label_snapshot,source_version) ' +
         'VALUES ($1::uuid,$2::uuid,$3::dr.jalali_date,$4::dr.jalali_date,$5::numeric,$6::numeric,$7::numeric,' +
-        '$8,$9,$10,$11,$12::uuid,$13,$14)',
+        '$8,$9,$10,$11,$12,$13::uuid,$14,$15)',
         [idValue,payload.doctorStaffId,start,end,freeRate,franchiseRate,insuranceRate,
-          payload.insuranceBasis,freeCadence,franchiseCadence,insuranceCadence,
-          actor.userId,actor.displayName,'host-doctor-commission-v1'],
+          payload.insuranceBasis,insurancePayoutBasis,freeCadence,franchiseCadence,insuranceCadence,
+          actor.userId,actor.displayName,'host-doctor-commission-v2'],
       );
       return {
         entityId:idValue, doctorStaffId:payload.doctorStaffId,
         effectiveFromJalali:start, effectiveToJalali:end,
-        freeRate, franchiseRate, insuranceRate, insuranceBasis:payload.insuranceBasis,
+        freeRate, franchiseRate, insuranceRate, insuranceBasis:payload.insuranceBasis, insurancePayoutBasis,
         status:'recorded',
       };
     },
