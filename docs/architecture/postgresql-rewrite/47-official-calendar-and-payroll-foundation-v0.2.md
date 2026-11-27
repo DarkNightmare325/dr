@@ -26,3 +26,15 @@ This signing step authenticates the curated package as a DR release derived from
 Migration 0039 adds effective-dated compensation terms, staff shifts, explicit doctor-to-shift assignments, append-only payroll adjustments, period lifecycle, immutable issued statement snapshots and separately recorded payroll payments. All monetary values are integer Rial. A shift covering multiple doctors has one assignment row per doctor, so per-shift pay units are derived from the assignment count, not trusted from the UI.
 
 An issued statement preserves compensation, attendance, line-item and amount snapshots. Later corrections are new adjustments/revisions; historical issued statements are not edited or deleted. Payments are separate append-only records and must not be mistaken for the gross/net earned amount.
+
+
+## Payroll command slice — 2026-11-27
+
+The Host command registry now includes two typed payroll operations:
+
+- `payroll.period.create`: creates a unique Jalali-month payroll period, validates both Jalali dates, derives Gregorian storage dates internally, and records the creating user snapshot.
+- `payroll.payment.record`: locks the issued statement and its period, totals prior append-only payments, rejects overpayment, and records a partial or final payment with Jalali and internal Gregorian dates.
+
+Both operations are registered in the core command registry and have unit tests covering Persian-digit normalization, date conversion, invalid period boundaries, partial payments, overpayment, and unexpected payload fields.
+
+**Not yet implemented:** payroll calculation and statement issuance. A draft period does not yet generate payslips; monthly/hourly/per-shift calculations, approved attendance corrections, overtime, adjustments, and doctor commission integration must be implemented before this workflow is operational. No tests were executed during this development pass.
