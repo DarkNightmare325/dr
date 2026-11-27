@@ -108,6 +108,7 @@ try {
 
   Write-Host 'HOST_SERVICE_RUNNING'
   Write-Host "Service account: $serviceAccount"
+  Write-Host "Service Node runtime: $((& (Join-Path (Join-Path $installRoot 'runtime') 'node.exe') --version).Trim())"
   Write-Host 'Host listener: https://127.0.0.1:48321'
   if (Test-Path -LiteralPath $hostLog) {
     Get-Content -LiteralPath $hostLog -Tail 20
