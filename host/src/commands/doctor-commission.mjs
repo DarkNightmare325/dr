@@ -108,6 +108,74 @@ export function registerDoctorCommissionPaymentCommand(registry) {
   return registry;
 }
 
+
+export function registerDoctorCommissionReversalCommand(registry) {
+  const id = 'payroll.doctor.commission.reverse';
+  if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Doctor commission reversal registry collision.');
+  registry.set(id, Object.freeze({
+    permissionId:id, entityType:'doctor_commission_reversal', resource:'doctor_commission',
+    maxExecutionMs:9000,
+    assertScope:async ({actor}) => actor?.isManager === true,
+    operation:async ({client,actor,payload}) => {
+      object(payload);
+      if(Object.keys(payload).some((key)=>!['paymentId','paymentDateJalali','amountRial','method','reference','reason','allocations'].includes(key))) fail('UNEXPECTED_COMMISSION_REVERSAL_FIELD');
+      if(typeof payload.paymentId!=='string' || !UUID.test(payload.paymentId)) fail('INVALID_COMMISSION_PAYMENT_ID');
+      const paymentDate=date(payload.paymentDateJalali,'INVALID_COMMISSION_REVERSAL_DATE');
+      const amount=rial(payload.amountRial,'INVALID_COMMISSION_REVERSAL_AMOUNT');
+      if(!['cash','card','transfer','other'].includes(payload.method)) fail('INVALID_COMMISSION_REVERSAL_METHOD');
+      if(payload.reference!=null && (typeof payload.reference!=='string' || !payload.reference.trim() || payload.reference.trim().length>120)) fail('INVALID_COMMISSION_REVERSAL_REFERENCE');
+      if(typeof payload.reason!=='string' || !payload.reason.trim() || payload.reason.trim().length>500 || /[\\u0000-\\u001f\\u007f]/.test(payload.reason)) fail('INVALID_COMMISSION_REVERSAL_REASON');
+      if(!Array.isArray(payload.allocations) || payload.allocations.length<1 || payload.allocations.length>100) fail('INVALID_COMMISSION_REVERSAL_ALLOCATIONS');
+      const seen=new Set(); let total=0n; const allocations=[];
+      for(const item of payload.allocations) {
+        object(item);
+        if(Object.keys(item).some((key)=>!['allocationId','amountRial'].includes(key))) fail('INVALID_COMMISSION_REVERSAL_ALLOCATION');
+        if(typeof item.allocationId!=='string' || !UUID.test(item.allocationId) || seen.has(item.allocationId)) fail('INVALID_COMMISSION_REVERSAL_ALLOCATION');
+        seen.add(item.allocationId);
+        const value=rial(item.amountRial,'INVALID_COMMISSION_REVERSAL_ALLOCATION_AMOUNT');
+        total+=BigInt(value); allocations.push({allocationId:item.allocationId,amount:value});
+      }
+      if(total!==BigInt(amount)) fail('COMMISSION_REVERSAL_TOTAL_MISMATCH');
+      const originalPayment=await client.query(
+        'SELECT id,doctor_staff_id,doctor_name_snapshot,period_key,payment_model FROM dr.doctor_commission_payments WHERE id=$1::uuid FOR UPDATE',
+        [payload.paymentId],
+      );
+      if(originalPayment.rowCount!==1 || originalPayment.rows[0].payment_model!=='bucket_allocated') fail('REVERSIBLE_COMMISSION_PAYMENT_NOT_FOUND',404);
+      const originals=[];
+      for(const allocation of allocations) {
+        const original=await client.query(
+          'SELECT id,payment_id,accrual_id,bucket_code,allocated_amount_rial::text FROM dr.doctor_commission_payment_allocations WHERE id=$1::uuid FOR UPDATE',
+          [allocation.allocationId],
+        );
+        if(original.rowCount!==1 || original.rows[0].payment_id!==payload.paymentId
+          || original.rows[0].accrual_id==null) fail('COMMISSION_REVERSAL_ALLOCATION_MISMATCH',409);
+        const reversed=await client.query(
+          'SELECT COALESCE(sum(allocated_amount_rial),0)::text AS reversed_amount FROM dr.doctor_commission_payment_allocations WHERE reverses_allocation_id=$1::uuid',
+          [allocation.allocationId],
+        );
+        if(BigInt(reversed.rows[0].reversed_amount)+BigInt(allocation.amount)>BigInt(original.rows[0].allocated_amount_rial)) fail('COMMISSION_REVERSAL_EXCEEDS_UNREVERSED_AMOUNT',409);
+        originals.push({allocation,original:original.rows[0]});
+      }
+      const reversalPaymentId=randomUUID();
+      await client.query(
+        'INSERT INTO dr.doctor_commission_payments (id,doctor_staff_id,doctor_name_snapshot,payment_model,payment_date_jalali,payment_date_gregorian,period_key,amount_rial,method_code,reference,paid_by_user_id,paid_by_label_snapshot,reversal_reason) VALUES ($1::uuid,$2::uuid,$3,\'reversal\',$4::dr.jalali_date,$5::date,$6,$7::bigint,$8,$9,$10::uuid,$11,$12)',
+        [reversalPaymentId,originalPayment.rows[0].doctor_staff_id,originalPayment.rows[0].doctor_name_snapshot,
+          paymentDate,jalaliToGregorianIsoDate(paymentDate),originalPayment.rows[0].period_key,amount,payload.method,
+          payload.reference?.trim()||null,actor.userId,actor.displayName,payload.reason.trim()],
+      );
+      for(const entry of originals) {
+        await client.query(
+          'INSERT INTO dr.doctor_commission_payment_allocations (id,payment_id,accrual_id,bucket_code,allocated_amount_rial,reverses_allocation_id) VALUES ($1::uuid,$2::uuid,NULL,$3,$4::bigint,$5::uuid)',
+          [randomUUID(),reversalPaymentId,entry.original.bucket_code,entry.allocation.amount,entry.original.id],
+        );
+      }
+      return {entityId:reversalPaymentId,originalPaymentId:payload.paymentId,doctorStaffId:originalPayment.rows[0].doctor_staff_id,
+        periodKey:originalPayment.rows[0].period_key,amountRial:amount,reversedAmountRial:total.toString(),status:'reversed'};
+    },
+  }));
+  return registry;
+}
+
 export function registerDoctorCommissionCommands(registry) {
   const id = 'payroll.doctor.commission.manage';
   if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Doctor commission command registry collision.');
