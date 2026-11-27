@@ -34,15 +34,19 @@ export async function backfillDualCalendarDates(pool) {
         'FROM ' + pair.table + ' WHERE ' + pair.jalali + ' IS NOT NULL AND ' +
         pair.gregorian + ' IS NULL ORDER BY ' + pair.id,
       );
+      const updates = selected.rows.map((row) => ({
+        id: row.id,
+        gregorian: jalaliToGregorianIsoDate(row.jalali),
+      }));
       let updated = 0;
-      for (const row of selected.rows) {
-        const gregorian = jalaliToGregorianIsoDate(row.jalali);
+      if (updates.length) {
         const result = await client.query(
-          'UPDATE ' + pair.table + ' SET ' + pair.gregorian + ' = $2::date ' +
-          'WHERE ' + pair.id + ' = $1::uuid AND ' + pair.gregorian + ' IS NULL',
-          [row.id, gregorian],
+          'UPDATE ' + pair.table + ' AS target SET ' + pair.gregorian + ' = batch.gregorian ' +
+          'FROM jsonb_to_recordset($1::jsonb) AS batch(id uuid, gregorian date) ' +
+          'WHERE target.' + pair.id + ' = batch.id AND target.' + pair.gregorian + ' IS NULL',
+          [JSON.stringify(updates)],
         );
-        updated += result.rowCount;
+        updated = result.rowCount;
       }
       counts[pair.table + '.' + pair.jalali] = updated;
     }
