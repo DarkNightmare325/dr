@@ -6,6 +6,7 @@ const DATE_PAIRS = Object.freeze([
   { table: 'dr.patients', id: 'id', jalali: 'birth_date_jalali', gregorian: 'birth_date_gregorian' },
   { table: 'dr.patients', id: 'id', jalali: 'registration_date_jalali', gregorian: 'registration_date_gregorian' },
   { table: 'dr.treatment_events', id: 'id', jalali: 'service_date_jalali', gregorian: 'service_date_gregorian' },
+  { table: 'dr.treatment_events', id: 'id', jalali: 'referral_expiry_snapshot', gregorian: 'referral_expiry_snapshot_gregorian' },
   { table: 'dr.treatment_clinical_versions', id: 'id', jalali: 'service_date_jalali', gregorian: 'service_date_gregorian' },
   { table: 'dr.clinic_service_tariff_versions', id: 'id', jalali: 'effective_from_jalali', gregorian: 'effective_from_gregorian' },
   { table: 'dr.clinic_service_tariff_versions', id: 'id', jalali: 'effective_to_jalali', gregorian: 'effective_to_gregorian' },
