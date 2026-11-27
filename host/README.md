@@ -120,6 +120,13 @@ npm run service:install
 ```
 
 The installer:
+If an earlier attempt created the Program Files directory but stopped before registering the service, do not delete the directory or TLS data. After confirming the service is not registered, use the guarded resume path from an elevated PowerShell terminal:
+
+```powershell
+npm run service:resume
+```
+
+Resume requires the expected copied Host files and runtime to be present, refuses to proceed if the service already exists, and refuses to overwrite any existing TLS identity or public trust bundle. It refreshes only the known Host source/runtime folders before continuing.
 - Requires Node.js 26.13.1 on the build machine and compiles a small .NET Framework 4.x Windows Service Control Manager wrapper.
 - Copies the Host runtime files and Node executable into `%ProgramFiles%\DR Clinic\Host POC`; it deliberately does not copy the developer `.env` file.
 - Creates service `DRClinicHostPoc` under the virtual service identity `NT SERVICE\DRClinicHostPoc`, enables its service SID, delayed automatic startup and SCM restart-on-failure actions.
