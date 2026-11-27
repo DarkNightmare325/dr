@@ -90,15 +90,16 @@ test('pre-existing advance credit is allocated automatically when a treatment is
   const allocations = [];
   const result = await registry.get('finance.treatment.post').operation({
     actor: { userId: actorId }, payload: { treatmentId, patientAmountRial: '500' },
-    client: { query: async (sql) => {
+    client: { query: async (sql, params) => {
       if (sql.includes('FROM dr.treatment_events')) return { rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'A', status: 'performed', performed_service_name_snapshot: 'درمان' }] };
       if (sql.includes('FROM dr.patients')) return { rowCount: 1, rows: [{ id: patientId }] };
       if (sql.includes('SELECT 1 FROM dr.finance_ledger_entries')) return { rowCount: 0, rows: [] };
       if (sql.includes('FROM dr.finance_ledger_entries e') && sql.includes("e.entry_type = 'patient_payment'")) return { rowCount: 1, rows: [{ id: '423e4567-e89b-12d3-a456-426614174000', amount_rial: '700', allocated: '100' }] };
-      if (sql.includes('INSERT INTO dr.finance_payment_allocations')) allocations.push(arguments);
+      if (sql.includes('INSERT INTO dr.finance_payment_allocations')) allocations.push(params);
       return { rowCount: 1, rows: [] };
     } },
   });
   assert.equal(result.patientAmountRial, '500');
   assert.equal(allocations.length, 1);
+  assert.equal(allocations[0][3], '500');
 });
