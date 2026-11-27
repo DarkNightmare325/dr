@@ -155,13 +155,6 @@ async function issuePeriod({ client, actor, payload }) {
     fail('PAYROLL_COMMISSION_CALCULATION_NOT_READY', 409);
   }
 
-  const dayCountResult = await client.query(
-    'SELECT ($2::date - $1::date + 1)::integer AS day_count',
-    [period.start_gregorian, period.end_gregorian],
-  );
-  const periodDays = Number(dayCountResult.rows[0].day_count);
-  if (!Number.isSafeInteger(periodDays) || periodDays < 1 || periodDays > 32) fail('INVALID_PAYROLL_PERIOD_LENGTH');
-
   const issued = [];
   for (const staff of staffResult.rows) {
     const shiftCount = BigInt(staff.shift_count);
@@ -180,13 +173,13 @@ async function issuePeriod({ client, actor, payload }) {
       basePay = base;
     } else if (staff.compensation_model === 'hourly') {
       basePay = (hourly * workedMinutes) / 60n;
-      overtimePay = BigInt(Math.floor(Number(hourly) * multiplier * Number(overtimeMinutes) / 60));
     } else if (staff.compensation_model === 'per_shift') {
       basePay = perShift * shiftUnits;
-      overtimePay = BigInt(Math.floor(Number(hourly) * multiplier * Number(overtimeMinutes) / 60));
     } else {
       fail('UNSUPPORTED_PAYROLL_COMPENSATION_MODEL', 409);
     }
+    const multiplierMilli = BigInt(Math.round(multiplier * 1000));
+    overtimePay = (hourly * overtimeMinutes * multiplierMilli) / 60000n;
     const gross = basePay + overtimePay + additions;
     if (deductions > gross) fail('PAYROLL_DEDUCTIONS_EXCEED_GROSS', 409);
     const net = gross - deductions;
