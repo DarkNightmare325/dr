@@ -2,11 +2,11 @@
 CREATE TABLE dr.patient_medical_history (
   patient_id UUID PRIMARY KEY REFERENCES dr.patients(id) ON DELETE RESTRICT,
   allergies JSONB NOT NULL DEFAULT '[]'::jsonb
-    CHECK (jsonb_typeof(allergies) = 'array' AND jsonb_array_length(allergies) <= 100),
+    CHECK (CASE WHEN jsonb_typeof(allergies) = 'array' THEN jsonb_array_length(allergies) <= 100 ELSE FALSE END),
   chronic_conditions JSONB NOT NULL DEFAULT '[]'::jsonb
-    CHECK (jsonb_typeof(chronic_conditions) = 'array' AND jsonb_array_length(chronic_conditions) <= 100),
+    CHECK (CASE WHEN jsonb_typeof(chronic_conditions) = 'array' THEN jsonb_array_length(chronic_conditions) <= 100 ELSE FALSE END),
   medications JSONB NOT NULL DEFAULT '[]'::jsonb
-    CHECK (jsonb_typeof(medications) = 'array' AND jsonb_array_length(medications) <= 100),
+    CHECK (CASE WHEN jsonb_typeof(medications) = 'array' THEN jsonb_array_length(medications) <= 100 ELSE FALSE END),
   notes TEXT CHECK (notes IS NULL OR length(notes) <= 8000),
   updated_by UUID REFERENCES dr.users(user_id) ON DELETE RESTRICT,
   updated_at_utc TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
