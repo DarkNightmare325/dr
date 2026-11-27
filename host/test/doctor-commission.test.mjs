@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { registerDoctorCommissionCommands } from '../src/commands/doctor-commission.mjs';
+
+const actor = { userId:'11111111-1111-4111-8111-111111111111', displayName:'مدیر', isManager:true };
+const doctorId = '22222222-2222-4222-8222-222222222222';
+function command() {
+  const registry = new Map();
+  registerDoctorCommissionCommands(registry);
+  return registry.get('payroll.doctor.commission.manage');
+}
+function payload(overrides = {}) {
+  return {
+    doctorStaffId:doctorId, effectiveFromJalali:'۱۴۰۵/۰۱/۰۱',
+    effectiveToJalali:'1405-12-29', freeRate:'35.5', franchiseRate:'20',
+    insuranceRate:'15.75', insuranceBasis:'insurer_received',
+    freePayoutCadence:'monthly', franchisePayoutCadence:'monthly',
+    insurancePayoutCadence:'quarterly', ...overrides,
+  };
+}
+
+test('doctor commission rate history stores normalized Jalali dates and exact percentage values', async () => {
+  const calls = [];
+  const client = { query:async (sql, params) => {
+    calls.push({sql,params});
+    if (sql.includes('FROM dr.staff_members')) return {rowCount:1,rows:[{id:doctorId}]};
+    if (sql.includes('FROM dr.doctor_commission_rate_history')) return {rowCount:0,rows:[]};
+    return {rowCount:1,rows:[]};
+  }};
+  const result = await command().operation({client,actor,payload:payload()});
+  assert.equal(result.effectiveFromJalali,'1405-01-01');
+  assert.equal(result.freeRate,'35.50');
+  assert.equal(result.franchiseRate,'20.00');
+  assert.equal(result.insuranceRate,'15.75');
+  assert.equal(calls[2].params[4],'35.50');
+  assert.equal(calls[2].params[6],'15.75');
+  assert.equal(calls[2].params[10],'quarterly');
+});
+
+test('doctor commission rate history rejects overlapping periods and invalid rates', async () => {
+  const overlapping = {query:async (sql) => sql.includes('FROM dr.staff_members')
+    ? {rowCount:1,rows:[{id:doctorId}]} : {rowCount:1,rows:[{}]}};
+  await assert.rejects(command().operation({client:overlapping,actor,payload:payload()}), {
+    code:'DOCTOR_COMMISSION_RATE_RANGE_OVERLAP',
+  });
+  const noOverlap = {query:async (sql) => sql.includes('FROM dr.staff_members')
+    ? {rowCount:1,rows:[{id:doctorId}]} : {rowCount:0,rows:[]}};
+  await assert.rejects(command().operation({
+    client:noOverlap,actor,payload:payload({insuranceRate:'100.01'}),
+  }), {code:'INVALID_INSURANCE_COMMISSION_RATE'});
+  await assert.rejects(command().operation({
+    client:noOverlap,actor,payload:payload({effectiveToJalali:'1405-13-01'}),
+  }), {code:'INVALID_COMMISSION_EFFECTIVE_TO'});
+});
+
+test('doctor commission rate command is manager-only and rejects unknown payload keys', async () => {
+  const registered = command();
+  assert.equal(registered.permissionId,'payroll.doctor.commission.manage');
+  assert.equal(await registered.assertScope({actor:{isManager:false}}),false);
+  assert.equal(await registered.assertScope({actor}),true);
+  await assert.rejects(registered.operation({
+    client:{query:async()=>({rowCount:1,rows:[]})},
+    actor,payload:payload({force:true}),
+  }), {code:'UNEXPECTED_DOCTOR_COMMISSION_FIELD'});
+});
