@@ -1148,6 +1148,15 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       [commandPermissionId, 'Integration-only Manager command', 'poc-integration'],
     );
 
+    // The test setup truncates the canonical catalogue while clearing synthetic
+    // identities. Recreate the exact production query permission before calling
+    // the HTTPS route so the authorization executor tests the real permission gate.
+    await pool.query(
+      'INSERT INTO dr.permission_catalogue (permission_id, description, assignable, catalogue_version) ' +
+      'VALUES ($1, $2, TRUE, $3)',
+      ['user.directory.view', 'View the account directory projection', 'v0.3'],
+    );
+
     // Exercise the pinned HTTPS Client adapter against the real Host HTTP stack
     // and PostgreSQL using the actual least-privilege Runtime role.
     const runtimeIdentityConfig = loadConfig({
