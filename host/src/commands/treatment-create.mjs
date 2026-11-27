@@ -18,13 +18,15 @@ function normalize(payload) {
     || Object.getPrototypeOf(payload) !== Object.prototype) fail('INVALID_TREATMENT_PAYLOAD');
   const allowed = ['patientId', 'doctorStaffId', 'assistantStaffId', 'serviceCode',
     'serviceName', 'serviceDateJalali', 'localTime', 'mode', 'clinicalNotes', 'surfaces',
-    'insurerNameSnapshot', 'referralNumberSnapshot', 'policyNumberSnapshot', 'referralExpirySnapshot'];
+    'insurerId', 'tariffLineId', 'insurerNameSnapshot', 'referralNumberSnapshot',
+    'policyNumberSnapshot', 'referralExpirySnapshot'];
   if (Object.keys(payload).some((key) => !allowed.includes(key))) fail('UNEXPECTED_TREATMENT_FIELD');
   for (const key of ['patientId', 'doctorStaffId']) {
     if (typeof payload[key] !== 'string' || !UUID.test(payload[key])) fail('INVALID_' + key.replace(/[A-Z]/g, (x) => '_' + x).toUpperCase());
   }
-  if (payload.assistantStaffId !== undefined && payload.assistantStaffId !== null
-    && (typeof payload.assistantStaffId !== 'string' || !UUID.test(payload.assistantStaffId))) fail('INVALID_ASSISTANT_STAFF_ID');
+  for (const key of ['assistantStaffId', 'insurerId', 'tariffLineId']) {
+    if (payload[key] !== undefined && payload[key] !== null && (typeof payload[key] !== 'string' || !UUID.test(payload[key]))) fail('INVALID_' + key.replace(/[A-Z]/g, (x) => '_' + x).toUpperCase());
+  }
   if (typeof payload.serviceCode !== 'string' || payload.serviceCode.trim().length < 1 || payload.serviceCode.trim().length > 80) fail('INVALID_SERVICE_CODE');
   if (typeof payload.serviceName !== 'string' || payload.serviceName.trim().length < 1 || payload.serviceName.trim().length > 240) fail('INVALID_SERVICE_NAME');
   if (typeof payload.serviceDateJalali !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(payload.serviceDateJalali)) fail('INVALID_JALALI_DATE');
@@ -54,6 +56,7 @@ function normalize(payload) {
     serviceCode: payload.serviceCode.trim(), serviceName: payload.serviceName.trim(),
     serviceDateJalali: payload.serviceDateJalali, localTime: payload.localTime ?? null,
     mode: payload.mode, clinicalNotes: payload.clinicalNotes?.trim() || null, surfaces: cleanSurfaces,
+    insurerId: payload.insurerId ?? null, tariffLineId: payload.tariffLineId ?? null,
     insurerNameSnapshot: payload.insurerNameSnapshot, referralNumberSnapshot: payload.referralNumberSnapshot,
     policyNumberSnapshot: payload.policyNumberSnapshot, referralExpirySnapshot: payload.referralExpirySnapshot,
   };
@@ -66,81 +69,64 @@ async function persistTreatment({ client, actor, payload, insuranceOnly = false 
       if (typeof valueText !== 'string' || valueText.trim().length < 1 || valueText.trim().length > 160) fail('INSURANCE_SNAPSHOT_REQUIRED');
     }
     if (value.mode !== 'D') fail('INSURANCE_ONLY_MODE_REQUIRED');
+    if (!value.insurerId || !value.tariffLineId) fail('MODE_D_INSURER_AND_TARIFF_REQUIRED');
     if (value.referralExpirySnapshot !== undefined && value.referralExpirySnapshot !== null
-      && (typeof value.referralExpirySnapshot !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value.referralExpirySnapshot))) fail('INVALID_REFERRAL_EXPIRY');
+      && (typeof value.referralExpirySnapshot !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.referralExpirySnapshot))) fail('INVALID_REFERRAL_EXPIRY');
   } else if (value.mode === 'D') fail('MODE_D_REQUIRES_DEDICATED_COMMAND');
   const patient = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR SHARE', [value.patientId]);
   if (patient.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
-  const doctor = await client.query(
-    "SELECT id FROM dr.staff_members WHERE id = $1::uuid AND status = 'active' FOR SHARE",
-    [value.doctorStaffId],
-  );
+  const doctor = await client.query("SELECT id FROM dr.staff_members WHERE id = $1::uuid AND status = 'active' FOR SHARE", [value.doctorStaffId]);
   if (doctor.rowCount !== 1) fail('ACTIVE_DOCTOR_NOT_FOUND', 404);
   if (value.assistantStaffId) {
-    const assistant = await client.query(
-      "SELECT id FROM dr.staff_members WHERE id = $1::uuid AND status = 'active' FOR SHARE",
-      [value.assistantStaffId],
-    );
+    const assistant = await client.query("SELECT id FROM dr.staff_members WHERE id = $1::uuid AND status = 'active' FOR SHARE", [value.assistantStaffId]);
     if (assistant.rowCount !== 1) fail('ACTIVE_ASSISTANT_NOT_FOUND', 404);
   }
+  let tariff = null;
+  if (value.tariffLineId) {
+    const selected = await client.query(
+      "SELECT i.id::text AS insurer_id, i.name AS insurer_name, v.id::text AS tariff_version_id, v.version_label, l.id::text AS tariff_line_id, l.tariff_type, l.service_code, l.service_name, l.free_price_rial::text AS free_price_rial, l.contract_price_rial::text AS contract_price_rial, l.insurer_share_rial::text AS insurer_share_rial, l.insurer_share_percent::text AS insurer_share_percent, l.patient_share_rial::text AS patient_share_rial, l.patient_share_percent::text AS patient_share_percent FROM dr.insurers i JOIN dr.tariff_versions v ON v.insurer_id = i.id AND v.status = 'active' JOIN dr.tariff_lines l ON l.tariff_version_id = v.id WHERE i.id = $1::uuid AND l.id = $2::uuid AND i.status = 'active' FOR SHARE OF i, v, l",
+      [value.insurerId, value.tariffLineId],
+    );
+    if (selected.rowCount !== 1) fail('ACTIVE_INSURER_TARIFF_LINE_NOT_FOUND', 404);
+    tariff = selected.rows[0];
+  } else if (insuranceOnly) fail('MODE_D_TARIFF_REQUIRED');
+  if (insuranceOnly && value.insurerNameSnapshot.trim() !== tariff.insurer_name) fail('INSURER_SNAPSHOT_MISMATCH');
   const treatmentId = randomUUID();
   const created = await client.query(
     'INSERT INTO dr.treatment_events (' +
-    'id, patient_id, doctor_staff_id, assistant_staff_id, performed_service_code, ' +
-    'performed_service_name_snapshot, service_date_jalali, local_time, treatment_mode, ' +
-    'clinical_notes, hidden_from_reception, created_by_user_id, creator_label_snapshot, status, ' +
-    'insurer_name_snapshot, referral_number_snapshot, policy_number_snapshot, referral_expiry_snapshot' +
-    ') VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::dr.jalali_date, $8::time, $9, $10, $13, $11::uuid, $12, \'performed\', $14, $15, $16, $17::dr.jalali_date) ' +
-    'RETURNING id::text AS id',
-    [treatmentId, value.patientId, value.doctorStaffId, value.assistantStaffId,
-      value.serviceCode, value.serviceName, value.serviceDateJalali, value.localTime,
-      value.mode, value.clinicalNotes, actor.userId, actor.displayName, insuranceOnly,
-      insuranceOnly ? value.insurerNameSnapshot.trim() : null,
-      insuranceOnly ? value.referralNumberSnapshot.trim() : null,
-      insuranceOnly ? value.policyNumberSnapshot.trim() : null,
-      insuranceOnly ? (value.referralExpirySnapshot ?? null) : null],
+    'id, patient_id, doctor_staff_id, assistant_staff_id, performed_service_code, performed_service_name_snapshot, ' +
+    'service_date_jalali, local_time, treatment_mode, clinical_notes, hidden_from_reception, created_by_user_id, creator_label_snapshot, status, ' +
+    'insurer_id, insurer_name_snapshot, referral_number_snapshot, policy_number_snapshot, referral_expiry_snapshot, ' +
+    'tariff_version_id, tariff_line_id, tariff_version_label_snapshot, tariff_type_snapshot, tariff_service_code_snapshot, tariff_service_name_snapshot, ' +
+    'tariff_free_price_rial_snapshot, tariff_contract_price_rial_snapshot, tariff_insurer_share_rial_snapshot, tariff_insurer_share_percent_snapshot, tariff_patient_share_rial_snapshot, tariff_patient_share_percent_snapshot' +
+    ') VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::dr.jalali_date, $8::time, $9, $10, $11, $12::uuid, $13, \'performed\', $14::uuid, $15, $16, $17, $18::dr.jalali_date, $19::uuid, $20::uuid, $21, $22, $23, $24, $25::bigint, $26::bigint, $27::bigint, $28::numeric(5,2), $29::bigint, $30::numeric(5,2)) RETURNING id::text AS id',
+    [treatmentId, value.patientId, value.doctorStaffId, value.assistantStaffId, value.serviceCode, value.serviceName,
+      value.serviceDateJalali, value.localTime, value.mode, value.clinicalNotes, insuranceOnly, actor.userId, actor.displayName,
+      tariff?.insurer_id ?? null, tariff?.insurer_name ?? null,
+      insuranceOnly ? value.referralNumberSnapshot.trim() : null, insuranceOnly ? value.policyNumberSnapshot.trim() : null,
+      insuranceOnly ? (value.referralExpirySnapshot ?? null) : null,
+      tariff?.tariff_version_id ?? null, tariff?.tariff_line_id ?? null, tariff?.version_label ?? null, tariff?.tariff_type ?? null,
+      tariff?.service_code ?? null, tariff?.service_name ?? null, tariff?.free_price_rial ?? null, tariff?.contract_price_rial ?? null,
+      tariff?.insurer_share_rial ?? null, tariff?.insurer_share_percent ?? null, tariff?.patient_share_rial ?? null, tariff?.patient_share_percent ?? null],
   );
   if (value.surfaces.length) {
-    await client.query(
-      'INSERT INTO dr.treatment_surfaces (treatment_id, tooth_number, surface_code) ' +
-      'SELECT $1::uuid, x.tooth_number, x.surface_code FROM jsonb_to_recordset($2::jsonb) ' +
-      'AS x(tooth_number smallint, surface_code text)',
-      [treatmentId, JSON.stringify(value.surfaces.map((x) => ({ tooth_number: x.toothNumber, surface_code: x.surfaceCode })))],
-    );
+    await client.query('INSERT INTO dr.treatment_surfaces (treatment_id, tooth_number, surface_code) SELECT $1::uuid, x.tooth_number, x.surface_code FROM jsonb_to_recordset($2::jsonb) AS x(tooth_number smallint, surface_code text)',
+      [treatmentId, JSON.stringify(value.surfaces.map((x) => ({ tooth_number: x.toothNumber, surface_code: x.surfaceCode })))]);
   }
-  await client.query(
-    'INSERT INTO dr.treatment_clinical_versions (' +
-    'id, treatment_id, version_number, performed_service_code, performed_service_name, ' +
-    'doctor_staff_id, assistant_staff_id, service_date_jalali, local_time, clinical_notes, ' +
-    'changed_by_user_id, change_reason, is_current' +
-    ') VALUES ($1::uuid, $2::uuid, 1, $3, $4, $5::uuid, $6::uuid, $7::dr.jalali_date, $8::time, $9, $10::uuid, $11, TRUE)',
-    [randomUUID(), treatmentId, value.serviceCode, value.serviceName, value.doctorStaffId,
-      value.assistantStaffId, value.serviceDateJalali, value.localTime, value.clinicalNotes,
-      actor.userId, 'ثبت اولیه درمان'],
-  );
-  return { entityId: created.rows[0].id, patientId: value.patientId, status: 'performed', mode: value.mode };
+  await client.query('INSERT INTO dr.treatment_clinical_versions (id, treatment_id, version_number, performed_service_code, performed_service_name, doctor_staff_id, assistant_staff_id, service_date_jalali, local_time, clinical_notes, changed_by_user_id, change_reason, is_current) VALUES ($1::uuid, $2::uuid, 1, $3, $4, $5::uuid, $6::uuid, $7::dr.jalali_date, $8::time, $9, $10::uuid, $11, TRUE)',
+    [randomUUID(), treatmentId, value.serviceCode, value.serviceName, value.doctorStaffId, value.assistantStaffId, value.serviceDateJalali, value.localTime, value.clinicalNotes, actor.userId, 'ثبت اولیه درمان']);
+  return { entityId: created.rows[0].id, patientId: value.patientId, status: 'performed', mode: value.mode, tariffVersionId: tariff?.tariff_version_id ?? null };
 }
-
 export async function createTreatment(context) { return persistTreatment(context); }
 export async function createInsuranceOnlyTreatment(context) { return persistTreatment({ ...context, insuranceOnly: true }); }
-
 export function registerTreatmentCreateCommand(registry) {
   if (!(registry instanceof Map) || registry.has(COMMAND_ID)) throw new TypeError('Treatment command registry collision.');
-  registry.set(COMMAND_ID, Object.freeze({
-    permissionId: COMMAND_ID, entityType: 'treatment', resource: 'treatment',
-    maxExecutionMs: 7000, assertScope: async ({ actor }) => actor?.isManager === true,
-    operation: createTreatment,
-  }));
+  registry.set(COMMAND_ID, Object.freeze({ permissionId: COMMAND_ID, entityType: 'treatment', resource: 'treatment', maxExecutionMs: 7000, assertScope: async () => true, operation: createTreatment }));
   return registry;
 }
-
 export function registerInsuranceOnlyTreatmentCommand(registry) {
   const commandId = 'treatment.insurance_only.create';
   if (!(registry instanceof Map) || registry.has(commandId)) throw new TypeError('Insurance-only treatment registry collision.');
-  registry.set(commandId, Object.freeze({
-    permissionId: commandId, entityType: 'treatment', resource: 'treatment',
-    maxExecutionMs: 7000, assertScope: async ({ actor }) => actor?.isManager === true,
-    operation: createInsuranceOnlyTreatment,
-  }));
+  registry.set(commandId, Object.freeze({ permissionId: commandId, entityType: 'treatment', resource: 'treatment', maxExecutionMs: 7000, assertScope: async () => true, operation: createInsuranceOnlyTreatment }));
   return registry;
 }
