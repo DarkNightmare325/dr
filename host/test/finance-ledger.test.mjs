@@ -280,6 +280,6 @@ test('insurer settlement date reconciliation rejects unchanged dates and malform
     settlementId,paymentDateJalali:'1405-02-20',reason:'همان تاریخ',
   }}),{code:'INSURER_SETTLEMENT_DATE_UNCHANGED'});
   await assert.rejects(command.operation({client,actor:{userId:actorId,displayName:'مدیر'},payload:{
-    settlementId,paymentDateJalali:'1405-02-21',reason:'bad\\nreason',
+    settlementId,paymentDateJalali:'1405-02-21',reason:'bad\nreason',
   }}),{code:'INVALID_INSURER_SETTLEMENT_DATE_REASON'});
 });
