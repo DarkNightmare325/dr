@@ -4,6 +4,7 @@ import { CommandAuthorizationError } from '../security/command-authorization.mjs
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
+const CANCELLABLE_STATUSES = new Set(['scheduled', 'confirmed', 'arrived']);
 const EDITABLE_STATUSES = new Set(['scheduled', 'confirmed', 'arrived', 'completed', 'no_show']);
 const STATUS_TRANSITIONS = Object.freeze({
   scheduled: new Set(['confirmed', 'arrived', 'completed', 'no_show']),
@@ -141,7 +142,7 @@ async function assertNoScheduleConflict(client, {
 }) {
   const conflict = await client.query(
     "SELECT id FROM dr.appointments WHERE doctor_staff_id = $1::uuid " +
-    "AND archived_at_utc IS NULL AND status NOT IN ('cancelled','no_show') " +
+    "AND archived_at_utc IS NULL AND status NOT IN ('cancelled','no_show','completed') " +
     "AND appointment_date_gregorian BETWEEN $2::date - 1 AND $2::date + 1 " +
     "AND (appointment_date_gregorian + start_time_local) < " +
     "($2::date + $3::time + ($4::integer * INTERVAL '1 minute')) " +
@@ -275,7 +276,7 @@ async function cancelAppointment({ client, actor, payload }) {
     [id],
   );
   if (current.rowCount !== 1) fail('APPOINTMENT_NOT_FOUND', 404);
-  if (current.rows[0].archived_at_utc || !STATUS_TRANSITIONS[current.rows[0].status]?.has('cancelled')) fail('APPOINTMENT_NOT_CANCELLABLE', 409);
+  if (current.rows[0].archived_at_utc || !CANCELLABLE_STATUSES.has(current.rows[0].status)) fail('APPOINTMENT_NOT_CANCELLABLE', 409);
   await client.query("UPDATE dr.appointments SET status = 'cancelled', cancellation_reason = $2 WHERE id = $1::uuid", [id, reason]);
   await appendEvent(client, {
     appointmentId: id, kind: 'cancelled', actor, reason,
