@@ -39,7 +39,7 @@ Migration `0049_treatment_financial_snapshots.sql` adds one immutable, append-on
 - **Insurance — full_claimed:** full posted insurer receivable in the treatment's Jalali month.
 - **Insurance — collected_only:** actual insurer settlement allocation in the settlement's Jalali business month. The rate is still selected from the treatment service date's effective rate record; receipt date controls only when the collected commission is recognized.
 
-Rates are converted to integer basis points and commissions are rounded to the nearest Rial using integer arithmetic. The accrual command writes separate immutable rows and returns totals by bucket. Legacy insurer remittances with no reconciled business date are excluded from collected-only accruals until corrected.
+Rates are converted to integer basis points and commissions are rounded to the nearest Rial using integer arithmetic. The accrual command writes separate immutable rows and returns totals by bucket. Legacy insurer remittances with no reconciled business date are excluded from collected-only accruals until a Manager records a date reconciliation.
 
 ## Payout cadence enforcement
 
@@ -48,3 +48,7 @@ Every generated accrual stores the cadence copied from the effective-dated rate 
 ## Append-only payment reversal
 
 The Manager-only `payroll.doctor.commission.reverse` command reverses all or part of a previously recorded bucket-allocated payment. It requires a reason, a payment date, a return method and exact references to original allocation rows. The Host locks the original payment and allocations, calculates prior reversals, and rejects any amount exceeding the unreversed remainder. It writes a separate `reversal` payment row and append-only allocation rows linked by `reverses_allocation_id`; it never edits or deletes the original payment or accrual. Payment history exposes the reversal model, reason and signed net allocated amount.
+
+## Insurer settlement business-date reconciliation
+
+The Manager-only `finance.insurer_payment.date.reconcile` command records or corrects a settlement's actual clinic-local Jalali business date. Each correction is an append-only event with a required reason and actor snapshot; the latest event is authoritative for commission recognition. The original settlement row is never edited. Collected-only insurance commission uses the reconciled date when present and otherwise the original recorded date; legacy rows with neither date remain excluded.
