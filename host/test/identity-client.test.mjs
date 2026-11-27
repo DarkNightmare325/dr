@@ -147,6 +147,56 @@ test('Host Client rejects plain HTTP and a URL name that differs from the trust 
   }), /does not match/);
 });
 
+test('file-backed Host Client rejects a Host URL that differs from its provisioned trust bundle before reading the device key', async () => {
+  const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'dr-invalid-host-trust-'));
+  const trustBundlePath = path.join(temporaryDirectory, 'host-trust.json');
+  const missingDevicePath = path.join(temporaryDirectory, 'does-not-exist-device-identity.json');
+  try {
+    const trustBundle = createHostTrustBundle({ certificatePem, serverName: '127.0.0.1' });
+    await writeFile(trustBundlePath, JSON.stringify(trustBundle), { encoding: 'utf8', flag: 'wx' });
+    await assert.rejects(
+      () => createHostIdentityClientFromFiles({
+        baseUrl: 'https://localhost:48321',
+        trustBundleFilePath: trustBundlePath,
+        deviceIdentityFilePath: missingDevicePath,
+      }),
+      /does not match/,
+    );
+  } finally {
+    await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
+test('file-backed Host Client rejects malformed and oversized trust bundles before key unprotection', async () => {
+  const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'dr-invalid-trust-file-'));
+  const trustBundlePath = path.join(temporaryDirectory, 'host-trust.json');
+  const missingDevicePath = path.join(temporaryDirectory, 'does-not-exist-device-identity.json');
+  try {
+    await writeFile(trustBundlePath, '{not-json', { encoding: 'utf8', flag: 'wx' });
+    await assert.rejects(
+      () => createHostIdentityClientFromFiles({
+        baseUrl: 'https://127.0.0.1:48321',
+        trustBundleFilePath: trustBundlePath,
+        deviceIdentityFilePath: missingDevicePath,
+      }),
+      /not valid JSON/,
+    );
+
+    await rm(trustBundlePath, { force: true });
+    await writeFile(trustBundlePath, Buffer.alloc(96 * 1024 + 1, 0x41), { flag: 'wx' });
+    await assert.rejects(
+      () => createHostIdentityClientFromFiles({
+        baseUrl: 'https://127.0.0.1:48321',
+        trustBundleFilePath: trustBundlePath,
+        deviceIdentityFilePath: missingDevicePath,
+      }),
+      /invalid size/,
+    );
+  } finally {
+    await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
 test('new device completes only the Manager-approved Ed25519 challenge over pinned HTTPS', async () => {
   const candidate = createDeviceKeyPair();
   const challenge = 'manager-approved-enrollment-challenge';
