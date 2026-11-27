@@ -217,3 +217,11 @@ Additional item 42 evidence: the commission history query is registered in the c
 - Migration `0049_treatment_financial_snapshots.sql` adds one immutable financial snapshot per posted treatment, reconciling gross amount, patient share before/after discount, insurer share, discount amount and full-discount flag.
 - Ordinary treatment posting now requires gross/patient-before-discount inputs, derives the net patient receivable, validates discount bounds/reason and rejects conflicting net amounts. Full-discount treatments preserve gross basis with no patient receivable. Mode D uses only its tariff snapshot and stores a zero-discount snapshot.
 - Unit tests were added for discount arithmetic, full-discount handling, and invalid discount amounts. They have not been run. Item 42 remains IN PROGRESS until accrual generation, cadence, reversals, and UI are completed. Checklist totals remain unchanged: 23 complete, 9 in progress, 28 not started.
+
+
+## Automatic doctor commission accrual increment — 2026-11-27
+
+- Added Manager-only `payroll.doctor.commission.accrual.generate` and permission migration `0050`. It generates separate monthly free, franchise and insurance accrual rows, keyed by stable source version for idempotency.
+- Free basis = gross full-discount treatment value; franchise basis = patient share after treatment discount; insurance basis = full posted insurer receivable or actual settlement allocations under the manager's effective-dated policy. Collected-only recognition uses the remittance's explicit Jalali business month and the treatment-date commission rate.
+- Calculations use integer basis points and Rial rounding. Unit tests cover role guard, period validation, all three buckets, exact amounts, rerun idempotency and invalid stored rates. Tests/checks/migrations have not been executed.
+- Item 42 remains IN PROGRESS: payout cadence enforcement, correction/reversal flow, historical date reconciliation, UI, and end-to-end integration remain. Totals unchanged: 23 complete, 9 in progress, 28 not started.
