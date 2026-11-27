@@ -65,9 +65,6 @@ function normalize(payload) {
 async function persistTreatment({ client, actor, payload, insuranceOnly = false }) {
   const value = normalize(payload);
   if (insuranceOnly) {
-    for (const [field, valueText] of [['insurerNameSnapshot', value.insurerNameSnapshot], ['referralNumberSnapshot', value.referralNumberSnapshot], ['policyNumberSnapshot', value.policyNumberSnapshot]]) {
-      if (typeof valueText !== 'string' || valueText.trim().length < 1 || valueText.trim().length > 160) fail('INSURANCE_SNAPSHOT_REQUIRED');
-    }
     if (value.mode !== 'D') fail('INSURANCE_ONLY_MODE_REQUIRED');
     if (!value.insurerId || !value.tariffLineId || !value.referralId) fail('MODE_D_INSURER_TARIFF_AND_REFERRAL_REQUIRED');
     if (value.referralExpirySnapshot !== undefined && value.referralExpirySnapshot !== null

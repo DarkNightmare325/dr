@@ -69,3 +69,20 @@ test('insurance directory query returns structured insurer, contract, tariff and
   assert.equal(result.items[0].name, 'بیمه نمونه');
   assert.equal(result.items[0].contract, null);
 });
+
+test('patient referral insert binds patient, insurer, contract, referral, policy and dates in the correct order', async () => {
+  const registry = registerInsuranceCatalogCommands(new Map());
+  let call;
+  const result = await registry.get('insurance.referral.create').operation({
+    actor: { userId: actorId },
+    payload: { patientId: insurerId, insurerId, contractId: null, referralNumber: 'REF-9', policyNumber: 'POL-8', issuedDateJalali: '1405-01-01', expiryDateJalali: '1405-12-29' },
+    client: { query: async (sql, params) => { call = { sql, params }; return { rowCount: 1, rows: [{ id: versionId }] }; } },
+  });
+  assert.match(call.sql, /SELECT \$1::uuid, p\.id, i\.id, c\.id, \$5, \$6, \$7::dr\.jalali_date, \$8::dr\.jalali_date, \$9, \$10::uuid/);
+  assert.equal(call.params[3], null);
+  assert.equal(call.params[4], 'REF-9');
+  assert.equal(call.params[5], 'POL-8');
+  assert.equal(call.params[6], '1405-01-01');
+  assert.equal(call.params[7], '1405-12-29');
+  assert.equal(result.referralNumber, 'REF-9');
+});

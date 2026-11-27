@@ -160,7 +160,7 @@ async function createPatientReferral({ client, actor, payload }) {
   const id = randomUUID();
   try {
     const result = await client.query(
-      "INSERT INTO dr.patient_insurance_referrals (id, patient_id, insurer_id, contract_id, referral_number, policy_number, issued_date_jalali, expiry_date_jalali, notes, created_by_user_id) SELECT $1::uuid, p.id, i.id, c.id, $4, $5, $6::dr.jalali_date, $7::dr.jalali_date, $8, $9::uuid FROM dr.patients p JOIN dr.insurers i ON i.id = $3::uuid AND i.status = 'active' LEFT JOIN dr.insurance_contracts c ON c.id = $4::uuid AND c.insurer_id = i.id AND c.status = 'active' WHERE p.id = $2::uuid AND p.is_active = TRUE AND ($4::uuid IS NULL OR c.id IS NOT NULL) RETURNING id::text AS id",
+      "INSERT INTO dr.patient_insurance_referrals (id, patient_id, insurer_id, contract_id, referral_number, policy_number, issued_date_jalali, expiry_date_jalali, notes, created_by_user_id) SELECT $1::uuid, p.id, i.id, c.id, $5, $6, $7::dr.jalali_date, $8::dr.jalali_date, $9, $10::uuid FROM dr.patients p JOIN dr.insurers i ON i.id = $3::uuid AND i.status = 'active' LEFT JOIN dr.insurance_contracts c ON c.id = $4::uuid AND c.insurer_id = i.id AND c.status = 'active' WHERE p.id = $2::uuid AND p.is_active = TRUE AND ($4::uuid IS NULL OR c.id IS NOT NULL) RETURNING id::text AS id",
       [id, patientId, insurerId, contractId, referralNumber, policyNumber, issued, expiry, notes, actor.userId],
     );
     if (result.rowCount !== 1) fail('ACTIVE_PATIENT_INSURER_OR_CONTRACT_NOT_FOUND', 404);
