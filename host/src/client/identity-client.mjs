@@ -12,6 +12,8 @@ const MAX_REQUEST_BYTES = 24 * 1024;
 const MAX_RESPONSE_BYTES = 64 * 1024;
 const ACCESS_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const DEVICE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_PATTERN = DEVICE_ID_PATTERN;
+const COMMAND_ID_PATTERN = /^[a-z][a-z0-9_]*(?:\\.[a-z0-9_]+)*$/;
 
 export class HostApiError extends Error {
   constructor(status, code) {
@@ -276,6 +278,25 @@ export class HostIdentityClient {
     }
     return this.#send('POST', '/api/v1/queries/' + queryId, {
       body: { version: 1, criteria, page },
+      accessToken: this.#accessToken,
+    });
+  }
+
+  async command(commandId, { idempotencyKey, payload = {} } = {}) {
+    if (!this.#accessToken) throw new HostApiError(401, 'AUTHENTICATION_REQUIRED');
+    requireText(commandId, 'commandId', 160);
+    if (!COMMAND_ID_PATTERN.test(commandId)) {
+      throw new TypeError('commandId must be a canonical Host command identifier.');
+    }
+    if (typeof idempotencyKey !== 'string' || !UUID_PATTERN.test(idempotencyKey)) {
+      throw new TypeError('A stable UUID idempotencyKey is required for Host commands.');
+    }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)
+      || Object.getPrototypeOf(payload) !== Object.prototype) {
+      throw new TypeError('Host command payload must be a plain JSON object.');
+    }
+    return this.#send('POST', '/api/v1/commands/' + commandId, {
+      body: { version: 1, idempotencyKey, payload },
       accessToken: this.#accessToken,
     });
   }
