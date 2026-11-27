@@ -98,7 +98,7 @@ The query is a read model only. It does not create accruals or payments. Rate-hi
 
 The core command registry now exposes manager-only `payroll.doctor.commission.pay`. It records a bucket-allocated payment with a Jalali payment date and derived Gregorian storage date, requires the payment total to equal the explicit accrual allocations, locks each target accrual, and rejects cross-doctor/cross-period allocations or amounts above the remaining accrual balance. The ledger remains append-only; no issued accrual or payment is edited in place. The command relies on the existing Host command transaction for atomic rollback, audit and idempotency.
 
-Payment posting now enforces monthly/manual month matching and quarterly period keys after quarter close, rejects mixed cadence batches and overpayment, and locks accrual rows. A Manager-only append-only reversal command supports reasoned partial reversals linked to original allocation rows. Automatic accrual generation is implemented and idempotent; the complete UI, full runtime validation and owner acceptance remain open. Unit tests are written but **not executed**.
+Payment posting now enforces monthly/manual month matching and quarterly period keys after quarter close, rejects mixed cadence or commission buckets in one payment, prevents overpayment, and locks accrual rows. A Manager-only append-only reversal command supports reasoned partial reversals linked to original allocation rows. Automatic accrual generation is implemented and idempotent; the complete UI, full runtime validation and owner acceptance remain open. Unit tests are written but **not executed**.
 
 
 ## Staff directory command/query slice — 2026-11-27
