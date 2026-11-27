@@ -735,3 +735,32 @@ The source is committed but has **not yet been run by the owner**. The next `npm
 This bridge proves only an opt-in Main-process-to-Host authentication/session channel. It does not replace the current renderer's SQLite business workflows, provide patient/appointment CRUD, or qualify the Electron release package. The current Electron Builder file allowlist does not yet package the isolated Host Client library; packaging, trusted Host-bundle provisioning, Manager-approved new-device enrollment UX and full renderer login cutover remain later gates.
 
 No clinic database, production SQLite store, installer, service registration, LAN listener or production branch was accessed or changed by this source increment.
+
+## 28. Electron Main-process Host identity bridge — Windows local verification passed 2026-11-27
+
+The owner updated the isolated Windows worktree from `4eb714f` to `7627c4dfcd52226396f7600cf056deae01e1f3c6` and ran the complete `npm run test:postgres:local` command.
+
+### 28.1 Exact results
+
+| Check | Result | Owner-supplied evidence |
+|---|---|---|
+| Target safety guard | PASS | Harness confirmed `dr_host_migrator@127.0.0.1:5432/dr_host_integration_poc`. |
+| Syntax/configuration | PASS | `npm run check` checked Host modules plus the new Electron bridge, test, Main and Preload files. |
+| Windows service wrapper source | PASS | `WINDOWS_HOST_SERVICE_SOURCE_CHECKS_PASSED`; temporary C# wrapper compilation completed. This did not install or restart the service. |
+| Unit tests | PASS | 85 discovered; 84 passed, 0 failed, 1 expected PostgreSQL integration skip in the unit-only phase. |
+| New Electron bridge tests | PASS | All 8 passed, including disabled-by-default, trusted-renderer enforcement, rejection of HTTP/LAN/alternate ports, credential-field allowlisting, token non-disclosure, session invalidation, disposal and late Client-load shutdown race. |
+| PostgreSQL 18 integration | PASS | 1 passed, 0 failed, 0 skipped against disposable `dr_host_integration_poc`. |
+| Complete local validation | PASS | Script ended with `SUCCESS: all local Host checks and PostgreSQL integration tests passed.` |
+
+### 28.2 What this verifies
+
+The new isolated Electron Main/Preload bridge compiles and its eight IPC/security/lifecycle unit tests pass on the owner's Windows environment. The previously verified PostgreSQL 18 Host integration also remains green.
+
+### 28.3 Remaining boundary
+
+- The bridge is still opt-in via `DR_HOST_POC_ENABLED=1`; ordinary clinic launches remain on the existing SQLite path.
+- The tests do not yet prove a live Electron process logging into the running Windows Host service. The bridge tests use a controlled IPC harness and a fake Client; the Host Client and PostgreSQL integration are independently tested.
+- The current UI login flow is not switched to PostgreSQL. No patient, appointment or other business API route has been added.
+- Electron Builder packaging does not yet include/provision the isolated Host client/Host runtime/trust material as a verified install profile.
+- Host and PostgreSQL remain loopback-only. No LAN listener or firewall exposure was enabled.
+- The test harness targeted only `dr_host_integration_poc`; the persistent `dr_host_poc` database/volume and production SQLite data were not reset or migrated.
