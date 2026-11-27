@@ -26,7 +26,7 @@ WITH candidates AS (
   JOIN dr.doctor_commission_rate_history r ON r.doctor_staff_id=t.doctor_staff_id
     AND t.service_date_jalali >= r.effective_from_jalali
     AND (r.effective_to_jalali IS NULL OR t.service_date_jalali <= r.effective_to_jalali)
-  WHERE t.status='performed' AND fs.is_full_discount=TRUE
+  WHERE t.status='performed' AND t.treatment_mode <> 'D' AND fs.is_full_discount=TRUE
     AND substring(t.service_date_jalali::text,1,7)=$1
 
   UNION ALL
@@ -40,7 +40,7 @@ WITH candidates AS (
   JOIN dr.doctor_commission_rate_history r ON r.doctor_staff_id=t.doctor_staff_id
     AND t.service_date_jalali >= r.effective_from_jalali
     AND (r.effective_to_jalali IS NULL OR t.service_date_jalali <= r.effective_to_jalali)
-  WHERE t.status='performed' AND fs.is_full_discount=FALSE
+  WHERE t.status='performed' AND t.treatment_mode <> 'D' AND fs.is_full_discount=FALSE
     AND fs.patient_share_after_discount_rial > 0
     AND substring(t.service_date_jalali::text,1,7)=$1
 
