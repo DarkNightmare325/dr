@@ -59,3 +59,6 @@ GRANT INSERT (service_date_gregorian)
 
 GRANT INSERT (effective_from_gregorian, effective_to_gregorian)
   ON TABLE dr.clinic_service_tariff_versions TO dr_host_runtime;
+
+GRANT UPDATE (service_date_gregorian)
+  ON TABLE dr.treatment_events TO dr_host_runtime;
