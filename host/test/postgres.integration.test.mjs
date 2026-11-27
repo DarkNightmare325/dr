@@ -9,8 +9,6 @@ import { createServer as createTcpServer } from 'node:net';
 import https from 'node:https';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-const { registerHostPocIdentityBridge } = require('../../electron/host-poc-bridge.cjs');
 import path from 'node:path';
 import { loadConfig } from '../src/config.mjs';
 import { runMigrations } from '../src/migrate.mjs';
@@ -33,6 +31,9 @@ import {
   loginWithPassword,
   revokeDevice,
 } from '../src/security/identity-store.mjs';
+
+const require = createRequire(import.meta.url);
+const { registerHostPocIdentityBridge } = require('../../electron/host-poc-bridge.cjs');
 
 const enabled = process.env.DR_RUN_POSTGRES_TESTS === '1';
 
@@ -1419,7 +1420,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
           [processSession.sessionId],
         );
         assert.equal(persistedProcessLogout.rows[0].revoked, true);
-        assert.match(processOutput, /HTTPS listening on 127\\.0\\.0\\.1:/);
+        assert.match(processOutput, /HTTPS listening on 127\.0\.0\.1:/);
       } finally {
         processBridge?.dispose();
         processPinnedAgent?.destroy();

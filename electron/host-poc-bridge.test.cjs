@@ -128,6 +128,20 @@ test('Host POC test origin override accepts only its exact trusted loopback HTTP
     accepted.bridge.dispose();
   }
 
+  const mismatched = makeBridge({
+    expectedHostUrl,
+    env: { DR_HOST_POC_URL: 'https://127.0.0.1:49214' },
+  });
+  try {
+    assert.deepEqual(await mismatched.ipcMain.invoke('clinic-host-poc:status', trustedEvent), {
+      enabled: true,
+      configured: false,
+      authenticated: false,
+    });
+  } finally {
+    mismatched.bridge.dispose();
+  }
+
   for (const invalidExpectedHostUrl of [
     'http://127.0.0.1:49213',
     'https://192.168.1.10:49213',

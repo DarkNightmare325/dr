@@ -775,10 +775,14 @@ The existing separate tests verified the Electron IPC bridge with a controlled C
 - The test bridge logs in to the separately spawned real HTTPS Host child, which uses the least-privilege `dr_host_runtime` PostgreSQL role and the DPAPI-protected temporary device identity.
 - The test obtains the session and logs out through `clinic-host-poc:login`, `:session` and `:logout` IPC handlers; it verifies the IPC session excludes the access token and confirms in PostgreSQL that the session is revoked.
 - The bridge accepts an optional expected Host origin supplied only by trusted Main-process code. Production Main retains the fixed `https://127.0.0.1:48321` default. The test uses this trusted injection only to match its randomly allocated loopback test port; expected origins that are HTTP, LAN or hostname-based remain invalid.
-- Added a unit test for the exact-origin override contract.
+- Added unit coverage for a matching expected origin, mismatched port and invalid HTTP/LAN/hostname expected origins.
 
 ### 29.2 Verification status
 
 **Implementation committed; owner Windows/PostgreSQL verification pending.** The next `npm run test:postgres:local` should report one additional bridge unit test and execute the end-to-end bridge path in the PostgreSQL integration phase.
 
 The integration uses only temporary Host/client identity files and synthetic Manager credentials in `dr_host_integration_poc`. The persistent `dr_host_poc` database/volume, production SQLite store, installed service, production branch and LAN listener remain outside its scope. This is an IPC harness integration, not a launch of the Electron desktop executable; native Electron packaging/runtime proof remains open.
+
+### 29.3 Pre-test source review correction
+
+Before asking for the owner run, the integration assertion's regular-expression escaping was corrected and the ESM import block was normalized. The exact-origin unit test also now verifies that a renderer-configured Host URL cannot differ from the Main-process expected origin.
