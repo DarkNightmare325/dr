@@ -497,11 +497,6 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     });
     const identityApiAddress = identityApiServer.address();
     const identityApiBase = 'http://127.0.0.1:' + identityApiAddress.port;
-    const managerHeaders = {
-      'content-type': 'application/json',
-      'x-dr-device-id': enrolledDevice.deviceId,
-      authorization: 'Bearer ' + renewedSession.accessToken,
-    };
     try {
       const missingRequestProof = await fetch(identityApiBase + '/api/v1/auth/device-challenge', {
         method: 'POST',
@@ -757,6 +752,14 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       );
       await assert.rejects(
         () => runtimePool.query('SELECT * FROM dr.business_number_counters'),
+        (error) => error.code === '42501',
+      );
+      await assert.rejects(
+        () => runtimePool.query('SELECT * FROM dr.device_request_nonces'),
+        (error) => error.code === '42501',
+      );
+      await assert.rejects(
+        () => runtimePool.query('DELETE FROM dr.device_request_nonces'),
         (error) => error.code === '42501',
       );
     } finally {
