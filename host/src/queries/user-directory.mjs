@@ -11,6 +11,7 @@ import { registerCalendarEventsQuery } from './calendar-events.mjs';
 import { registerAppointmentScheduleQuery } from './appointments.mjs';
 import { registerDoctorPerformanceReportQuery } from './doctor-performance-report.mjs';
 import { registerPayrollStatementQuery } from './payroll-statements.mjs';
+import { registerDoctorCommissionQuery } from './doctor-commission.mjs';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const QUERY_ID = 'user.directory.view';
@@ -122,5 +123,6 @@ export function createCoreQueryRegistry() {
   registerAppointmentScheduleQuery(registry);
   registerDoctorPerformanceReportQuery(registry);
   registerPayrollStatementQuery(registry);
+  registerDoctorCommissionQuery(registry);
   return registry;
 }
