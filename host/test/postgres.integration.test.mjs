@@ -351,6 +351,84 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     assert.notEqual(schemaReadiness.rows[0].patients, null);
     assert.notEqual(schemaReadiness.rows[0].staff_members, null);
 
+    
+    // Exercise the migration-0064 database guards against direct SQL writes.
+    // These fixtures are synthetic and live only in dr_host_integration_poc.
+    const insuranceFixture = {
+      insurerId: randomUUID(),
+      contractId: randomUUID(),
+      termVersionId: randomUUID(),
+      activeTariffVersionId: randomUUID(),
+      activeTariffLineId: randomUUID(),
+      draftTariffVersionId: randomUUID(),
+      draftTariffLineId: randomUUID(),
+    };
+    await pool.query(
+      'INSERT INTO dr.insurers (id, name, normalized_name) VALUES ($1::uuid, $2, $3)',
+      [insuranceFixture.insurerId, 'Migration guard fixture', 'migration guard fixture'],
+    );
+    await pool.query(
+      'INSERT INTO dr.insurance_contracts (id, insurer_id, contract_number, effective_from_jalali, expiry_date_jalali) ' +
+      'VALUES ($1::uuid, $2::uuid, $3, $4::dr.jalali_date, $5::dr.jalali_date)',
+      [insuranceFixture.contractId, insuranceFixture.insurerId, 'MIGRATION-GUARD', '1405-01-01', '1405-12-29'],
+    );
+    await pool.query(
+      'INSERT INTO dr.insurance_contract_term_versions ' +
+      '(id, contract_id, version_number, effective_from_jalali, terms_snapshot, reason) ' +
+      'VALUES ($1::uuid, $2::uuid, 1, $3::dr.jalali_date, $4::jsonb, $5)',
+      [insuranceFixture.termVersionId, insuranceFixture.contractId, '1405-01-01', '{}', 'integration fixture'],
+    );
+    await assert.rejects(
+      () => pool.query(
+        'UPDATE dr.insurance_contract_term_versions SET reason = $2 WHERE id = $1::uuid',
+        [insuranceFixture.termVersionId, 'tampered'],
+      ),
+      (error) => error.code === '55000',
+    );
+    await assert.rejects(
+      () => pool.query(
+        'DELETE FROM dr.insurance_contract_term_versions WHERE id = $1::uuid',
+        [insuranceFixture.termVersionId],
+      ),
+      (error) => error.code === '55000',
+    );
+
+    await pool.query(
+      'INSERT INTO dr.tariff_versions ' +
+      '(id, insurer_id, contract_id, version_label, version_order, effective_from_jalali, status, activated_at_utc) ' +
+      'VALUES ($1::uuid, $2::uuid, $3::uuid, $4, 1, $5::dr.jalali_date, \'active\', clock_timestamp())',
+      [insuranceFixture.activeTariffVersionId, insuranceFixture.insurerId, insuranceFixture.contractId, 'Active fixture', '1405-01-01'],
+    );
+    await pool.query(
+      'INSERT INTO dr.tariff_lines (id, tariff_version_id, tariff_type, service_code, service_name, free_price_rial) ' +
+      'VALUES ($1::uuid, $2::uuid, $3, $4, $5, 1000)',
+      [insuranceFixture.activeTariffLineId, insuranceFixture.activeTariffVersionId, 'general', 'FIX-A', 'Active fixture line'],
+    );
+    await assert.rejects(
+      () => pool.query(
+        'UPDATE dr.tariff_lines SET service_name = $2 WHERE id = $1::uuid',
+        [insuranceFixture.activeTariffLineId, 'Tampered active fixture line'],
+      ),
+      (error) => error.code === '55000',
+    );
+
+    await pool.query(
+      'INSERT INTO dr.tariff_versions ' +
+      '(id, insurer_id, contract_id, version_label, version_order, effective_from_jalali) ' +
+      'VALUES ($1::uuid, $2::uuid, $3::uuid, $4, 2, $5::dr.jalali_date)',
+      [insuranceFixture.draftTariffVersionId, insuranceFixture.insurerId, insuranceFixture.contractId, 'Draft fixture', '1405-01-01'],
+    );
+    await pool.query(
+      'INSERT INTO dr.tariff_lines (id, tariff_version_id, tariff_type, service_code, service_name, free_price_rial) ' +
+      'VALUES ($1::uuid, $2::uuid, $3, $4, $5, 1000)',
+      [insuranceFixture.draftTariffLineId, insuranceFixture.draftTariffVersionId, 'general', 'FIX-D', 'Draft fixture line'],
+    );
+    const editableDraftLine = await pool.query(
+      'UPDATE dr.tariff_lines SET service_name = $2 WHERE id = $1::uuid RETURNING service_name',
+      [insuranceFixture.draftTariffLineId, 'Updated draft fixture line'],
+    );
+    assert.equal(editableDraftLine.rows[0].service_name, 'Updated draft fixture line');
+
     const jalaliProbeYears = [1, 2, 4, 1399, 1400, 1403, 1404, 1405, 1406, 1407, 1408, 1634, 1635, 1636, 3176, 3177];
     const jalaliProbes = [];
     for (const year of jalaliProbeYears) {
