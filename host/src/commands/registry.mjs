@@ -17,6 +17,7 @@ import { registerStaffDirectoryCommand } from './staff-directory.mjs';
 import { registerClinicExpenseCommand } from './clinic-expenses.mjs';
 import { registerUserPermissionEditCommand } from './user-permissions.mjs';
 import { registerUserAccountLifecycleCommands } from './user-account-lifecycle.mjs';
+import { registerUserPasswordCommands } from './user-password.mjs';
 
 export function createCoreCommandRegistry() {
   const registry = new Map();
@@ -39,5 +40,6 @@ export function createCoreCommandRegistry() {
   registerClinicExpenseCommand(registry);
   registerUserPermissionEditCommand(registry);
   registerUserAccountLifecycleCommands(registry);
+  registerUserPasswordCommands(registry);
   return registry;
 }
