@@ -4,16 +4,71 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-function localBackupDate(date) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(date);
-  const values = Object.fromEntries(parts.filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
-  return `${values.year}-${values.month}-${values.day}`;
+const CALENDAR_PARTS_FORMATTERS = new Map();
+
+function getCalendarParts(date, timeZone) {
+  let formatter = CALENDAR_PARTS_FORMATTERS.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    });
+    CALENDAR_PARTS_FORMATTERS.set(timeZone, formatter);
+  }
+  return Object.fromEntries(formatter.formatToParts(date)
+    .filter(part => part.type !== 'literal')
+    .map(part => [part.type, Number(part.value)]));
 }
 
+function localBackupDate(date) {
+  const values = getCalendarParts(date, 'Asia/Tehran');
+  return `${values.year}-${String(values.month).padStart(2, '0')}-${String(values.day).padStart(2, '0')}`;
+}
+
+/** Resolve the next midnight in an IANA timezone, including UTC offset/DST changes. */
+function millisecondsUntilNextCalendarDay(now = new Date(), timeZone = 'Asia/Tehran') {
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
+    throw new TypeError('A valid current Date is required.');
+  }
+  if (typeof timeZone !== 'string' || timeZone.trim() === '') {
+    throw new TypeError('An IANA timezone is required.');
+  }
+  const current = getCalendarParts(now, timeZone);
+  const nextLocalMidnightAsUtc = Date.UTC(current.year, current.month - 1, current.day + 1);
+
+  function offsetAt(instantMs) {
+    const instant = new Date(instantMs);
+    const parts = getCalendarParts(instant, timeZone);
+    const localAsUtc = Date.UTC(parts.year, parts.month - 1, parts.day,
+      parts.hour, parts.minute, parts.second);
+    return localAsUtc - Math.floor(instantMs / 1000) * 1000;
+  }
+
+  let targetInstant = nextLocalMidnightAsUtc - offsetAt(now.getTime());
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const adjusted = nextLocalMidnightAsUtc - offsetAt(targetInstant);
+    if (adjusted === targetInstant) break;
+    targetInstant = adjusted;
+  }
+  const delay = targetInstant - now.getTime();
+  if (!Number.isFinite(delay) || delay <= 0) throw new RangeError('Could not resolve the next calendar-day boundary.');
+  return Math.ceil(delay);
+}
+
+/** Hash large database files with a fixed memory ceiling instead of readFileSync. */
 function sha256(filePath) {
-  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+  const hash = crypto.createHash('sha256');
+  const buffer = Buffer.allocUnsafe(256 * 1024);
+  const descriptor = fs.openSync(filePath, 'r');
+  try {
+    let bytesRead;
+    while ((bytesRead = fs.readSync(descriptor, buffer, 0, buffer.length, null)) > 0) {
+      hash.update(buffer.subarray(0, bytesRead));
+    }
+    return hash.digest('hex');
+  } finally {
+    fs.closeSync(descriptor);
+  }
 }
 
 function createAutomaticBackup({ store, databasePath, keyPath, backupDirectory, now = new Date(), retention = 7 }) {
@@ -72,4 +127,4 @@ function createAutomaticBackup({ store, databasePath, keyPath, backupDirectory, 
   return { created: true, directory: destination, date };
 }
 
-module.exports = { createAutomaticBackup, localBackupDate };
+module.exports = { createAutomaticBackup, localBackupDate, millisecondsUntilNextCalendarDay };

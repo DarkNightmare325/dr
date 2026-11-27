@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { createAutomaticBackup, localBackupDate } = require('./automatic-backups.cjs');
+const { createAutomaticBackup, localBackupDate, millisecondsUntilNextCalendarDay } = require('./automatic-backups.cjs');
 
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'saadat-auto-backup-'));
@@ -26,9 +26,26 @@ test('uses Tehran calendar date for the daily backup slot regardless of Windows 
   assert.equal(localBackupDate(new Date('2026-11-12T20:31:00.000Z')), '2026-11-13');
 });
 
+
+test('daily maintenance timer targets Tehran midnight without waking every 15 minutes', () => {
+  assert.equal(millisecondsUntilNextCalendarDay(new Date('2026-11-12T20:29:00.000Z'), 'Asia/Tehran'), 60_000);
+  assert.equal(millisecondsUntilNextCalendarDay(new Date('2026-11-12T20:30:01.000Z'), 'Asia/Tehran'), 86_399_000);
+});
+
+test('daily maintenance boundary follows daylight-saving offset changes', () => {
+  assert.equal(millisecondsUntilNextCalendarDay(new Date('2026-03-08T06:59:30.000Z'), 'America/New_York'),
+    21 * 60 * 60 * 1000 + 30 * 1000);
+});
+
+test('daily maintenance scheduler rejects invalid dates and timezones', () => {
+  assert.throws(() => millisecondsUntilNextCalendarDay(new Date(Number.NaN)), /valid current Date/);
+  assert.throws(() => millisecondsUntilNextCalendarDay(new Date(), 'Not/A_Timezone'), /time zone|timezone/i);
+});
+
 test('creates an atomic database and protected-key snapshot with integrity manifest', (t) => {
   const f = fixture();
   t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  fs.writeFileSync(f.databasePath, crypto.randomBytes(3 * 1024 * 1024 + 17));
   const now = new Date('2026-11-11T20:45:00.000Z');
   const result = createAutomaticBackup({ ...f, now });
   assert.equal(result.created, true);

@@ -64,7 +64,7 @@ function writeRendererDiagnostic(eventName, detail) {
 
 const Database = require('better-sqlite3-multiple-ciphers');
 const { ClinicSqliteStore, STORAGE_KEYS } = require('./sqlite-store.cjs');
-const { createAutomaticBackup } = require('./automatic-backups.cjs');
+const { createAutomaticBackup, millisecondsUntilNextCalendarDay } = require('./automatic-backups.cjs');
 const { ClinicAuthService, verifyPassword } = require('./auth-service.cjs');
 const { migratePermissionSchema, ACTIVE_PERMISSION_IDS } = require('./permission-migration.cjs');
 const { createEncryptedBackup, createStorageSnapshot } = require('./portable-backup.cjs');
@@ -105,9 +105,12 @@ let supportRecoveryInProgress = false;
 let clinicRecoveryRotationInProgress = false;
 let clinicTransferInProgress = false;
 
+const AUTOMATIC_BACKUP_RETRY_DELAYS_MS = [5 * 60 * 1000, 15 * 60 * 1000, 60 * 60 * 1000];
+
+// Event-driven daily maintenance avoids waking the Electron main process every 15 minutes.
 function runDailyAutomaticBackup() {
-  if (clinicTransferInProgress || clinicRecoveryRotationInProgress || clinicRecoveryEnrollmentRequired ||
-      storageStartupError || !clinicStore || !clinicStore.hasStoredData()) return;
+  if (clinicTransferInProgress || clinicRecoveryRotationInProgress) return true;
+  if (clinicRecoveryEnrollmentRequired || storageStartupError || !clinicStore || !clinicStore.hasStoredData()) return false;
   try {
     const result = createAutomaticBackup({
       store: clinicStore,
@@ -117,9 +120,49 @@ function runDailyAutomaticBackup() {
       retention: 7,
     });
     if (result.created) console.info('Encrypted local clinic backup created for', result.date);
+    return false;
   } catch (error) {
     console.error('Daily encrypted clinic backup was deferred:', error.message);
+    return true;
   }
+}
+
+function scheduleNextAutomaticBackup(retryAttempt = null) {
+  const retrying = Number.isSafeInteger(retryAttempt)
+    && retryAttempt >= 0
+    && retryAttempt < AUTOMATIC_BACKUP_RETRY_DELAYS_MS.length;
+  const delay = retrying
+    ? AUTOMATIC_BACKUP_RETRY_DELAYS_MS[retryAttempt]
+    : millisecondsUntilNextCalendarDay(new Date(), 'Asia/Tehran');
+  automaticBackupTimer = setTimeout(() => {
+    automaticBackupTimer = null;
+    const retryRequired = runDailyAutomaticBackup();
+    if (retryRequired && (!retrying || retryAttempt + 1 < AUTOMATIC_BACKUP_RETRY_DELAYS_MS.length)) {
+      scheduleNextAutomaticBackup(retrying ? retryAttempt + 1 : 0);
+    } else {
+      scheduleNextAutomaticBackup();
+    }
+  }, delay);
+}
+
+function runDailyDeviceSecurityCheck() {
+  if (!deviceSecurity) return;
+  const wasLocked = deviceSecurity.isLocked();
+  const status = deviceSecurity.checkDaily();
+  if (!wasLocked && status.locked) {
+    clinicAuth?.clearAllSessions();
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload();
+  }
+}
+
+function scheduleNextDeviceSecurityCheck() {
+  const localTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const delay = millisecondsUntilNextCalendarDay(new Date(), localTimeZone);
+  deviceSecurityTimer = setTimeout(() => {
+    deviceSecurityTimer = null;
+    runDailyDeviceSecurityCheck();
+    scheduleNextDeviceSecurityCheck();
+  }, delay);
 }
 let clinicStore = null;
 let storageStartupError = null;
@@ -2964,8 +3007,10 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
 
 app.on('before-quit', () => {
   hostPocIdentityBridge.dispose();
-  if (automaticBackupTimer) clearInterval(automaticBackupTimer);
+  if (automaticBackupTimer) clearTimeout(automaticBackupTimer);
+  if (deviceSecurityTimer) clearTimeout(deviceSecurityTimer);
   automaticBackupTimer = null;
+  deviceSecurityTimer = null;
   try { clinicStore?.close(); }
   catch (error) { console.error('SQLite shutdown checkpoint failed:', error); }
 });
@@ -3126,17 +3171,9 @@ if (!hasSingleInstanceLock) {
       console.error('Clinic startup security/storage initialization failed:', error);
     }
     createWindow();
-    runDailyAutomaticBackup();
-    automaticBackupTimer = setInterval(runDailyAutomaticBackup, 15 * 60 * 1000);
-    deviceSecurityTimer = setInterval(() => {
-      if (!deviceSecurity) return;
-      const wasLocked = deviceSecurity.isLocked();
-      const status = deviceSecurity.checkDaily();
-      if (!wasLocked && status.locked) {
-        clinicAuth?.clearAllSessions();
-        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload();
-      }
-    }, 15 * 60 * 1000);
+    const backupRetryRequired = runDailyAutomaticBackup();
+    scheduleNextAutomaticBackup(backupRetryRequired ? 0 : null);
+    scheduleNextDeviceSecurityCheck();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
