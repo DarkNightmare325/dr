@@ -9,6 +9,21 @@ $scriptFiles = @(
   (Join-Path $PSScriptRoot 'install-host-node-runtime.ps1')
 )
 
+$wrapperText = Get-Content -LiteralPath $serviceSource -Raw
+$requiredWrapperMarkers = @(
+  'Environment.SpecialFolder.Windows',
+  'start.EnvironmentVariables["SystemRoot"] = windowsDirectory;',
+  'start.EnvironmentVariables["WINDIR"] = windowsDirectory;',
+  'EnvironmentVariableTarget.Process',
+  'VerifyNodeCsprng(start);',
+  'NODE_CSPRNG_OK'
+)
+foreach ($marker in $requiredWrapperMarkers) {
+  if (-not $wrapperText.Contains($marker)) {
+    throw "Windows Host service wrapper is missing the required child-environment/CSPRNG safeguard: $marker"
+  }
+}
+
 foreach ($path in $scriptFiles) {
   $tokens = $null
   $parseErrors = $null
