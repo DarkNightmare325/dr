@@ -13,6 +13,10 @@ test('finance commands register exact per-user permissions without manager-only 
     assert.equal(registry.get(id).permissionId, id);
     assert.equal(await registry.get(id).assertScope({ actor: { isManager: false } }), true);
   }
+  const reconcile=registry.get('finance.insurer_payment.date.reconcile');
+  assert.equal(reconcile.permissionId,'finance.insurer_payment.date.reconcile');
+  assert.equal(await reconcile.assertScope({actor:{isManager:true}}),true);
+  assert.equal(await reconcile.assertScope({actor:{isManager:false}}),false);
 });
 
 test('treatment posting derives Mode D split from immutable tariff snapshots', async () => {
