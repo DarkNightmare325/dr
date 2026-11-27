@@ -82,7 +82,7 @@ export function registerDoctorCommissionQuery(registry) {
       const payments = await client.query(
         'SELECT p.id::text AS payment_id,p.doctor_staff_id::text AS doctor_staff_id,p.doctor_name_snapshot,' +
         'p.period_key,p.payment_date_jalali::text AS payment_date_jalali,p.amount_rial::text AS amount_rial,' +
-        'p.method_code,p.reference,COALESCE(sum(CASE WHEN a.reverses_allocation_id IS NULL ' +
+        'p.payment_model,p.reversal_reason,p.method_code,p.reference,COALESCE(sum(CASE WHEN a.reverses_allocation_id IS NULL ' +
         'THEN a.allocated_amount_rial ELSE -a.allocated_amount_rial END),0)::text AS allocated_amount_rial ' +
         'FROM dr.doctor_commission_payments p LEFT JOIN dr.doctor_commission_payment_allocations a ON a.payment_id=p.id ' +
         'WHERE ($1::uuid IS NULL OR p.doctor_staff_id=$1::uuid) AND ($2::text IS NULL OR p.period_key=$2) ' +
@@ -108,7 +108,8 @@ export function registerDoctorCommissionQuery(registry) {
         })),
         payments:payments.rows.map((r)=>({
           paymentId:r.payment_id,doctorStaffId:r.doctor_staff_id,doctorName:r.doctor_name_snapshot,
-          periodKey:r.period_key,paymentDateJalali:r.payment_date_jalali,amountRial:r.amount_rial,
+          paymentModel:r.payment_model,reversalReason:r.reversal_reason,periodKey:r.period_key,
+          paymentDateJalali:r.payment_date_jalali,amountRial:r.amount_rial,
           allocatedAmountRial:r.allocated_amount_rial,method:r.method_code,reference:r.reference,
         })),
         nextCursor:result.rows.length>page.limit&&visible.length?encodeCursor(visible[visible.length-1]):null,
