@@ -18,11 +18,11 @@ A check mark is never awarded for a document alone where the item requires worki
 
 - Implementation branch: `implementation/postgresql-host-poc-20261127`
 - Last owner-verified test baseline: `65a66da70f0b3e49502f6182fb21c0b038024740`
-- Current implementation head: patient migration SQL correction and regression guard `65a66da70f0b3e49502f6182fb21c0b038024740` (owner PostgreSQL 18 validation PASSED on 2026-11-27)
+- Current implementation head: signed typed command route + first patient-create command `4d50f8d3387389feea8725a9348082c2f979abf8` (owner validation pending)
 - Checklist closure: **23 / 60 items verified (38%)**
 - In progress: **3 items**
 - Not started: **34 items**
-- The patient-directory read slice in item 34 is now owner-validated, but item 34 remains IN PROGRESS because patient create/edit commands, transactional file-number allocation, full profile workflows and SQLite data migration remain open.
+- The patient-directory read slice in item 34 is owner-validated. The first Manager-scoped create command and transactional file-number allocation are now implemented but not yet owner-validated; patient edit, complete profile workflows and SQLite data migration remain open.
 - The percentage is the count of checklist deliverables closed, with each line counted once. It is not an effort-weighted estimate and does **not** mean the product is 35% sale-ready. Business modules, migration, installer and final acceptance are still outstanding.
 
 ## A. PostgreSQL and Host foundation
@@ -72,7 +72,7 @@ A check mark is never awarded for a document alone where the item requires worki
 ## E. Clinic business domains
 
 - [ ] **33.** Approved relational DDL for all operational clinic domains is implemented; no whole-record JSON/JSONB business storage and no pre-seeded insurers/tariffs.
-- [~] **34.** Patient-directory query is registered under its exact assignable permission; the permission authorizes the bounded directory projection without an extra Manager-only role ceiling. The relational patient table enforces required normalized 10-digit unique national ID and unique positive file number. **Owner PostgreSQL 18 validation of migrations 0001–0009, constraints, Runtime column grants and signed HTTPS directory query PASSED on 2026-11-27.** Patient create/edit commands, transactional file-number allocation, full SQLite data migration and complete patient profile workflows remain open.
+- [~] **34.** Patient-directory query is registered under its exact assignable permission; the permission authorizes the bounded directory projection without an extra Manager-only role ceiling. The relational patient table enforces required normalized 10-digit unique national ID and unique positive file number. **Owner PostgreSQL 18 validation of migrations 0001–0009, constraints, Runtime column grants and signed HTTPS directory query PASSED on 2026-11-27.** The first Manager-scoped `patient.profile.create` command, signed command route, idempotency/audit transaction, Jalali registration date and atomic counter allocator are implemented; migration 0010 limits Runtime INSERT to approved columns. This new write batch awaits owner PostgreSQL 18 validation. Patient edit, ordinary-user resource scopes, full profile workflows and SQLite data migration remain open.
 - [ ] **35.** Appointments, edits/cancellations, follow-ups, patient linking, Jalali calendar and clinic workday/holiday rules are implemented.
 - [ ] **36.** Insurers, contracts, tariff versions/lines, ordering, activation/deactivation and contract expiry rules are implemented without hard-coded insurer/tariff data.
 - [ ] **37.** Treatment modes A/B/C/D, immutable financial snapshots, corrections and non-overridable Mode D confidentiality are implemented.
