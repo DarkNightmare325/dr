@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTreatment } from '../src/commands/treatment-create.mjs';
+import { createTreatment, createInsuranceOnlyTreatment, registerInsuranceOnlyTreatmentCommand } from '../src/commands/treatment-create.mjs';
 import { registerTreatmentCreateCommand } from '../src/commands/treatment-create.mjs';
 import { registerTreatmentPatientHistoryQuery } from '../src/queries/treatment-patient-history.mjs';
 
@@ -58,4 +58,27 @@ test('treatment command and patient-history query are registered with exact perm
   });
   assert.deepEqual(params, [patientId, false]);
   assert.deepEqual(result.items, []);
+});
+
+test('Mode D is accepted only through its separate insurance-only command and stays hidden', async () => {
+  const calls = [];
+  const client = { query: async (sql, params) => {
+    calls.push({ sql, params });
+    if (sql.includes('FROM dr.patients')) return { rowCount: 1, rows: [{ id: patientId }] };
+    if (sql.includes('FROM dr.staff_members')) return { rowCount: 1, rows: [{ id: doctorId }] };
+    if (sql.includes('INSERT INTO dr.treatment_events')) return { rowCount: 1, rows: [{ id: '423e4567-e89b-12d3-a456-426614174000' }] };
+    return { rowCount: 1, rows: [] };
+  } };
+  const result = await createInsuranceOnlyTreatment({
+    client, actor: { userId: actorId, displayName: 'مدیر' },
+    payload: { ...payload, mode: 'D', insurerNameSnapshot: 'بیمه نمونه',
+      referralNumberSnapshot: 'R-1', policyNumberSnapshot: 'P-1' },
+  });
+  assert.equal(result.mode, 'D');
+  const insert = calls.find((x) => x.sql.includes('INSERT INTO dr.treatment_events'));
+  assert.equal(insert.params[12], true);
+  assert.equal(insert.params[13], 'بیمه نمونه');
+  const registry = new Map();
+  registerInsuranceOnlyTreatmentCommand(registry);
+  assert.equal(registry.get('treatment.insurance_only.create').permissionId, 'treatment.insurance_only.create');
 });

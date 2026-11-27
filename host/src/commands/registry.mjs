@@ -5,6 +5,7 @@ import { registerPatientMedicalHistoryCommand } from './patient-medical-history.
 import { registerPatientDentalChartCommand } from './patient-dental-chart.mjs';
 import { registerTreatmentCreateCommand } from './treatment-create.mjs';
 import { registerTreatmentClinicalEditCommand } from './treatment-clinical-edit.mjs';
+import { registerInsuranceOnlyTreatmentCommand } from './treatment-create.mjs';
 
 export function createCoreCommandRegistry() {
   const registry = new Map();
@@ -15,5 +16,6 @@ export function createCoreCommandRegistry() {
   registerPatientDentalChartCommand(registry);
   registerTreatmentCreateCommand(registry);
   registerTreatmentClinicalEditCommand(registry);
+  registerInsuranceOnlyTreatmentCommand(registry);
   return registry;
 }

@@ -17,7 +17,8 @@ function normalize(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)
     || Object.getPrototypeOf(payload) !== Object.prototype) fail('INVALID_TREATMENT_PAYLOAD');
   const allowed = ['patientId', 'doctorStaffId', 'assistantStaffId', 'serviceCode',
-    'serviceName', 'serviceDateJalali', 'localTime', 'mode', 'clinicalNotes', 'surfaces'];
+    'serviceName', 'serviceDateJalali', 'localTime', 'mode', 'clinicalNotes', 'surfaces',
+    'insurerNameSnapshot', 'referralNumberSnapshot', 'policyNumberSnapshot', 'referralExpirySnapshot'];
   if (Object.keys(payload).some((key) => !allowed.includes(key))) fail('UNEXPECTED_TREATMENT_FIELD');
   for (const key of ['patientId', 'doctorStaffId']) {
     if (typeof payload[key] !== 'string' || !UUID.test(payload[key])) fail('INVALID_' + key.replace(/[A-Z]/g, (x) => '_' + x).toUpperCase());
@@ -29,7 +30,7 @@ function normalize(payload) {
   if (typeof payload.serviceDateJalali !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(payload.serviceDateJalali)) fail('INVALID_JALALI_DATE');
   if (payload.localTime !== undefined && payload.localTime !== null
     && (typeof payload.localTime !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(payload.localTime))) fail('INVALID_LOCAL_TIME');
-  if (!['A', 'B', 'C'].includes(payload.mode)) fail('INVALID_TREATMENT_MODE');
+  if (!['A', 'B', 'C', 'D'].includes(payload.mode)) fail('INVALID_TREATMENT_MODE');
   if (payload.clinicalNotes !== undefined && payload.clinicalNotes !== null
     && (typeof payload.clinicalNotes !== 'string' || payload.clinicalNotes.length > 8000
       || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(payload.clinicalNotes))) fail('INVALID_CLINICAL_NOTES');
@@ -53,11 +54,21 @@ function normalize(payload) {
     serviceCode: payload.serviceCode.trim(), serviceName: payload.serviceName.trim(),
     serviceDateJalali: payload.serviceDateJalali, localTime: payload.localTime ?? null,
     mode: payload.mode, clinicalNotes: payload.clinicalNotes?.trim() || null, surfaces: cleanSurfaces,
+    insurerNameSnapshot: payload.insurerNameSnapshot, referralNumberSnapshot: payload.referralNumberSnapshot,
+    policyNumberSnapshot: payload.policyNumberSnapshot, referralExpirySnapshot: payload.referralExpirySnapshot,
   };
 }
 
-export async function createTreatment({ client, actor, payload }) {
+async function persistTreatment({ client, actor, payload, insuranceOnly = false }) {
   const value = normalize(payload);
+  if (insuranceOnly) {
+    for (const [field, valueText] of [['insurerNameSnapshot', value.insurerNameSnapshot], ['referralNumberSnapshot', value.referralNumberSnapshot], ['policyNumberSnapshot', value.policyNumberSnapshot]]) {
+      if (typeof valueText !== 'string' || valueText.trim().length < 1 || valueText.trim().length > 160) fail('INSURANCE_SNAPSHOT_REQUIRED');
+    }
+    if (value.mode !== 'D') fail('INSURANCE_ONLY_MODE_REQUIRED');
+    if (value.referralExpirySnapshot !== undefined && value.referralExpirySnapshot !== null
+      && (typeof value.referralExpirySnapshot !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value.referralExpirySnapshot))) fail('INVALID_REFERRAL_EXPIRY');
+  } else if (value.mode === 'D') fail('MODE_D_REQUIRES_DEDICATED_COMMAND');
   const patient = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR SHARE', [value.patientId]);
   if (patient.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
   const doctor = await client.query(
@@ -82,7 +93,11 @@ export async function createTreatment({ client, actor, payload }) {
     'RETURNING id::text AS id',
     [treatmentId, value.patientId, value.doctorStaffId, value.assistantStaffId,
       value.serviceCode, value.serviceName, value.serviceDateJalali, value.localTime,
-      value.mode, value.clinicalNotes, actor.userId, actor.displayName],
+      value.mode, value.clinicalNotes, actor.userId, actor.displayName, insuranceOnly,
+      insuranceOnly ? value.insurerNameSnapshot.trim() : null,
+      insuranceOnly ? value.referralNumberSnapshot.trim() : null,
+      insuranceOnly ? value.policyNumberSnapshot.trim() : null,
+      insuranceOnly ? (value.referralExpirySnapshot ?? null) : null],
   );
   if (value.surfaces.length) {
     await client.query(
@@ -102,8 +117,11 @@ export async function createTreatment({ client, actor, payload }) {
       value.assistantStaffId, value.serviceDateJalali, value.localTime, value.clinicalNotes,
       actor.userId, 'ثبت اولیه درمان'],
   );
-  return { entityId: created.rows[0].id, patientId: value.patientId, status: 'performed' };
+  return { entityId: created.rows[0].id, patientId: value.patientId, status: 'performed', mode: value.mode };
 }
+
+export async function createTreatment(context) { return persistTreatment(context); }
+export async function createInsuranceOnlyTreatment(context) { return persistTreatment({ ...context, insuranceOnly: true }); }
 
 export function registerTreatmentCreateCommand(registry) {
   if (!(registry instanceof Map) || registry.has(COMMAND_ID)) throw new TypeError('Treatment command registry collision.');
@@ -111,6 +129,17 @@ export function registerTreatmentCreateCommand(registry) {
     permissionId: COMMAND_ID, entityType: 'treatment', resource: 'treatment',
     maxExecutionMs: 7000, assertScope: async ({ actor }) => actor?.isManager === true,
     operation: createTreatment,
+  }));
+  return registry;
+}
+
+export function registerInsuranceOnlyTreatmentCommand(registry) {
+  const commandId = 'treatment.insurance_only.create';
+  if (!(registry instanceof Map) || registry.has(commandId)) throw new TypeError('Insurance-only treatment registry collision.');
+  registry.set(commandId, Object.freeze({
+    permissionId: commandId, entityType: 'treatment', resource: 'treatment',
+    maxExecutionMs: 7000, assertScope: async ({ actor }) => actor?.isManager === true,
+    operation: createInsuranceOnlyTreatment,
   }));
   return registry;
 }
