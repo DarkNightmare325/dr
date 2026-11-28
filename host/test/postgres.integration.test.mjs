@@ -1686,6 +1686,21 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       'VALUES ($1, $2, TRUE, $3)',
       ['patient.profile.create', 'Create a patient profile through the Host command', 'v0.3'],
     );
+    await pool.query(
+      'INSERT INTO dr.permission_catalogue (permission_id, description, assignable, catalogue_version) ' +
+      'VALUES ($1, $2, TRUE, $3)',
+      ['patient.form_options.view', 'Read active patient profile form options', 'v1.0'],
+    );
+    await pool.query(
+      'INSERT INTO dr.permission_catalogue (permission_id, description, assignable, catalogue_version) ' +
+      'VALUES ($1, $2, FALSE, $3)',
+      ['clinic.options.add', 'Manager-only patient form option creation', 'v1.0'],
+    );
+    await pool.query(
+      'INSERT INTO dr.permission_catalogue (permission_id, description, assignable, catalogue_version) ' +
+      'VALUES ($1, $2, FALSE, $3)',
+      ['clinic.options.edit', 'Manager-only patient form option editing', 'v1.0'],
+    );
     const firstPatientId = randomUUID();
     const secondPatientId = randomUUID();
     await pool.query(
