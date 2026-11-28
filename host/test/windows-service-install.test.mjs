@@ -101,6 +101,21 @@ test('Host service upgrade stages a complete version and retains rollback materi
   assert.equal(upgrade.includes('TRUNCATE TABLE'), false);
 });
 
+test('failed Host service upgrades print bounded startup diagnostics before rollback', async () => {
+  const upgrade = await read('scripts/upgrade-host-service.ps1');
+  const catchOffset = upgrade.indexOf('  $upgradeError = $_');
+  const diagnosticsOffset = upgrade.indexOf('  Show-HostUpgradeDiagnostics', catchOffset);
+  const rollbackOffset = upgrade.indexOf('if ($oldMoved', catchOffset);
+
+  assert.ok(catchOffset >= 0);
+  assert.ok(diagnosticsOffset > catchOffset && diagnosticsOffset < rollbackOffset);
+  assert.ok(upgrade.includes("service-bootstrap.log"));
+  assert.ok(upgrade.includes("host-service.log"));
+  assert.ok(upgrade.includes("-Tail 40"));
+  assert.ok(upgrade.includes("<redacted>"));
+  assert.ok(upgrade.includes("Bearer <redacted>"));
+});
+
 test('Host service uninstall waits for SCM deletion and preserves protected state', async () => {
   const uninstall = await read('scripts/uninstall-host-service.ps1');
   assert.ok(uninstall.includes('sc query $serviceName'));

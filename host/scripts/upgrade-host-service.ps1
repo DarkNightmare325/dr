@@ -24,6 +24,31 @@ function Assert-NativeSuccess([string]$Operation) {
   if ($LASTEXITCODE -ne 0) { throw "$Operation failed with exit code $LASTEXITCODE." }
 }
 
+function Show-HostUpgradeDiagnostics {
+  Write-Host ''
+  Write-Host '--- HOST SERVICE STARTUP DIAGNOSTICS (last 40 lines; secret-like values redacted) ---'
+  $logFiles = @(
+    (Join-Path $logDirectory 'service-bootstrap.log'),
+    (Join-Path $logDirectory 'host-service.log')
+  )
+  $secretPattern = '(?i)(["'']?(?:password|passphrase|token|secret|authorization|pgpassword)["'']?\s*[:=]\s*["'']?)[^"'',;\s}]+'
+  foreach ($logPath in $logFiles) {
+    if (-not (Test-Path -LiteralPath $logPath -PathType Leaf)) { continue }
+    Write-Host ("--- " + [IO.Path]::GetFileName($logPath) + " ---")
+    try {
+      Get-Content -LiteralPath $logPath -Tail 40 -ErrorAction Stop | ForEach-Object {
+        $safeLine = [string]$_
+        $safeLine = [regex]::Replace($safeLine, $secretPattern, '$1<redacted>')
+        $safeLine = [regex]::Replace($safeLine, '(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*', 'Bearer <redacted>')
+        Write-Host $safeLine
+      }
+    }
+    catch {
+      Write-Host ("[diagnostic log unavailable: " + $_.Exception.GetType().Name + "]")
+    }
+  }
+}
+
 function Read-ProtectedServiceConfiguration([string]$Path) {
   if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "The protected Host service configuration is missing: $Path" }
   Add-Type -AssemblyName System.Security
@@ -242,6 +267,7 @@ try {
 }
 catch {
   $upgradeError = $_
+  Show-HostUpgradeDiagnostics
   if ($oldMoved -and (Test-Path -LiteralPath $backupRoot -PathType Container)) {
     try {
       Stop-HostService

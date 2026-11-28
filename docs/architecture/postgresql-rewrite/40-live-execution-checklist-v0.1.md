@@ -390,3 +390,11 @@ The owner ran `npm run test:postgres:local` successfully on Windows:
 - The runner confirmed `dr_host_integration_poc` on loopback. Only its `dr` and `dr_meta` schemas were reset; production SQLite data, persistent `dr_host_poc`, installed Host service and clinic data were not modified.
 
 **Checklist effect:** item 44 is VERIFIED. Totals are now 25/60 verified (42%), 12 in progress, and 23 not started. Items 09, 24–26, 31, 34–35, 41–43, 55 and 57 remain open.
+
+## Host service upgrade diagnostics hardening — 2026-11-28 (Windows retest pending)
+
+- `host/scripts/upgrade-host-service.ps1` now prints the last 40 lines of the service bootstrap and Host logs when an upgrade fails, before automatic binary rollback. Secret-like key/value fields and Bearer values are redacted in the displayed diagnostics.
+- `host/test/windows-service-install.test.mjs` adds a regression assertion that diagnostics are bounded, include both log sources, redact credential-shaped values, and run before rollback.
+- This is diagnostic hardening, **not** a fix for the previously observed normal-upgrade startup failure. Checklist item 09 remains IN PROGRESS until the targeted regression test passes and a normal Windows upgrade reaches pinned HTTPS/PostgreSQL readiness.
+- No Windows service, PostgreSQL database, DPAPI configuration, TLS identity, or clinic data was touched by this repository change. The new test has not been executed in this environment.
+
