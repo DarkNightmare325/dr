@@ -59,7 +59,7 @@ function Read-ProtectedServiceConfiguration([string]$Path) {
     $lines = $plainText -split '\r?\n' | Where-Object { $_ -ne '' }
     $versionTwo = $lines.Count -gt 0 -and $lines[0] -eq 'version=2'
     $baseRequired = @('nodeExePath','hostDirectory','hostTlsIdentityFile','logDirectory','pgHost','pgPort','pgDatabase','pgUser','pgPassword','hostPort')
-    $lanRequired = @('hostBindAddress','hostTlsServerName','hostLanEnabled')
+    $lanRequired = @('hostBindAddress','hostTlsServerName','hostLanEnabled','hostAllowedClientSubnet')
     $required = if ($versionTwo) { $baseRequired + $lanRequired } else { $baseRequired }
     $expectedVersion = if ($versionTwo) { 'version=2' } else { 'version=1' }
     if ($lines.Count -ne ($required.Count + 1) -or $lines[0] -ne $expectedVersion) {
@@ -82,6 +82,7 @@ function Read-ProtectedServiceConfiguration([string]$Path) {
       $values['hostBindAddress'] = '127.0.0.1'
       $values['hostTlsServerName'] = '127.0.0.1'
       $values['hostLanEnabled'] = '0'
+      $values['hostAllowedClientSubnet'] = 'none'
     }
     return $values
   }
@@ -182,9 +183,10 @@ if ([IO.Path]::GetFullPath($config.hostDirectory).TrimEnd('\') -ne [IO.Path]::Ge
     $config.hostPort -ne '48321' -or $config.pgDatabase -eq 'dr_host_integration_poc' -or
     ($config.pgDatabase -notlike '*_poc' -and $config.pgDatabase -notlike '*_test') -or
     ($config.hostLanEnabled -notin @('0','1')) -or
-    ($config.hostLanEnabled -eq '0' -and ($config.hostBindAddress -ne '127.0.0.1' -or $config.hostTlsServerName -ne '127.0.0.1')) -or
+    ($config.hostLanEnabled -eq '0' -and ($config.hostBindAddress -ne '127.0.0.1' -or $config.hostTlsServerName -ne '127.0.0.1' -or $config.hostAllowedClientSubnet -ne 'none')) -or
     ($config.hostLanEnabled -eq '1' -and (
       $config.hostBindAddress -ne '0.0.0.0' -or
+      -not (Test-CanonicalPrivateIpv4Cidr $config.hostAllowedClientSubnet) -or
       [string]::IsNullOrWhiteSpace($config.hostTlsServerName) -or
       $config.hostTlsServerName -match '[:/\\\s]' -or
       $config.hostTlsServerName -match '^(?i:localhost)([.]|$)' -or
@@ -196,6 +198,10 @@ if ([IO.Path]::GetFullPath($config.hostDirectory).TrimEnd('\') -ne [IO.Path]::Ge
 }
 $config['pgPassword'] = $null
 $config = $null
+if ($config.hostLanEnabled -eq '1') {
+  . (Join-Path $PSScriptRoot 'host-firewall-policy.ps1')
+  Assert-HostLanFirewallPolicy -NodePath $config.nodeExePath -HostPort $config.hostPort -AllowedClientSubnet $config.hostAllowedClientSubnet
+}
 $originalService = Get-Service -Name $serviceName -ErrorAction Stop
 $originalServiceWasRunning = $originalService.Status -eq 'Running'
 if ($TestForceReadinessFailureAfterSwap -and -not $originalServiceWasRunning) {

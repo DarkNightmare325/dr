@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -19,7 +20,7 @@ internal sealed class HostServiceConfiguration
         "pgHost", "pgPort", "pgDatabase", "pgUser", "pgPassword", "hostPort"
     };
     private static readonly string[] LanKeys = new string[] {
-        "hostBindAddress", "hostTlsServerName", "hostLanEnabled"
+        "hostBindAddress", "hostTlsServerName", "hostLanEnabled", "hostAllowedClientSubnet"
     };
 
     public string NodeExePath;
@@ -35,6 +36,7 @@ internal sealed class HostServiceConfiguration
     public string HostBindAddress;
     public string HostTlsServerName;
     public string HostLanEnabled;
+    public string HostAllowedClientSubnet;
 
     private static bool IsPrivateIpv4(string value)
     {
@@ -47,6 +49,31 @@ internal sealed class HostServiceConfiguration
         return bytes[0] == 10
             || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
             || (bytes[0] == 192 && bytes[1] == 168);
+    }
+
+    private static bool IsCanonicalPrivateSubnet(string value)
+    {
+        if (String.IsNullOrWhiteSpace(value)) return false;
+        string[] pieces = value.Split('/');
+        if (pieces.Length != 2) return false;
+        IPAddress address;
+        int prefix;
+        if (!IPAddress.TryParse(pieces[0], out address)
+            || address.AddressFamily != AddressFamily.InterNetwork
+            || address.ToString() != pieces[0]
+            || !IsPrivateIpv4(pieces[0])
+            || !Int32.TryParse(pieces[1], NumberStyles.None, CultureInfo.InvariantCulture, out prefix)
+            || prefix < 16 || prefix > 32
+            || prefix.ToString(CultureInfo.InvariantCulture) != pieces[1])
+            return false;
+        byte[] bytes = address.GetAddressBytes();
+        for (int bit = prefix; bit < 32; bit++)
+        {
+            int byteIndex = bit / 8;
+            int mask = 1 << (7 - (bit % 8));
+            if ((bytes[byteIndex] & mask) != 0) return false;
+        }
+        return true;
     }
 
     private static bool IsValidLanServerName(string value)
@@ -115,6 +142,7 @@ internal sealed class HostServiceConfiguration
         config.HostBindAddress = versionTwo ? values["hostBindAddress"] : "127.0.0.1";
         config.HostTlsServerName = versionTwo ? values["hostTlsServerName"] : "127.0.0.1";
         config.HostLanEnabled = versionTwo ? values["hostLanEnabled"] : "0";
+        config.HostAllowedClientSubnet = versionTwo ? values["hostAllowedClientSubnet"] : "none";
 
         if (config.HostLanEnabled == "1")
         {
@@ -122,10 +150,13 @@ internal sealed class HostServiceConfiguration
                 throw new InvalidDataException("LAN Host bind address must be 0.0.0.0 or a private IPv4 address.");
             if (!IsValidLanServerName(config.HostTlsServerName))
                 throw new InvalidDataException("LAN Host TLS server name must be a non-loopback DNS name or private IPv4 address.");
+            if (!IsCanonicalPrivateSubnet(config.HostAllowedClientSubnet))
+                throw new InvalidDataException("LAN Host configuration must contain one canonical RFC1918 client subnet.");
         }
         else if (config.HostLanEnabled != "0"
             || config.HostBindAddress != "127.0.0.1"
-            || config.HostTlsServerName != "127.0.0.1")
+            || config.HostTlsServerName != "127.0.0.1"
+            || config.HostAllowedClientSubnet != "none")
         {
             throw new InvalidDataException("Loopback-only Host service configuration contains inconsistent LAN settings.");
         }

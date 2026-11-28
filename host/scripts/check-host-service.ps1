@@ -7,6 +7,7 @@ $scriptFiles = @(
   (Join-Path $PSScriptRoot 'uninstall-host-service.ps1'),
   (Join-Path $PSScriptRoot 'repair-host-service.ps1'),
   (Join-Path $PSScriptRoot 'upgrade-host-service.ps1'),
+  (Join-Path $PSScriptRoot 'host-firewall-policy.ps1'),
   (Join-Path $PSScriptRoot 'install-host-node-runtime.ps1'),
   (Join-Path $PSScriptRoot 'test-postgres-local.ps1'),
   (Join-Path $PSScriptRoot 'install-host-preview.ps1'),
@@ -26,6 +27,7 @@ foreach ($marker in @(
   'hostBindAddress = $hostBindAddress',
   'hostTlsServerName = $hostTlsServerName',
   'hostLanEnabled = $hostLanEnabled',
+  'hostAllowedClientSubnet = $hostAllowedClientSubnet',
   'RemoteAddress = $AllowedClientSubnet',
   "Profile = @('Domain', 'Private')",
   'Program = $runtimeNode',
@@ -56,7 +58,7 @@ if (-not $allowRuleText.Contains("Action = 'Allow'") -or
   throw 'The Host LAN firewall policy must allow only Domain/Private profiles and explicitly block Public.'
 }
 $upgradeText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'upgrade-host-service.ps1') -Raw
-foreach ($marker in @('Host POC.stage-', 'Host POC.previous-', 'HOST_SERVICE_UPGRADED_AND_READY', 'HOST_SERVICE_UPGRADE_ROLLED_BACK', 'host-preview-healthcheck.mjs', 'service-config.dpapi')) {
+foreach ($marker in @('Host POC.stage-', 'Host POC.previous-', 'HOST_SERVICE_UPGRADED_AND_READY', 'HOST_SERVICE_UPGRADE_ROLLED_BACK', 'host-preview-healthcheck.mjs', 'service-config.dpapi', 'Assert-HostLanFirewallPolicy', 'hostAllowedClientSubnet')) {
   if (-not $upgradeText.Contains($marker)) { throw "The Host upgrade/rollback flow is missing a required safety marker: $marker" }
 }
 $wrapperText = Get-Content -LiteralPath $serviceSource -Raw
@@ -77,6 +79,7 @@ $requiredWrapperMarkers = @(
   '_configuration.HostBindAddress',
   'HostLanEnabled == "1"',
   'versionTwo ? values["hostBindAddress"] : "127.0.0.1"',
+  'IsCanonicalPrivateSubnet(config.HostAllowedClientSubnet)',
   'address.ToString() != value',
   'value.StartsWith("localhost.", StringComparison.OrdinalIgnoreCase)'
 )

@@ -62,7 +62,7 @@ For the Windows service POC, a separate explicit opt-in installer mode can bind 
 .\scripts\install-host-service.ps1 -EnableLan -HostServerName 'clinic-host.lan' -AllowedClientSubnet '192.168.10.0/24'
 ```
 
-The installer validates the DNS/IP identity and subnet, provisions that name into the TLS certificate SAN, and persists the bind/name/LAN flag in a versioned DPAPI LocalMachine-protected service config. It creates an Allow firewall rule for the Host Node executable on TCP 48321, scoped to the supplied RFC1918 subnet and Domain/Private profiles, plus an explicit Block rule for that executable/port on the Public profile. The default installation remains loopback-only and creates no firewall rules. Existing v1 protected service configurations continue to load as loopback-only.
+The installer validates the DNS/IP identity and subnet, provisions that name into the TLS certificate SAN, and persists the bind/name/LAN flag and exact allowed client CIDR in a versioned DPAPI LocalMachine-protected service config. The upgrade path re-reads that protected CIDR and refuses to proceed unless both firewall rules still have the exact expected program, port, address scope and profiles. It creates an Allow firewall rule for the Host Node executable on TCP 48321, scoped to the supplied RFC1918 subnet and Domain/Private profiles, plus an explicit Block rule for that executable/port on the Public profile. The default installation remains loopback-only and creates no firewall rules. Existing v1 protected service configurations continue to load as loopback-only.
 
 A remote Electron Client must be explicitly enabled and given the matching trust bundle:
 

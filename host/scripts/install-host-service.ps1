@@ -21,6 +21,7 @@ $firewallPublicBlockRuleName = 'DR Clinic Host POC HTTPS Public Block'
 $hostBindAddress = '127.0.0.1'
 $hostTlsServerName = '127.0.0.1'
 $hostLanEnabled = '0'
+$hostAllowedClientSubnet = 'none'
 $createdFirewallRuleNames = @()
 $repoHostDirectory = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $installRoot = Join-Path $env:ProgramFiles 'DR Clinic\Host POC'
@@ -155,6 +156,7 @@ if ($EnableLan) {
   $hostBindAddress = '0.0.0.0'
   $hostTlsServerName = $HostServerName.ToLowerInvariant()
   $hostLanEnabled = '1'
+  $hostAllowedClientSubnet = $AllowedClientSubnet
 }
 elseif (-not [string]::IsNullOrWhiteSpace($HostServerName) -or -not [string]::IsNullOrWhiteSpace($AllowedClientSubnet)) {
   throw 'HostServerName and AllowedClientSubnet are accepted only together with -EnableLan.'
@@ -343,6 +345,7 @@ try {
     hostBindAddress = $hostBindAddress
     hostTlsServerName = $hostTlsServerName
     hostLanEnabled = $hostLanEnabled
+    hostAllowedClientSubnet = $hostAllowedClientSubnet
   }
   $lines = @('version=2')
   foreach ($key in $configuration.Keys) {

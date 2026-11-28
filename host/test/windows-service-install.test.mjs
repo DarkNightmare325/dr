@@ -90,6 +90,7 @@ test('Windows service keeps loopback legacy configs safe and scopes opt-in LAN t
   assert.ok(installer.includes("hostBindAddress = $hostBindAddress"));
   assert.ok(installer.includes("hostTlsServerName = $hostTlsServerName"));
   assert.ok(installer.includes("hostLanEnabled = $hostLanEnabled"));
+  assert.ok(installer.includes("hostAllowedClientSubnet = $hostAllowedClientSubnet"));
   assert.ok(installer.includes("Profile = @('Domain', 'Private')"));
   assert.ok(installer.includes("Action = 'Allow'"));
   assert.ok(installer.includes('RemoteAddress = $AllowedClientSubnet'));
@@ -100,7 +101,8 @@ test('Windows service keeps loopback legacy configs safe and scopes opt-in LAN t
 
   assert.ok(service.includes('version=1'));
   assert.ok(service.includes('version=2'));
-  assert.ok(service.includes('"hostBindAddress", "hostTlsServerName", "hostLanEnabled"'));
+  assert.ok(service.includes('"hostBindAddress", "hostTlsServerName", "hostLanEnabled", "hostAllowedClientSubnet"'));
+  assert.ok(service.includes('IsCanonicalPrivateSubnet(config.HostAllowedClientSubnet)'));
   assert.ok(service.includes('DR_HOST_LAN_ENABLED'));
   assert.ok(service.includes('_configuration.HostBindAddress'));
   assert.ok(service.includes('Loopback-only Host service configuration contains inconsistent LAN settings.'));
@@ -113,6 +115,8 @@ test('Windows service keeps loopback legacy configs safe and scopes opt-in LAN t
   const healthcheck = await read('scripts/host-preview-healthcheck.mjs');
   assert.ok(upgrade.includes("$versionTwo = $lines.Count -gt 0 -and $lines[0] -eq 'version=2'"));
   assert.ok(upgrade.includes("$values['hostLanEnabled'] = '0'"));
+  assert.ok(upgrade.includes("$values['hostAllowedClientSubnet'] = 'none'"));
+  assert.ok(upgrade.includes('Assert-HostLanFirewallPolicy'));
   assert.ok(upgrade.includes("$config.hostLanEnabled -eq '1' -and ("));
   assert.ok(upgrade.includes("$config.hostTlsServerName -match '^(?i:localhost)([.]|$)'"));
   assert.ok(upgrade.includes("$config.hostTlsServerName -notmatch"));
