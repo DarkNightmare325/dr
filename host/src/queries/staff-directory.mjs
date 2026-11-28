@@ -7,7 +7,7 @@ export function registerStaffDirectoryQuery(registry){
  if(!(registry instanceof Map)||registry.has(id))throw new TypeError('Staff directory query registry collision.');
  registry.set(id,Object.freeze({
   permissionId:id,resource:'staff_directory',maxExecutionMs:5000,
-  assertScope:async({client,actor})=>hasAnyStaffResourceScope(client,actor)||hasAnyDoctorResourceScope(client,actor),
+  assertScope:async({client,actor})=>(await hasAnyStaffResourceScope(client,actor))||(await hasAnyDoctorResourceScope(client,actor)),
   query:async({client,actor,criteria,page})=>{
    if(!criteria||typeof criteria!=='object'||Array.isArray(criteria)||Object.getPrototypeOf(criteria)!==Object.prototype||Object.keys(criteria).some(k=>!['search','status','positionCode'].includes(k)))invalid('INVALID_STAFF_DIRECTORY_CRITERIA');
    if(criteria.search!==undefined&&criteria.search!==null&&(typeof criteria.search!=='string'||criteria.search.length>120))invalid('INVALID_STAFF_SEARCH');
