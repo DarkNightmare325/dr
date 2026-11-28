@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildOrganizationInstallmentDues, canSafelyApplyVisiblePatientBalanceDelta, isVisiblePatientBalanceAvailable, normalizeAndValidateStaffRecord, resolveReferralInsuranceUsage, settleTreatmentPersistenceWaiters } from './ClinicContext';
+import { buildOrganizationInstallmentDues, canSafelyApplyVisiblePatientBalanceDelta, isVisiblePatientBalanceAvailable, normalizeAndValidateStaffRecord, projectInstallmentPlansForClient, resolveReferralInsuranceUsage, settleTreatmentPersistenceWaiters } from './ClinicContext';
 
 test('insurance_manager is accepted by staff registration validation', () => {
   const result = normalizeAndValidateStaffRecord({
@@ -179,4 +179,73 @@ test('redacted balances never block treatment creation but visible balances reta
   assert.equal(canSafelyApplyVisiblePatientBalanceDelta(500, 1000), true);
   assert.equal(canSafelyApplyVisiblePatientBalanceDelta(-500, 1000), true);
   assert.equal(canSafelyApplyVisiblePatientBalanceDelta(Number.MAX_SAFE_INTEGER, 1), false);
+});
+
+
+test('restricted installment projections stay patient-scoped and redact non-owned plan details', () => {
+  const restrictedUser = {
+    id: 'reception-user',
+    username: 'reception',
+    fullName: 'Front Desk',
+    role: 'receptionist',
+    permissions: ['pay_installments'],
+  } as any;
+  const restrictedPlan = {
+    id: 'plan-12',
+    planNumber: 42,
+    fileNumber: 12,
+    patientName: 'Patient Twelve',
+    totalAmount: 100000,
+    downpayment: 10000,
+    installmentCount: 2,
+    firstDueDateJalali: '1405/09/01',
+    status: 'active',
+    notes: 'private plan note',
+    installments: [
+      { id: 'due-1', installmentIndex: 1, dueDateJalali: '1405/09/01', amount: 50000, paidAmount: 10000, status: 'partial' },
+      { id: 'due-2', installmentIndex: 2, dueDateJalali: '1405/10/01', amount: 50000, paidAmount: 50000, status: 'paid' },
+    ],
+    createdBy: 'Doctor One',
+    createdAtJalali: '1405/08/01',
+  } as any;
+  const otherPatientPlan = { ...restrictedPlan, id: 'plan-13', fileNumber: 13 } as any;
+
+  const rows = projectInstallmentPlansForClient(
+    [restrictedPlan, otherPatientPlan],
+    restrictedUser,
+    12,
+    true,
+    true,
+  );
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].id, 'plan-12');
+  assert.equal(rows[0].planNumber, 0);
+  assert.equal(rows[0].totalAmount, 0);
+  assert.equal(rows[0].notes, undefined);
+  assert.equal(rows[0].createdBy, '');
+  assert.equal(rows[0].installments.length, 1);
+  assert.equal(rows[0].installments[0].id, 'due-1');
+  assert.equal(rows[0].installments[0].dueDateJalali, '');
+  assert.equal(rows[0].installments[0].status, 'unpaid');
+});
+
+test('installment projections remain empty before data exposure or without installment access', () => {
+  const manager = { id: 'manager', fullName: 'Manager', role: 'manager', permissions: [] } as any;
+  const plan = { id: 'plan', fileNumber: 1, installments: [] } as any;
+
+  assert.deepEqual(projectInstallmentPlansForClient([plan], manager, null, false, true), []);
+  assert.deepEqual(projectInstallmentPlansForClient([plan], manager, null, true, false), []);
+});
+
+test('managers retain the full installment projection across all patients', () => {
+  const manager = { id: 'manager', fullName: 'Manager', role: 'manager', permissions: [] } as any;
+  const first = { id: 'plan-1', fileNumber: 1, planNumber: 1, totalAmount: 9000, installments: [] } as any;
+  const second = { id: 'plan-2', fileNumber: 2, planNumber: 2, totalAmount: 8000, installments: [] } as any;
+
+  const rows = projectInstallmentPlansForClient([first, second], manager, 1, true, true);
+
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0], first);
+  assert.equal(rows[1], second);
 });

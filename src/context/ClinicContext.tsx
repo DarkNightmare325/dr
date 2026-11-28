@@ -504,6 +504,30 @@ export function normalizeAndValidateStaffRecord(
   };
 }
 
+export function projectInstallmentPlansForClient(
+  installmentPlans: readonly InstallmentPlan[],
+  currentUser: User | null,
+  activePatientFileNumber: number | null,
+  canExposeClinicData: boolean,
+  canViewPatientInstallments: boolean,
+): InstallmentPlan[] {
+  if (!canExposeClinicData || !canViewPatientInstallments) return [];
+
+  const canViewAll = canViewAllInstallments(currentUser);
+  const visiblePlans = canViewAll
+    ? installmentPlans
+    : activePatientFileNumber !== null
+      ? installmentPlans.filter((plan) => plan.fileNumber === activePatientFileNumber)
+      : [];
+
+  return visiblePlans.map((plan) =>
+    canViewAll || hasPermission(currentUser, 'view_patient_installments') ||
+      (hasPermission(currentUser, 'create_installment_plans') && plan.createdBy === currentUser?.fullName)
+      ? plan
+      : redactInstallmentPlanForRestrictedPayment(plan, hasPermission(currentUser, 'delete_payments'))
+  );
+}
+
 export function buildOrganizationInstallmentDues(
   installmentPlans: readonly InstallmentPlan[],
   getPatientByFileNumber: (fileNumber: number) => Patient | null,
@@ -5689,6 +5713,19 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [inventoryTransactions]);
 
   const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || hasPermission(currentUser, 'delete_payments') || canViewAllInstallments(currentUser);
+  // Full installment history can grow over time. Keep the permission-filtered
+  // client projection stable across unrelated provider renders, and invalidate it
+  // whenever its data, session, permissions, or selected patient changes.
+  const clientInstallmentPlans = useMemo(
+    () => projectInstallmentPlansForClient(
+      installmentPlans,
+      currentUser,
+      activePatient?.fileNumber ?? null,
+      canExposeClinicData,
+      canViewPatientInstallments,
+    ),
+    [installmentPlans, currentUser, activePatient?.fileNumber, canExposeClinicData, canViewPatientInstallments],
+  );
   const canViewTariffCatalogue = ([
     'view_tariffs', 'manage_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
   ] as const).some(permission => hasPermission(currentUser, permission));
@@ -5890,13 +5927,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         updatePayment,
         deletePayment,
         setEmployeeDiscountDeduction,
-        installmentPlans: exposeRecordsToClient(canExposeClinicData && canViewPatientInstallments,
-          (canViewAllInstallments(currentUser)
-            ? installmentPlans
-            : activePatient ? installmentPlans.filter((plan) => plan.fileNumber === activePatient.fileNumber) : [])
-            .map((plan) => canViewAllInstallments(currentUser) || hasPermission(currentUser, 'view_patient_installments') ||
-              (hasPermission(currentUser, 'create_installment_plans') && plan.createdBy === currentUser?.fullName)
-              ? plan : redactInstallmentPlanForRestrictedPayment(plan, hasPermission(currentUser, 'delete_payments')))),
+        installmentPlans: clientInstallmentPlans,
         organizationInstallmentDues: exposeRecordsToClient(canExposeClinicData && canViewAllInstallments(currentUser), organizationInstallmentDues),
         addInstallmentPlan,
         createInstallmentPlanWithDownpayment,
