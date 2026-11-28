@@ -14,11 +14,10 @@ This is the live, evidence-based execution board for the PostgreSQL rewrite. Doc
 
 A check mark is never awarded for a document alone where the item requires working code. Design-only completion is explicitly labelled. A test is not repeated just because an unrelated commit changes; only affected automated suites are rerun, while clean-install/restore acceptance is reserved for the final package path.
 
-## Current progress snapshot — 2026-11-28
+## Current progress snapshot — 2026-11-29
 
 - Implementation branch: `implementation/postgresql-host-poc-20261127`
-- Last owner-verified test baseline: `a89aa4c6c580d1767f4d104c1f41a6631b4dc1d6` (Windows + PostgreSQL 18 full local validation PASSED on 2026-11-28; item 44 expense-ledger/reversal acceptance is verified; service SCM lifecycle acceptance remains pending)
-- Latest owner validation: after fast-forwarding to `a89aa4c` on 2026-11-28, `npm run test:postgres:local` passed. Toolchain/syntax checks and Windows PowerShell/C# wrapper checks passed; 448 unit tests were discovered, 447 passed, zero failed, and one expected PostgreSQL integration skip occurred in the unit-only phase; the dedicated PostgreSQL 18 integration test passed 1/1 with zero skips. This validates the current backup-role provisioning, expense reversal and concurrency coverage in the disposable integration environment; it does not prove real SCM upgrade/rollback acceptance or production backup scheduling.
+- Latest owner-run validation baseline: `38815649299460063582fcf1bded33c13338af32` (full `npm run test:postgres:local` passed on Windows on 2026-11-29). Syntax/config and Windows service wrapper checks passed; 530 unit tests were discovered, 529 passed, zero failed, and one expected PostgreSQL integration skip occurred in the unit-only phase; the dedicated PostgreSQL 18 disposable integration test passed 1/1 with zero skips. This is automated local validation only: it does not prove real SCM install/upgrade/uninstall acceptance, Preview package owner acceptance, multi-PC use, UI/E2E acceptance or production backup scheduling.
 - Local PostgreSQL test-launcher hardening (2026-11-28): the Windows runner reads separate migrator/runtime secrets from the ignored local `.env`, provisions only the named disposable container/database, and applies the integration connection as a temporary process-level override. The owner successfully ran the updated launcher at `5800de4`; the effective target was `dr_host_integration_poc`, and the ordinary Host `.env` was not rewritten. A subsequent hardening change suppresses psql standard output during role provisioning so password-bearing generated SQL is not echoed.
 - Checklist closure: **25 / 60 items verified (42%)**
 - In progress: **12 items** (09, 24, 25, 26, 31, 34, 35, 41, 42, 43, 55, 57)
@@ -52,7 +51,7 @@ A check mark is never awarded for a document alone where the item requires worki
 
 ## C. Authorization, API and Electron client boundary
 
-- [x] **17.** The 181-operation permission catalogue, command contract matrix and role presets are documented and reconciled. **Design artifact verified; runtime coverage is tracked separately in item 55.**
+- [x] **17.** The 182-operation permission catalogue, command contract matrix and role presets are documented and reconciled. **Design artifact verified; runtime coverage is tracked separately in item 55.**
 - [x] **18.** The base Host mutation authorization path checks permission/scope before the handler and tests transaction, audit and idempotency behavior.
 - [x] **19.** Typed read/query envelope is implemented and unit-tested: versioned criteria, bounded page/cursor, strict fields and request/response caps. Signed HTTPS query routing passed the owner PostgreSQL 18 integration run on 2026-11-27.
 - [x] **20.** Read-only Host query executor is implemented and tested: server-resolved session/actor, exact permission, mandatory scope, read-only transaction, statement timeout and bounded response. The signed HTTPS route and Manager-scoped account-directory query passed the owner PostgreSQL 18 integration run on 2026-11-27.
@@ -102,7 +101,7 @@ A check mark is never awarded for a document alone where the item requires worki
 - [ ] **52.** Host-owned daily backup runs independently of UI lifetime with the approved seven-day retention and integrity verification.
 - [ ] **53.** Restore to an isolated replacement Host, recovery-key handling, attachment recovery and rollback are successfully rehearsed.
 - [ ] **54.** Representative 100k/1m-row synthetic performance and query-plan tests meet agreed response/lock/memory budgets.
-- [~] **55.** Shared/exclusive permission-set locking, Manager-only grant view/edit, optimistic grant-set versioning, reasoned audit detail, database-side assignability/issuer guards, ordinary account lifecycle, password reset/self-change, six reviewed canonical role presets and the initial FK-backed patient/doctor/insurer/staff resource-scope editor/query enforcement are implemented with focused unit tests. Full 181-operation allow/deny, write-command scope enforcement, role/scope and projection coverage, PostgreSQL interleaving, UI and owner verification remain open.
+- [~] **55.** Shared/exclusive permission-set locking, Manager-only grant view/edit, optimistic grant-set versioning, reasoned audit detail, database-side assignability/issuer guards, ordinary account lifecycle, password reset/self-change, six reviewed canonical role presets and the initial FK-backed patient/doctor/insurer/staff resource-scope editor/query enforcement are implemented with focused unit tests. Full 182-operation allow/deny, write-command scope enforcement, role/scope and projection coverage, PostgreSQL interleaving, UI and owner verification remain open.
 - [ ] **56.** Failure-injection and concurrency suites cover business writes, counters, ledger allocation, claims, installments, stock, retries and lost API responses.
 
 ## H. Packaging and sale acceptance

@@ -8,7 +8,7 @@ Authorization is a release-blocking foundation, not a finishing feature. The Hos
 
 ## Canonical operation model
 
-- The canonical matrix contains **162 user-invokable operations**. Every operation has one exact operation ID and one permission ID; command/query and permission IDs must match.
+- The canonical matrix contains **182 user-invokable operations**. Every operation has one exact operation ID and one permission ID; command/query and permission IDs must match.
 - Host routes resolve operations from a trusted server-side registry. Renderer input cannot select SQL, handler functions, permissions, actor identity, roles, grants, or resource scope.
 - No generic page/table/module permission may silently authorize a different operation.
 - Read, create, edit, archive, reverse, approve, export, print, and preview are distinct authorities when represented as distinct canonical operations.
@@ -48,7 +48,7 @@ Account deactivation, session revocation, device revocation and authentication-v
 
 ## Security tests required before closure
 
-For each of the **162 operation IDs**, item 55 requires:
+For each of the **182 operation IDs**, item 55 requires:
 
 - allow for each intended role/account grant and deny for missing or non-assignable grants;
 - Manager-only and fixed security-operation enforcement;
@@ -64,7 +64,7 @@ Tests must assert that denied requests never invoke the business handler and nev
 
 - The command and query authorization transaction boundaries already resolve account/device/session from PostgreSQL, require an explicit scope evaluator, enforce exact operation/permission IDs, check assignable grants, and fail closed on denial.
 - This increment adds FOR SHARE locking for an ordinary account's exact command grant and a regression test asserting that the grant lock is acquired before the trusted mutation handler.
-- The matrix/checklist count discrepancy is corrected to 162 operations.
+- The live matrix and checklist are synchronized at 182 operations.
 - Item 55 remains open until exhaustive operation-level allow/deny, scope, projection, revocation, runtime privilege and PostgreSQL concurrency coverage is completed. This is not a claim of complete authorization security or owner acceptance.
 
 
