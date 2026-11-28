@@ -5,7 +5,14 @@ directories:
   app: host/preview
   output: release-host-preview
 files:
-  - "**/*"
+  - package.json
+  - main.cjs
+  - preload.cjs
+  - host-preview-contract.cjs
+  - index.html
+  - renderer.js
+  - style.css
+asar: true
 extraResources:
   - from: host/src
     to: host-client-src
