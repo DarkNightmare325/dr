@@ -340,49 +340,104 @@ export async function registerManagerRecoveryDevice(pool, input) {
     if (guard.rowCount !== 1 || Number(guard.rows[0].active_manager_count) < 1) {
       throw new IdentityError('BOOTSTRAP_STATE_INVALID', 'No active Manager is available for device recovery.');
     }
-    const duplicate = await client.query(
-      'SELECT device_id FROM dr.devices WHERE device_public_key_fingerprint = $1 FOR UPDATE',
-      [fingerprint],
+
+    // Some earlier POC initialization attempts created Manager accounts before
+    // persisting the singleton clinic identity. Repair only that one missing
+    // row, and only after the existing Manager password has been verified.
+    // The clinic record, its audit event and this device recovery share one
+    // transaction; no existing account or clinic data is overwritten.
+    const clinic = await client.query(
+      'SELECT clinic_instance_id, time_zone FROM dr.clinic_instance WHERE singleton = TRUE FOR UPDATE',
     );
-    if (duplicate.rowCount > 0) {
-      throw new IdentityError('DEVICE_KEY_ALREADY_REGISTERED', 'This device key is already registered.');
+    if (clinic.rowCount > 1) {
+      throw new IdentityError('BOOTSTRAP_STATE_INVALID', 'Multiple clinic identity rows were found; recovery is unsafe.');
+    }
+    let clinicInstanceId;
+    let clinicIdentityCreated = false;
+    const requestId = randomUUID();
+    if (clinic.rowCount === 0) {
+      clinicInstanceId = randomUUID();
+      await client.query(
+        'INSERT INTO dr.clinic_instance (singleton, clinic_instance_id, time_zone) VALUES (TRUE, $1, $2)',
+        [clinicInstanceId, 'Asia/Tehran'],
+      );
+      await client.query(
+        'INSERT INTO dr.audit_events ' +
+        '(event_id, actor_user_id, command_id, entity_type, entity_id, request_id, details) ' +
+        "VALUES ($1, $2, 'host.bootstrap.clinic_identity_recovery', 'clinic_instance', $3, $4, $5::jsonb)",
+        [randomUUID(), manager.user_id, clinicInstanceId, requestId, JSON.stringify({
+          timeZone: 'Asia/Tehran',
+          recovery: true,
+          reason: 'Missing clinic singleton restored after active Manager authentication',
+        })],
+      );
+      clinicIdentityCreated = true;
+    } else {
+      clinicInstanceId = clinic.rows[0].clinic_instance_id;
+      if (typeof clinicInstanceId !== 'string' || !clinicInstanceId) {
+        throw new IdentityError('BOOTSTRAP_STATE_INVALID', 'The existing clinic identity is malformed.');
+      }
     }
 
-    const challengeId = randomUUID();
-    const requestId = randomUUID();
-    const fingerprintValue = fingerprint;
-    await client.query(
-      'INSERT INTO dr.device_enrollment_challenges ' +
-      '(challenge_id, challenge_token_hash, device_name, device_public_key_pem, ' +
-      'device_public_key_fingerprint, approved_by_user_id, expires_at) ' +
-      'VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp() + ($7 * INTERVAL \'1 second\'))',
-      [challengeId, hashOpaqueToken(recoveryToken), deviceName, publicKeyPem, fingerprintValue, manager.user_id, ENROLLMENT_TTL_SECONDS],
+    // A previous attempt may have saved the DPAPI key locally and then been
+    // interrupted. Reuse its exact active device record instead of creating
+    // a duplicate; reject key/ID collisions and revoked identities.
+    const existingDevice = await client.query(
+      'SELECT device_id, status, device_public_key_fingerprint FROM dr.devices ' +
+      'WHERE device_id = $1 OR device_public_key_fingerprint = $2 FOR UPDATE',
+      [deviceId, fingerprint],
     );
-    await client.query(
-      'INSERT INTO dr.devices ' +
-      '(device_id, device_name, device_public_key_pem, device_public_key_fingerprint, ' +
-      'status, enrollment_challenge_id, enrolled_by_user_id) ' +
-      'VALUES ($1, $2, $3, $4, \'active\', $5, $6)',
-      [deviceId, deviceName, publicKeyPem, fingerprintValue, challengeId, manager.user_id],
-    );
-    await client.query(
-      'UPDATE dr.device_enrollment_challenges SET consumed_at = clock_timestamp() WHERE challenge_id = $1',
-      [challengeId],
-    );
-    await client.query(
-      'INSERT INTO dr.audit_events ' +
-      '(event_id, actor_user_id, command_id, entity_type, entity_id, request_id, details) ' +
-      'VALUES ($1, $2, \'host.bootstrap.manager_device_recovery\', \'device\', $3, $4, $5::jsonb)',
-      [randomUUID(), manager.user_id, deviceId, requestId, JSON.stringify({
-        deviceName, publicKeyFingerprint: fingerprintValue, recovery: true,
-      })],
-    );
+    let deviceAlreadyRegistered = false;
+    if (existingDevice.rowCount > 0) {
+      const row = existingDevice.rows[0];
+      if (
+        existingDevice.rowCount !== 1
+        || row.device_id !== deviceId
+        || row.device_public_key_fingerprint !== fingerprint
+        || row.status !== 'active'
+      ) {
+        throw new IdentityError('DEVICE_KEY_ALREADY_REGISTERED', 'This device identity conflicts with an existing or revoked device.');
+      }
+      deviceAlreadyRegistered = true;
+    } else {
+      const challengeId = randomUUID();
+      const fingerprintValue = fingerprint;
+      await client.query(
+        'INSERT INTO dr.device_enrollment_challenges ' +
+        '(challenge_id, challenge_token_hash, device_name, device_public_key_pem, ' +
+        'device_public_key_fingerprint, approved_by_user_id, expires_at) ' +
+        "VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp() + ($7 * INTERVAL '1 second'))",
+        [challengeId, hashOpaqueToken(recoveryToken), deviceName, publicKeyPem, fingerprintValue, manager.user_id, ENROLLMENT_TTL_SECONDS],
+      );
+      await client.query(
+        'INSERT INTO dr.devices ' +
+        '(device_id, device_name, device_public_key_pem, device_public_key_fingerprint, ' +
+        "status, enrollment_challenge_id, enrolled_by_user_id) " +
+        "VALUES ($1, $2, $3, $4, 'active', $5, $6)",
+        [deviceId, deviceName, publicKeyPem, fingerprintValue, challengeId, manager.user_id],
+      );
+      await client.query(
+        'UPDATE dr.device_enrollment_challenges SET consumed_at = clock_timestamp() WHERE challenge_id = $1',
+        [challengeId],
+      );
+      await client.query(
+        'INSERT INTO dr.audit_events ' +
+        '(event_id, actor_user_id, command_id, entity_type, entity_id, request_id, details) ' +
+        "VALUES ($1, $2, 'host.bootstrap.manager_device_recovery', 'device', $3, $4, $5::jsonb)",
+        [randomUUID(), manager.user_id, deviceId, requestId, JSON.stringify({
+          deviceName, publicKeyFingerprint: fingerprint, recovery: true,
+        })],
+      );
+    }
 
     return Object.freeze({
+      clinicInstanceId,
+      clinicIdentityCreated,
       deviceId,
       deviceName,
+      deviceAlreadyRegistered,
       managerUserId: manager.user_id,
-      devicePublicKeyFingerprint: fingerprintValue,
+      devicePublicKeyFingerprint: fingerprint,
     });
   });
 }

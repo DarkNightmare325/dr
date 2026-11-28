@@ -170,8 +170,8 @@ try {
       Pop-Location
     }
   }
-  elseif ($state.managerReady -and -not (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf)) {
-    Write-Host 'مدیر فعال از قبل وجود دارد؛ برای ثبت امن این پروفایل، رمز همان مدیر تأیید می‌شود.'
+  elseif ($state.managerReady -and ($state.clinicIdentityMissing -or -not (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf))) {
+    Write-Host 'مدیر فعال وجود دارد؛ رمز همان مدیر برای ترمیم هویت مفقود کلینیک و/یا بازیابی همین دستگاه تأیید می‌شود.'
     Push-Location $hostDirectory
     try {
       & npm run recover:poc:device
@@ -186,6 +186,20 @@ try {
   }
   else {
     throw 'Host database state is not eligible for automatic first-run setup or Manager device recovery.'
+  }
+
+  Write-Host 'اعتبارسنجی دوبارهٔ هویت کلینیک، مدیر فعال و migrationهای اعمال‌شده'
+  Push-Location $hostDirectory
+  try {
+    $verifiedStateOutput = & $nodeCommand.Source --import ./src/load-env.mjs ./scripts/inspect-host-preview-db.mjs
+    Assert-ExitCode 'اعتبارسنجی نهایی وضعیت دیتابیس Host Preview'
+    $verifiedState = (($verifiedStateOutput | Out-String).Trim()) | ConvertFrom-Json
+    if (-not $verifiedState.managerReady -or -not $verifiedState.clinicIdentityPresent) {
+      throw 'Clinic identity and active Manager were not both verified after bootstrap/recovery.'
+    }
+  }
+  finally {
+    Pop-Location
   }
 
   if (-not (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf)) {

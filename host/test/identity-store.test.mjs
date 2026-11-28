@@ -137,7 +137,7 @@ test('device revocation requires structured Manager/device identifiers', async (
   );
 });
 
-function createBootstrapMockPool({ stateOverrides = {}, manager = null } = {}) {
+function createBootstrapMockPool({ stateOverrides = {}, manager = null, registeredDevice = null } = {}) {
   const calls = [];
   const client = {
     async query(sql, values = []) {
@@ -153,19 +153,26 @@ function createBootstrapMockPool({ stateOverrides = {}, manager = null } = {}) {
         return { rowCount: 1, rows: [{ active_manager_count: '0', manager_state_version: '0' }] };
       }
       if (normalized.startsWith('SELECT clinic_instance_id, time_zone FROM dr.clinic_instance')) {
-        return {
-          rowCount: 1,
-          rows: [{
-            clinic_instance_id: '00000000-0000-4000-8000-000000000030',
-            time_zone: 'Asia/Tehran',
-          }],
-        };
+        return stateOverrides.clinic_count === '1'
+          ? {
+            rowCount: 1,
+            rows: [{
+              clinic_instance_id: '00000000-0000-4000-8000-000000000030',
+              time_zone: 'Asia/Tehran',
+            }],
+          }
+          : { rowCount: 0, rows: [] };
       }
       if (normalized.startsWith('SELECT user_id, password_hash, is_manager, is_active')) {
         return manager ? { rowCount: 1, rows: [manager] } : { rowCount: 0, rows: [] };
       }
       if (normalized.startsWith('SELECT active_manager_count FROM dr.security_guard')) {
         return { rowCount: 1, rows: [{ active_manager_count: '1' }] };
+      }
+      if (normalized.startsWith('SELECT device_id, status, device_public_key_fingerprint FROM dr.devices')) {
+        return registeredDevice
+          ? { rowCount: 1, rows: [registeredDevice] }
+          : { rowCount: 0, rows: [] };
       }
       if (normalized.startsWith('SELECT device_id FROM dr.devices')) {
         return { rowCount: 0, rows: [] };
@@ -255,6 +262,10 @@ test('Manager device recovery enrolls the local device only after active Manager
     privateKeyPem: keyPair.privateKeyPem,
   });
   assert.equal(result.deviceName, 'Clinic PC');
+  assert.equal(result.clinicIdentityCreated, true);
+  assert.equal(result.deviceAlreadyRegistered, false);
+  assert.ok(pool.calls.some((call) => call.sql.startsWith('INSERT INTO dr.clinic_instance')));
+  assert.ok(pool.calls.some((call) => call.sql.includes('host.bootstrap.clinic_identity_recovery')));
   assert.ok(pool.calls.some((call) => call.sql.startsWith('INSERT INTO dr.device_enrollment_challenges')));
   assert.ok(pool.calls.some((call) => call.sql.startsWith('INSERT INTO dr.devices')));
   assert.ok(pool.calls.some((call) => call.sql.includes('host.bootstrap.manager_device_recovery')));
@@ -284,5 +295,40 @@ test('Manager device recovery rejects a wrong password without inserting a devic
     (error) => error instanceof IdentityError && error.code === 'MANAGER_CREDENTIALS_INVALID',
   );
   assert.equal(pool.calls.some((call) => call.sql.startsWith('INSERT INTO dr.devices')), false);
+  assert.equal(pool.calls.some((call) => call.sql.startsWith('INSERT INTO dr.clinic_instance')), false);
   assert.ok(pool.calls.some((call) => call.sql === 'ROLLBACK'));
+});
+
+test('Manager recovery preserves an existing clinic identity and safely reuses its exact active DPAPI device', async () => {
+  const password = 'existing-manager-password';
+  const passwordHash = await hashPassword(password);
+  const keyPair = createDeviceKeyPair();
+  const pool = createBootstrapMockPool({
+    stateOverrides: { clinic_count: '1' },
+    manager: {
+      user_id: '00000000-0000-4000-8000-000000000020',
+      password_hash: passwordHash,
+      is_manager: true,
+      is_active: true,
+    },
+    registeredDevice: {
+      device_id: '00000000-0000-4000-8000-000000000021',
+      status: 'active',
+      device_public_key_fingerprint: keyPair.fingerprintSha256,
+    },
+  });
+  const result = await registerManagerRecoveryDevice(pool, {
+    username: 'owner',
+    password,
+    deviceId: '00000000-0000-4000-8000-000000000021',
+    deviceName: 'Clinic PC',
+    publicKeyPem: keyPair.publicKeyPem,
+    privateKeyPem: keyPair.privateKeyPem,
+  });
+  assert.equal(result.clinicInstanceId, '00000000-0000-4000-8000-000000000030');
+  assert.equal(result.clinicIdentityCreated, false);
+  assert.equal(result.deviceAlreadyRegistered, true);
+  assert.equal(pool.calls.some((call) => call.sql.startsWith('INSERT INTO dr.clinic_instance')), false);
+  assert.equal(pool.calls.some((call) => call.sql.startsWith('INSERT INTO dr.devices')), false);
+  assert.ok(pool.calls.some((call) => call.sql === 'COMMIT'));
 });

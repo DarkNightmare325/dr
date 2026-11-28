@@ -8,6 +8,7 @@ import { createPostgresPool } from '../src/postgres.mjs';
 import { createDeviceKeyPair } from '../src/security/identity-crypto.mjs';
 import {
   defaultDeviceKeyFilePath,
+  loadDeviceKeyPair,
   removeDeviceKeyPairFile,
   saveDeviceKeyPair,
 } from '../src/security/device-key-store.mjs';
@@ -26,9 +27,9 @@ function readHidden(prompt) {
       if (settled) return;
       settled = true;
       input.removeListener('data', onData);
-      try { input.setRawMode(false); } catch {}
+      try { input.setRawMode(false); } catch { /* Best-effort terminal restoration. */ }
       input.pause();
-      process.stdout.write('\\n');
+      process.stdout.write('\n');
       if (error) reject(error);
       else resolve(value);
     };
@@ -62,14 +63,6 @@ async function runManagerDeviceRecovery() {
   }
 
   const keyFilePath = defaultDeviceKeyFilePath();
-  const { access } = await import('node:fs/promises');
-  try {
-    await access(keyFilePath);
-    throw new Error('A device identity already exists for this Windows user. It will not be overwritten.');
-  } catch (error) {
-    if (error?.code !== 'ENOENT') throw error;
-  }
-
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   let username;
   let deviceName;
@@ -85,13 +78,30 @@ async function runManagerDeviceRecovery() {
     throw new Error('Manager password is empty or outside the supported length.');
   }
 
-  const keyPair = createDeviceKeyPair();
-  const deviceId = randomUUID();
-  const saved = await saveDeviceKeyPair({
-    filePath: keyFilePath,
-    deviceId,
-    keyPair,
-  });
+  let keyPair;
+  let createdKeyFile = false;
+  let saved;
+  try {
+    keyPair = await loadDeviceKeyPair({ filePath: keyFilePath });
+    saved = {
+      filePath: keyFilePath,
+      deviceId: keyPair.deviceId,
+      publicKeyPem: keyPair.publicKeyPem,
+      fingerprintSha256: keyPair.fingerprintSha256,
+    };
+    process.stdout.write('Reusing the existing Windows DPAPI-protected device identity.\n');
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+    keyPair = createDeviceKeyPair();
+    const deviceId = randomUUID();
+    saved = await saveDeviceKeyPair({
+      filePath: keyFilePath,
+      deviceId,
+      keyPair,
+    });
+    createdKeyFile = true;
+  }
+
   const pool = createPostgresPool(config.postgres);
   try {
     let result;
@@ -99,26 +109,29 @@ async function runManagerDeviceRecovery() {
       result = await registerManagerRecoveryDevice(pool, {
         username,
         password,
-        deviceId,
+        deviceId: keyPair.deviceId ?? saved.deviceId,
         deviceName,
         publicKeyPem: saved.publicKeyPem,
         privateKeyPem: keyPair.privateKeyPem,
       });
     } catch (error) {
-      if (error instanceof IdentityError) {
+      if (createdKeyFile && error instanceof IdentityError) {
         await removeDeviceKeyPairFile(keyFilePath);
       }
       throw error;
     }
-    process.stdout.write('HOST_POC_MANAGER_DEVICE_RECOVERED\\n');
+    process.stdout.write('HOST_POC_MANAGER_DEVICE_RECOVERED\n');
     process.stdout.write(JSON.stringify({
       managerUserId: result.managerUserId,
+      clinicInstanceId: result.clinicInstanceId,
+      clinicIdentityCreated: result.clinicIdentityCreated,
       deviceId: result.deviceId,
       deviceName: result.deviceName,
+      deviceAlreadyRegistered: result.deviceAlreadyRegistered,
       devicePublicKeyFingerprint: result.devicePublicKeyFingerprint,
       protectedDeviceKeyFile: keyFilePath,
-    }, null, 2) + '\\n');
-    process.stdout.write('The private key remains protected by Windows DPAPI for this Windows user.\\n');
+    }, null, 2) + '\n');
+    process.stdout.write('The private key remains protected by Windows DPAPI for this Windows user.\n');
   } finally {
     await pool.end();
   }

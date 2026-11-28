@@ -3,9 +3,66 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inspectHostPreviewDatabase } from '../scripts/inspect-host-preview-db.mjs';
 
 const hostRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (relative) => readFile(path.join(hostRoot, relative), 'utf8');
+
+
+function inspectorInput(state) {
+  const pool = {
+    async query() {
+      return { rowCount: 1, rows: [{
+        database_name: 'dr_host_poc',
+        database_role: 'dr_host_migrator',
+        latest_migration_applied: 1,
+        clinic_count: 0,
+        user_count: 0,
+        active_manager_count: 0,
+        guard_row_count: 1,
+        guard_active_manager_count: '0',
+        ...state,
+      }] };
+    },
+    async end() {},
+  };
+  return {
+    config: { postgres: { database: 'dr_host_poc', user: 'dr_host_migrator' } },
+    createPool: () => pool,
+    migrations: [{ version: 70, name: '0070_patient_profile_form_options.sql' }],
+  };
+}
+
+test('Host Preview inspector classifies an empty database for first Manager bootstrap', async () => {
+  const state = await inspectHostPreviewDatabase(inspectorInput({}));
+  assert.equal(state.bootstrapRequired, true);
+  assert.equal(state.managerReady, false);
+  assert.equal(state.clinicIdentityPresent, false);
+});
+
+test('Host Preview inspector permits an authenticated repair when Managers exist but the clinic singleton is missing', async () => {
+  const state = await inspectHostPreviewDatabase(inspectorInput({
+    clinic_count: 0,
+    user_count: 3,
+    active_manager_count: 1,
+    guard_active_manager_count: '1',
+  }));
+  assert.equal(state.bootstrapRequired, false);
+  assert.equal(state.managerReady, true);
+  assert.equal(state.clinicIdentityMissing, true);
+});
+
+test('Host Preview inspector rejects a security guard that disagrees with active Manager rows', async () => {
+  await assert.rejects(
+    () => inspectHostPreviewDatabase(inspectorInput({
+      clinic_count: 0,
+      user_count: 3,
+      active_manager_count: 1,
+      guard_active_manager_count: '0',
+    })),
+    /security guard does not match/,
+  );
+});
 
 test('Host service installation does not depend on globally installed Node or npm', async () => {
   const installer = await read('scripts/install-host-service.ps1');
@@ -88,7 +145,11 @@ test('single Host Preview installer bootstraps a fresh database and recovers a k
   assert.equal(installer.includes('HOST_PREVIEW_ENROLLMENT_REQUIRED'), false);
   assert.ok(identityStore.includes('registerManagerRecoveryDevice'));
   assert.ok(identityStore.includes('MANAGER_CREDENTIALS_INVALID'));
+  assert.ok(identityStore.includes('host.bootstrap.clinic_identity_recovery'));
+  assert.ok(recoveryCli.includes('loadDeviceKeyPair'));
   assert.ok(recoveryCli.includes('Windows DPAPI'));
+  assert.ok(installer.includes('$state.clinicIdentityMissing'));
+  assert.ok(installer.includes('$verifiedState.clinicIdentityPresent'));
   assert.equal(packageJson.scripts['recover:poc:device'], 'node --import ./src/load-env.mjs scripts/recover-manager-device.mjs');
 });
 
