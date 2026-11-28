@@ -110,7 +110,7 @@ test('loads the complete numbered migration directory in contiguous version orde
   assert.ok(loaded.at(-1).sql.includes(
     'GRANT SELECT (time_zone) ON TABLE dr.clinic_instance TO dr_host_runtime;',
   ));
-  assert.doesNotMatch(loaded.at(-1).sql, /GRANT SELECT ON TABLE dr\\.clinic_instance/);
+  assert.equal(loaded.at(-1).sql.includes('GRANT SELECT ON TABLE dr.clinic_instance TO dr_host_runtime;'), false);
   assert.ok(loaded.at(-1).sql.includes('SECURITY DEFINER'));
   assert.ok(loaded.at(-1).sql.includes('SET search_path = pg_catalog, dr'));
   assert.ok(loaded.at(-1).sql.includes('REVOKE ALL ON FUNCTION dr.validate_finance_payment_allocation() FROM PUBLIC;'));
