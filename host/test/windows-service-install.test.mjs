@@ -80,6 +80,30 @@ test('Host service installation does not depend on globally installed Node or np
   assert.equal(serviceInstaller.includes('& $nodeRuntimeInstaller @runtimeArguments'), false);
 });
 
+test('Windows service keeps loopback legacy configs safe and scopes opt-in LAN to a private subnet', async () => {
+  const installer = await read('scripts/install-host-service.ps1');
+  const service = await read('service/DRClinicHostService.cs');
+  const checker = await read('scripts/check-host-service.ps1');
+
+  assert.ok(installer.includes('[switch]$EnableLan'));
+  assert.ok(installer.includes('Assert-PrivateClientSubnet $AllowedClientSubnet'));
+  assert.ok(installer.includes("hostBindAddress = $hostBindAddress"));
+  assert.ok(installer.includes("hostTlsServerName = $hostTlsServerName"));
+  assert.ok(installer.includes("hostLanEnabled = $hostLanEnabled"));
+  assert.ok(installer.includes("Profile = @('Domain', 'Private')"));
+  assert.ok(installer.includes('RemoteAddress = $AllowedClientSubnet'));
+  assert.ok(installer.includes('Program = $runtimeNode'));
+  assert.equal(installer.includes("Profile = @('Public')"), false);
+
+  assert.ok(service.includes('version=1'));
+  assert.ok(service.includes('version=2'));
+  assert.ok(service.includes('"hostBindAddress", "hostTlsServerName", "hostLanEnabled"'));
+  assert.ok(service.includes('DR_HOST_LAN_ENABLED'));
+  assert.ok(service.includes('_configuration.HostBindAddress'));
+  assert.ok(service.includes('Loopback-only Host service configuration contains inconsistent LAN settings.'));
+  assert.ok(checker.includes('Host LAN firewall rule must never allow the Public firewall profile.'));
+});
+
 test('Host service upgrade stages a complete version and retains rollback material', async () => {
   const upgrade = await read('scripts/upgrade-host-service.ps1');
   assert.ok(upgrade.includes('.Host POC.stage-'));

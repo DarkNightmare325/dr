@@ -17,6 +17,26 @@ $installerText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'install-host
 if ($installerText.Contains('Get-Command node.exe')) {
   throw 'The Host service installer must not depend on globally installed Node.js.'
 }
+foreach ($marker in @(
+  '[switch]$EnableLan',
+  '[string]$HostServerName',
+  '[string]$AllowedClientSubnet',
+  'Assert-PrivateClientSubnet $AllowedClientSubnet',
+  "'version=2'",
+  'hostBindAddress = $hostBindAddress',
+  'hostTlsServerName = $hostTlsServerName',
+  'hostLanEnabled = $hostLanEnabled',
+  'RemoteAddress = $AllowedClientSubnet',
+  "Profile = @('Domain', 'Private')",
+  'Program = $runtimeNode',
+  'Remove-NetFirewallRule'
+)) {
+  if (-not $installerText.Contains($marker)) { throw "The Host installer is missing a LAN safety control: $marker" }
+}
+if ($installerText.Contains('-Profile Any') -or $installerText.Contains('-Profile Public') -or
+    $installerText.Contains("Profile = @('Public')")) {
+  throw 'The Host LAN firewall rule must never allow the Public firewall profile.'
+}
 $upgradeText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'upgrade-host-service.ps1') -Raw
 foreach ($marker in @('Host POC.stage-', 'Host POC.previous-', 'HOST_SERVICE_UPGRADED_AND_READY', 'HOST_SERVICE_UPGRADE_ROLLED_BACK', 'host-preview-healthcheck.mjs', 'service-config.dpapi')) {
   if (-not $upgradeText.Contains($marker)) { throw "The Host upgrade/rollback flow is missing a required safety marker: $marker" }
@@ -32,7 +52,13 @@ $requiredWrapperMarkers = @(
   'Process exitedProcess = sender as Process;',
   'Object.ReferenceEquals(exitedProcess, _hostProcess)',
   'exitedProcess.ExitCode',
-  'Ignoring exit event from a superseded Host child process.'
+  'Ignoring exit event from a superseded Host child process.',
+  'DR_HOST_BIND_ADDRESS',
+  'DR_HOST_LAN_ENABLED',
+  'DR_HOST_TLS_SERVER_NAME',
+  '_configuration.HostBindAddress',
+  'HostLanEnabled == "1"',
+  'versionTwo ? values["hostBindAddress"] : "127.0.0.1"'
 )
 foreach ($marker in $requiredWrapperMarkers) {
   if (-not $wrapperText.Contains($marker)) {

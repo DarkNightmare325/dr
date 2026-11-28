@@ -2,18 +2,24 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 internal sealed class HostServiceConfiguration
 {
     private const string Entropy = "DR.Clinic.HostServiceConfig.v1";
-    private static readonly string[] RequiredKeys = new string[] {
+    private static readonly string[] BaseKeys = new string[] {
         "nodeExePath", "hostDirectory", "hostTlsIdentityFile", "logDirectory",
         "pgHost", "pgPort", "pgDatabase", "pgUser", "pgPassword", "hostPort"
+    };
+    private static readonly string[] LanKeys = new string[] {
+        "hostBindAddress", "hostTlsServerName", "hostLanEnabled"
     };
 
     public string NodeExePath;
@@ -26,6 +32,34 @@ internal sealed class HostServiceConfiguration
     public string PgUser;
     public string PgPassword;
     public string HostPort;
+    public string HostBindAddress;
+    public string HostTlsServerName;
+    public string HostLanEnabled;
+
+    private static bool IsPrivateIpv4(string value)
+    {
+        IPAddress address;
+        if (!IPAddress.TryParse(value, out address)
+            || address.AddressFamily != AddressFamily.InterNetwork)
+            return false;
+        byte[] bytes = address.GetAddressBytes();
+        return bytes[0] == 10
+            || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
+            || (bytes[0] == 192 && bytes[1] == 168);
+    }
+
+    private static bool IsValidLanServerName(string value)
+    {
+        if (String.IsNullOrWhiteSpace(value) || value != value.Trim())
+            return false;
+        IPAddress address;
+        if (IPAddress.TryParse(value, out address))
+            return IsPrivateIpv4(value);
+        return !String.Equals(value, "localhost", StringComparison.OrdinalIgnoreCase)
+            && Regex.IsMatch(value,
+                @"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:[.](?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
 
     public static HostServiceConfiguration Load(string path)
     {
@@ -42,7 +76,11 @@ internal sealed class HostServiceConfiguration
         string plain = new UTF8Encoding(false, true).GetString(plainBytes);
         Dictionary<string, string> values = new Dictionary<string, string>(StringComparer.Ordinal);
         string[] lines = plain.Replace("\r\n", "\n").Split(new char[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
-        if (lines.Length != RequiredKeys.Length + 1 || lines[0] != "version=1")
+        bool versionTwo = lines.Length > 0 && lines[0] == "version=2";
+        string[] allowedKeys = versionTwo ? new string[BaseKeys.Length + LanKeys.Length] : BaseKeys;
+        if (versionTwo) Array.Copy(BaseKeys, allowedKeys, BaseKeys.Length);
+        if (versionTwo) Array.Copy(LanKeys, 0, allowedKeys, BaseKeys.Length, LanKeys.Length);
+        if (lines.Length != allowedKeys.Length + 1 || (lines[0] != "version=1" && !versionTwo))
             throw new InvalidDataException("Host service configuration version or field count is invalid.");
 
         for (int i = 1; i < lines.Length; i++)
@@ -51,13 +89,13 @@ internal sealed class HostServiceConfiguration
             if (separator < 1) throw new InvalidDataException("Host service configuration is malformed.");
             string key = lines[i].Substring(0, separator);
             string encoded = lines[i].Substring(separator + 1);
-            if (Array.IndexOf(RequiredKeys, key) < 0 || values.ContainsKey(key))
+            if (Array.IndexOf(allowedKeys, key) < 0 || values.ContainsKey(key))
                 throw new InvalidDataException("Host service configuration contains an unknown or duplicate field.");
             byte[] decoded = Convert.FromBase64String(encoded);
             values.Add(key, new UTF8Encoding(false, true).GetString(decoded));
         }
 
-        foreach (string key in RequiredKeys)
+        foreach (string key in allowedKeys)
             if (!values.ContainsKey(key) || String.IsNullOrWhiteSpace(values[key]))
                 throw new InvalidDataException("Host service configuration is missing a required field.");
 
@@ -72,6 +110,23 @@ internal sealed class HostServiceConfiguration
         config.PgUser = values["pgUser"];
         config.PgPassword = values["pgPassword"];
         config.HostPort = values["hostPort"];
+        config.HostBindAddress = versionTwo ? values["hostBindAddress"] : "127.0.0.1";
+        config.HostTlsServerName = versionTwo ? values["hostTlsServerName"] : "127.0.0.1";
+        config.HostLanEnabled = versionTwo ? values["hostLanEnabled"] : "0";
+
+        if (config.HostLanEnabled == "1")
+        {
+            if (config.HostBindAddress != "0.0.0.0" && !IsPrivateIpv4(config.HostBindAddress))
+                throw new InvalidDataException("LAN Host bind address must be 0.0.0.0 or a private IPv4 address.");
+            if (!IsValidLanServerName(config.HostTlsServerName))
+                throw new InvalidDataException("LAN Host TLS server name must be a non-loopback DNS name or private IPv4 address.");
+        }
+        else if (config.HostLanEnabled != "0"
+            || config.HostBindAddress != "127.0.0.1"
+            || config.HostTlsServerName != "127.0.0.1")
+        {
+            throw new InvalidDataException("Loopback-only Host service configuration contains inconsistent LAN settings.");
+        }
 
         if (config.PgHost != "127.0.0.1" && config.PgHost != "::1" && config.PgHost != "localhost")
             throw new InvalidDataException("The POC PostgreSQL endpoint must remain loopback-only.");
@@ -187,8 +242,10 @@ internal sealed class DrClinicHostService : ServiceBase
         start.EnvironmentVariables["PGUSER"] = _configuration.PgUser;
         start.EnvironmentVariables["PGPASSWORD"] = _configuration.PgPassword;
         start.EnvironmentVariables["PGSSLMODE"] = "disable";
-        start.EnvironmentVariables["DR_HOST_BIND_ADDRESS"] = "127.0.0.1";
+        start.EnvironmentVariables["DR_HOST_BIND_ADDRESS"] = _configuration.HostBindAddress;
+        start.EnvironmentVariables["DR_HOST_LAN_ENABLED"] = _configuration.HostLanEnabled;
         start.EnvironmentVariables["DR_HOST_PORT"] = _configuration.HostPort;
+        start.EnvironmentVariables["DR_HOST_TLS_SERVER_NAME"] = _configuration.HostTlsServerName;
         start.EnvironmentVariables["DR_HOST_TLS_IDENTITY_FILE"] = _configuration.HostTlsIdentityFile;
 
         WriteLog("Node child SystemRoot: " + start.EnvironmentVariables["SystemRoot"]);
@@ -237,7 +294,7 @@ internal sealed class DrClinicHostService : ServiceBase
     {
         if (e.Data == null) return;
         WriteLog("[host] " + e.Data);
-        if (e.Data.IndexOf("[host] HTTPS listening on 127.0.0.1:", StringComparison.Ordinal) >= 0)
+        if (e.Data.IndexOf("[host] HTTPS listening on " + _configuration.HostBindAddress + ":", StringComparison.Ordinal) >= 0)
             _ready.Set();
     }
 
