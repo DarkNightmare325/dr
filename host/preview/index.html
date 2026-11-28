@@ -69,8 +69,8 @@
     <section id="login-panel" class="panel login-panel">
       <div class="section-heading">
         <div>
-          <h1>ورود مدیر مطب</h1>
-          <p>ورود با حساب مدیر اولیهٔ ساخته‌شده در راه‌اندازی Host</p>
+          <h1>ورود به سیستم مطب</h1>
+          <p>ورود با حساب کاربری فعال و مجوزهای اختصاص‌یافته به آن</p>
         </div>
         <span class="small-pill">Host · HTTPS · PostgreSQL</span>
       </div>
@@ -303,10 +303,32 @@
                 <label>تلفن ثابت<input id="patient-edit-phone" maxlength="40" inputmode="tel"></label>
                 <label>محل کار / سازمان<input id="patient-edit-organization" maxlength="160"></label>
                 <label>شغل<input id="patient-edit-job" maxlength="160"></label>
-                <label>تحصیلات<input id="patient-edit-education" maxlength="120"></label>
-                <label>وضعیت تأهل<input id="patient-edit-marital" maxlength="80"></label>
-                <label>نحوه آشنایی<input id="patient-edit-acquaintance" maxlength="200"></label>
-                <label>معرف<input id="patient-edit-referrer" maxlength="200"></label>
+                <label>تحصیلات
+                  <select id="patient-edit-education">
+                    <option value="">ثبت نشده</option><option value="زیر دیپلم">زیر دیپلم</option>
+                    <option value="دیپلم">دیپلم</option><option value="کاردانی">کاردانی</option>
+                    <option value="کارشناسی">کارشناسی</option><option value="کارشناسی ارشد">کارشناسی ارشد</option>
+                    <option value="دکتری">دکتری</option>
+                  </select>
+                </label>
+                <label>وضعیت تأهل
+                  <select id="patient-edit-marital">
+                    <option value="">ثبت نشده</option><option value="مجرد">مجرد</option>
+                    <option value="متأهل">متأهل</option><option value="مطلقه">مطلقه</option>
+                    <option value="همسر فوت‌شده">همسر فوت‌شده</option>
+                  </select>
+                </label>
+                <label>نحوه آشنایی
+                  <select id="patient-edit-acquaintance">
+                    <option value="">ثبت نشده</option><option value="معرفی بیمار">معرفی بیمار</option>
+                    <option value="جست‌وجوی اینترنتی">جست‌وجوی اینترنتی</option>
+                    <option value="شبکه‌های اجتماعی">شبکه‌های اجتماعی</option>
+                    <option value="تبلیغات">تبلیغات</option><option value="مراجعه حضوری">مراجعه حضوری</option>
+                    <option value="سایر">سایر</option>
+                  </select>
+                </label>
+                <label>معرف / نام معرف<input id="patient-edit-referrer" maxlength="200"></label>
+                <label>پزشک اصلی پرونده<select id="patient-edit-primary-doctor"><option value="">بدون پزشک اصلی</option></select></label>
                 <label>وضعیت تحویل تصویربرداری<select id="patient-edit-imaging"><option value="false">تحویل نشده</option><option value="true">تحویل شده</option></select></label>
               </div>
               <label>نشانی<textarea id="patient-edit-address" rows="2" maxlength="1500"></textarea></label>
@@ -325,7 +347,7 @@
               <h2>ثبت پرونده جدید</h2>
               <p>اولین فرمان عملیاتی Host</p>
             </div>
-            <span class="small-pill">فقط مدیر</span>
+            <span class="small-pill">کنترل مجوز در Host</span>
           </div>
           <form id="create-form" class="create-form">
             <div class="form-grid">
@@ -333,12 +355,40 @@
               <label>نام خانوادگی<input id="last-name" required maxlength="120"></label>
               <label>کد ملی<input id="national-id" required inputmode="numeric" maxlength="32"></label>
               <label>تاریخ تولد شمسی<input id="birth-date" placeholder="مثلاً ۱۳۷۵/۰۲/۱۸" maxlength="24"></label>
+              <label>نام پدر<input id="father-name" maxlength="120"></label>
               <label>جنسیت
                 <select id="gender"><option value="">ثبت نشده</option><option value="زن">زن</option><option value="مرد">مرد</option></select>
               </label>
               <label>موبایل<input id="mobile" inputmode="tel" maxlength="40"></label>
               <label>تلفن ثابت<input id="phone" inputmode="tel" maxlength="40"></label>
-              <label>تحصیلات<input id="education" maxlength="120"></label>
+              <label>محل کار / سازمان<input id="organization-name" maxlength="160"></label>
+              <label>شغل<input id="job" maxlength="160"></label>
+              <label>تحصیلات
+                <select id="education">
+                  <option value="">ثبت نشده</option><option value="زیر دیپلم">زیر دیپلم</option>
+                  <option value="دیپلم">دیپلم</option><option value="کاردانی">کاردانی</option>
+                  <option value="کارشناسی">کارشناسی</option><option value="کارشناسی ارشد">کارشناسی ارشد</option>
+                  <option value="دکتری">دکتری</option>
+                </select>
+              </label>
+              <label>وضعیت تأهل
+                <select id="marital-status">
+                  <option value="">ثبت نشده</option><option value="مجرد">مجرد</option>
+                  <option value="متأهل">متأهل</option><option value="مطلقه">مطلقه</option>
+                  <option value="همسر فوت‌شده">همسر فوت‌شده</option>
+                </select>
+              </label>
+              <label>نحوه آشنایی
+                <select id="acquaintance">
+                  <option value="">ثبت نشده</option><option value="معرفی بیمار">معرفی بیمار</option>
+                  <option value="جست‌وجوی اینترنتی">جست‌وجوی اینترنتی</option>
+                  <option value="شبکه‌های اجتماعی">شبکه‌های اجتماعی</option>
+                  <option value="تبلیغات">تبلیغات</option><option value="مراجعه حضوری">مراجعه حضوری</option>
+                  <option value="سایر">سایر</option>
+                </select>
+              </label>
+              <label>معرف / نام معرف<input id="referrer" maxlength="200"></label>
+              <label>پزشک اصلی پرونده<select id="primary-doctor"><option value="">بدون پزشک اصلی</option></select></label>
             </div>
             <label>نشانی<textarea id="address" rows="2" maxlength="1500"></textarea></label>
             <label>یادداشت<textarea id="notes" rows="2" maxlength="4000"></textarea></label>

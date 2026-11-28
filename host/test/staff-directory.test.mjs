@@ -65,6 +65,44 @@ test('staff deactivation and reactivation retain a dedicated permission',async()
  assert.equal(calls[0].params[1],'inactive');
 });
 
+test('staff directory includes only explicitly assigned doctors for doctor-scoped users', async () => {
+ const map = new Map(); registerStaffDirectoryQuery(map);
+ const query = map.get('staff.directory.view');
+ const ordinaryActor = { userId: actor.userId, isManager: false };
+ let scopeQueries = 0;
+ const scopeClient = { query: async (sql) => {
+  scopeQueries += 1;
+  if (String(sql).includes('user_staff_scope_grants')) return { rows: [{ allowed: false }] };
+  if (String(sql).includes('user_doctor_scope_grants')) return { rows: [{ allowed: true }] };
+  throw new Error('Unexpected scope SQL');
+ }};
+ assert.equal(await query.assertScope({ client: scopeClient, actor: ordinaryActor }), true);
+ assert.equal(scopeQueries, 2);
+
+ let directorySql = '';
+ const directoryClient = { query: async (sql, params) => {
+  directorySql = String(sql);
+  assert.match(directorySql, /user_staff_scope_grants/);
+  assert.match(directorySql, /user_doctor_scope_grants/);
+  assert.match(directorySql, /position_code ILIKE/);
+  assert.equal(params[0], false);
+  assert.equal(params[1], ordinaryActor.userId);
+  return { rows: [{
+   id: staffId, full_name: 'دکتر نمونه', phone: null, mobile: null,
+   position_code: 'doctor', status: 'active', start_date_jalali: null,
+   end_date_jalali: null, notes: null, created_at_utc: '2026-11-27',
+   updated_at_utc: '2026-11-27',
+  }] };
+ }};
+ const result = await query.query({
+  client: directoryClient, actor: ordinaryActor,
+  criteria: { status: 'active', positionCode: 'doctor' },
+  page: { cursor: null, limit: 20 },
+ });
+ assert.equal(result.items.length, 1);
+ assert.equal(result.items[0].staffId, staffId);
+});
+
 test('staff directory read query keeps its independent projection permission',async()=>{
  const map=new Map();registerStaffDirectoryQuery(map);const query=map.get('staff.directory.view');
  assert.equal(query.permissionId,'staff.directory.view');

@@ -4,7 +4,7 @@ This is a separate, installable desktop preview for the PostgreSQL Host branch. 
 
 ## What the preview lets you test
 
-- Manager login over pinned HTTPS to the loopback Host.
+- Account login over pinned HTTPS to the loopback Host.
 - Patient directory search with Host-side resource scoping and cursor-based paging.
 - Patient demographic profile viewing and editing through separately permission-checked Host query/command routes with patient resource-scope enforcement.
 - First-slice patient creation, including the server-generated file number and Jalali registration date.
@@ -20,7 +20,7 @@ Treatments, insurance, accounting, inventory, payroll, backup/restore UI, LAN en
 - Database schema changes are forward-only and checksum-protected. Installer does not drop schemas, truncate tables, reset counters or insert sample patients.
 - Host service listens only on 127.0.0.1:48321 and uses the restricted dr_host_runtime database role.
 - Existing SQLite application, its database and installed release are not changed.
-- Patient creation in this first slice is Manager-only.
+- Patient creation is governed by the exact assignable `patient.profile.create` permission; primary-doctor assignment is additionally checked against the actor's doctor resource scope.
 - Use synthetic data only. Do not enter real patient information into the preview database.
 
 ## Prerequisites

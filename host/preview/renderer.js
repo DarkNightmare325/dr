@@ -7,6 +7,7 @@ const connectionText = byId('connection-text');
 let pendingCreateKey = null;
 let activePatientEditId = null;
 let patientEditLoadSequence = 0;
+let patientDoctorFieldEditable = true;
 let patientSearchTerm = '';
 let patientSearchNextCursor = null;
 let pendingAppointmentCreateKey = null;
@@ -84,6 +85,7 @@ const ERROR_MESSAGES = {
   INVALID_ACQUAINTANCE: 'نحوه آشنایی معتبر نیست.',
   INVALID_REFERRER: 'اطلاعات معرف معتبر نیست.',
   INVALID_NOTES: 'یادداشت پرونده معتبر نیست.',
+  INVALID_PRIMARY_DOCTOR: 'پزشک اصلی انتخاب‌شده معتبر نیست یا دسترسی لازم به آن وجود ندارد.',
   INVALID_NATIONAL_ID: 'کد ملی باید ده رقم باشد.',
   INVALID_ORGANIZATION_NAME: 'نام محل کار یا سازمان معتبر نیست.',
   INVALID_BIRTH_DATE: 'تاریخ تولد شمسی معتبر نیست.',
@@ -133,6 +135,8 @@ function showWorkspace(session) {
 function clearPatientEditor() {
   patientEditLoadSequence += 1;
   activePatientEditId = null;
+  patientDoctorFieldEditable = true;
+  byId('patient-edit-primary-doctor').disabled = false;
   byId('patient-edit-panel').hidden = true;
   byId('patient-edit-form').reset();
   byId('patient-edit-meta').textContent = '';
@@ -405,9 +409,19 @@ async function openPatientEditor(patientId) {
     'patient-edit-address': 'address',
     'patient-edit-notes': 'notes',
   };
+  const selectFields = new Set([
+    'patient-edit-education', 'patient-edit-marital', 'patient-edit-acquaintance',
+  ]);
   for (const [elementId, field] of Object.entries(map)) {
-    byId(elementId).value = patient[field] ?? '';
+    const control = byId(elementId);
+    if (selectFields.has(elementId)) setPatientSelectValue(control, patient[field]);
+    else control.value = patient[field] ?? '';
   }
+  patientDoctorFieldEditable = !patient.primaryDoctorId
+    || appointmentDoctors.some((doctor) => doctor.staffId === patient.primaryDoctorId);
+  const primaryDoctorSelect = byId('patient-edit-primary-doctor');
+  fillDoctorOptions(primaryDoctorSelect, patient.primaryDoctorId || '', true, 'بدون پزشک اصلی');
+  primaryDoctorSelect.disabled = !patientDoctorFieldEditable;
   byId('patient-edit-imaging').value = String(patient.imagingHandedToReception === true);
   byId('patient-edit-meta').textContent =
     'شماره پرونده: ' + patient.fileNumber + ' · تاریخ ثبت: ' + (patient.registrationDateJalali || '—');
@@ -543,13 +557,34 @@ function appointmentHolidayWarning() {
     ? 'هشدار: ' + event + ' در این تاریخ تعطیل رسمی است؛ این نمونه فعلاً فقط هشدار می‌دهد.'
     : 'تعطیلات رسمی در صورت بارگذاری تقویم سال مربوطه نمایش داده می‌شوند؛ قواعد روز کاری هنوز اعمال نمی‌شوند.';
 }
-function fillDoctorOptions(select, selected = '') {
+function setPatientSelectValue(select, value) {
+  const selected = value == null ? '' : String(value);
+  if (selected && !Array.from(select.options).some((option) => option.value === selected)) {
+    const option = document.createElement('option');
+    option.value = selected;
+    option.textContent = selected;
+    select.appendChild(option);
+  }
+  select.value = selected;
+}
+
+function fillDoctorOptions(select, selected = '', preserveUnknown = false, firstLabel = 'انتخاب پزشک') {
   select.replaceChildren();
   const first = document.createElement('option');
-  first.value = ''; first.textContent = 'انتخاب پزشک'; select.appendChild(first);
+  first.value = '';
+  first.textContent = firstLabel;
+  select.appendChild(first);
   for (const doctor of appointmentDoctors) {
     const option = document.createElement('option');
-    option.value = doctor.staffId; option.textContent = doctor.fullName;
+    option.value = doctor.staffId;
+    option.textContent = doctor.fullName;
+    select.appendChild(option);
+  }
+  if (preserveUnknown && selected
+    && !Array.from(select.options).some((option) => option.value === selected)) {
+    const option = document.createElement('option');
+    option.value = selected;
+    option.textContent = 'پزشک ثبت‌شده (خارج از فهرست مجاز)';
     select.appendChild(option);
   }
   select.value = selected;
@@ -567,7 +602,9 @@ async function loadAppointmentDoctors() {
   for (const doctor of appointmentDoctors) {
     const option = document.createElement('option'); option.value = doctor.staffId; option.textContent = doctor.fullName; filter.appendChild(option);
   }
-  fillDoctorOptions(byId('appointment-doctor'));
+  fillDoctorOptions(byId('appointment-doctor'), '', false, 'انتخاب پزشک');
+  fillDoctorOptions(byId('primary-doctor'), '', false, 'بدون پزشک اصلی');
+  fillDoctorOptions(byId('patient-edit-primary-doctor'));
   if (!appointmentDoctors.length) {
     message(byId('appointments-message'), errorText('NO_ACTIVE_DOCTORS'), 'error');
     return false;
@@ -1003,6 +1040,9 @@ byId('patient-edit-form').addEventListener('submit', async (event) => {
     imagingHandedToReception: byId('patient-edit-imaging').value === 'true',
     notes: byId('patient-edit-notes').value,
   };
+  if (patientDoctorFieldEditable) {
+    payload.primaryDoctorId = byId('patient-edit-primary-doctor').value;
+  }
   message(byId('patient-edit-message'), 'در حال اعتبارسنجی و ذخیره تغییرات در Host…');
   const result = await api.editPatient(crypto.randomUUID(), activePatientEditId, payload);
   button.disabled = false;
@@ -1025,15 +1065,22 @@ byId('create-form').addEventListener('submit', async (event) => {
     firstName: byId('first-name').value,
     lastName: byId('last-name').value,
     nationalId: byId('national-id').value,
+    fatherName: byId('father-name').value,
     birthDateJalali: byId('birth-date').value,
     gender: byId('gender').value,
     mobile: byId('mobile').value,
     phone: byId('phone').value,
+    organizationName: byId('organization-name').value,
+    job: byId('job').value,
     education: byId('education').value,
+    maritalStatus: byId('marital-status').value,
+    acquaintance: byId('acquaintance').value,
+    referrer: byId('referrer').value,
+    primaryDoctorId: byId('primary-doctor').value,
     address: byId('address').value,
     notes: byId('notes').value,
   };
-  message(byId('create-message'), 'در حال ثبت تراکنشی پرونده…');
+  message(byId('create-message'), 'در حال ثبت تراکنشی پرونده با کنترل مجوز و محدودهٔ پزشک…');
   const result = await api.createPatient(pendingCreateKey, payload);
   button.disabled = false;
   if (!result.ok) {

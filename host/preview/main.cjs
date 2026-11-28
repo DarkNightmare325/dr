@@ -422,11 +422,6 @@ ipcMain.handle('dr-host-preview:edit-patient', reply(async (idempotencyKey, pati
 
 ipcMain.handle('dr-host-preview:appointment-doctors', reply(async () => {
   const client = await requireSession();
-  if (activeSession?.isManager !== true) {
-    const error = new Error('MANAGER_REQUIRED');
-    error.code = 'MANAGER_REQUIRED';
-    throw error;
-  }
   const result = await client.query('staff.directory.view', {
     criteria: { status: 'active' }, page: { limit: 100 },
   });
@@ -524,11 +519,8 @@ ipcMain.handle('dr-host-preview:appointment-link-patient', reply(async (key, pay
 ipcMain.handle('dr-host-preview:create-patient', reply(async (idempotencyKey, payload) => {
   const request = validateCreateRequest(idempotencyKey, payload);
   const client = await requireSession();
-  if (activeSession?.isManager !== true) {
-    const error = new Error('MANAGER_REQUIRED');
-    error.code = 'MANAGER_REQUIRED';
-    throw error;
-  }
+  // The Host's exact assignable patient.profile.create permission is the
+  // authority boundary. Do not duplicate it with a UI-side Manager check.
   return client.command('patient.profile.create', request);
 }));
 

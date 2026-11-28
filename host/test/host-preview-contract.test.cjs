@@ -109,6 +109,40 @@ test('Host Preview accepts Persian patient data and preserves idempotency identi
   assert.equal(Object.isFrozen(value.payload), true);
 });
 
+test('Host Preview create accepts every supported optional patient field and a doctor UUID', () => {
+  const doctorId = '20000000-0000-4000-8000-000000000005';
+  const value = validateCreateRequest(KEY, {
+    ...PAYLOAD,
+    fatherName: 'حسین',
+    organizationName: 'شرکت نمونه',
+    job: 'کارمند',
+    education: 'کارشناسی',
+    maritalStatus: 'متأهل',
+    acquaintance: 'معرفی بیمار',
+    referrer: 'مراجع قبلی',
+    primaryDoctorId: doctorId,
+  });
+  assert.equal(value.payload.fatherName, 'حسین');
+  assert.equal(value.payload.organizationName, 'شرکت نمونه');
+  assert.equal(value.payload.job, 'کارمند');
+  assert.equal(value.payload.education, 'کارشناسی');
+  assert.equal(value.payload.maritalStatus, 'متأهل');
+  assert.equal(value.payload.acquaintance, 'معرفی بیمار');
+  assert.equal(value.payload.referrer, 'مراجع قبلی');
+  assert.equal(value.payload.primaryDoctorId, doctorId);
+  assert.equal(Object.isFrozen(value.payload), true);
+});
+
+test('Host Preview create rejects a malformed primary doctor identifier', () => {
+  assert.throws(() => validateCreateRequest(KEY, {
+    ...PAYLOAD,
+    primaryDoctorId: 'doctor-1',
+  }), (error) => error.code === 'INVALID_PRIMARY_DOCTOR');
+
+  const empty = validateCreateRequest(KEY, { ...PAYLOAD, primaryDoctorId: '' });
+  assert.equal(empty.payload.primaryDoctorId, null);
+});
+
 test('Host Preview rejects renderer-controlled server fields and invalid idempotency keys', () => {
   assert.throws(() => validateCreateRequest('not-a-uuid', PAYLOAD),
     (error) => error.code === 'INVALID_IDEMPOTENCY_KEY');

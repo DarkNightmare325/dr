@@ -3,7 +3,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 const ALLOWED_CREATE_FIELDS = new Set([
   'firstName', 'lastName', 'nationalId', 'fatherName', 'birthDateJalali',
   'gender', 'phone', 'mobile', 'address', 'organizationName', 'job',
-  'education', 'maritalStatus', 'acquaintance', 'referrer',
+  'education', 'maritalStatus', 'acquaintance', 'referrer', 'primaryDoctorId',
   'imagingHandedToReception', 'notes',
 ]);
 
@@ -59,9 +59,19 @@ function validateCreateRequest(idempotencyKey, payload) {
     && typeof payload.imagingHandedToReception !== 'boolean') {
     throw errorWithCode('INVALID_IMAGING_HANDOFF');
   }
+  if (payload.primaryDoctorId !== undefined && payload.primaryDoctorId !== null
+    && payload.primaryDoctorId !== ''
+    && (typeof payload.primaryDoctorId !== 'string' || !UUID_PATTERN.test(payload.primaryDoctorId))) {
+    throw errorWithCode('INVALID_PRIMARY_DOCTOR');
+  }
   return Object.freeze({
     idempotencyKey,
-    payload: Object.freeze({ ...payload }),
+    payload: Object.freeze({
+      ...payload,
+      ...(Object.hasOwn(payload, 'primaryDoctorId')
+        ? { primaryDoctorId: payload.primaryDoctorId || null }
+        : {}),
+    }),
   });
 }
 
