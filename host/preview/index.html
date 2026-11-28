@@ -138,6 +138,26 @@
         </div>
       </section>
 
+      <section id="insurance-panel" class="panel insurance-panel" hidden>
+        <div class="section-heading"><div><h2>مدیریت بیمه‌گرها و قراردادها</h2><p>ثبت و مشاهده اطلاعات بیمه در PostgreSQL؛ مدیریت نسخه‌ها و ردیف‌های تعرفه در مرحله بعد تکمیل می‌شود.</p></div><span class="small-pill">فقط مدیر مطب</span></div>
+        <div class="insurance-forms">
+          <form id="insurance-insurer-form" class="panel-subform"><h3>ثبت بیمه‌گر جدید</h3>
+            <label>نام بیمه‌گر<input id="insurance-insurer-name" maxlength="160" required></label>
+            <label>توضیحات<textarea id="insurance-insurer-notes" rows="2" maxlength="4000"></textarea></label>
+            <button id="insurance-insurer-save" class="primary" type="submit">ثبت بیمه‌گر</button><div id="insurance-insurer-message" class="message" role="status"></div>
+          </form>
+          <form id="insurance-contract-form" class="panel-subform"><h3>ثبت قرارداد بیمه</h3>
+            <label>بیمه‌گر<select id="insurance-contract-insurer" required><option value="">ابتدا بیمه‌گر را انتخاب کنید</option></select></label>
+            <label>شماره قرارداد<input id="insurance-contract-number" maxlength="120"></label>
+            <div class="form-grid"><label>شروع اعتبار (شمسی)<input id="insurance-contract-from" maxlength="24" placeholder="۱۴۰۵/۰۱/۰۱" required></label><label>پایان اعتبار (شمسی)<input id="insurance-contract-to" maxlength="24" placeholder="۱۴۰۵/۱۲/۲۹" required></label></div>
+            <label>توضیحات<textarea id="insurance-contract-notes" rows="2" maxlength="4000"></textarea></label>
+            <button id="insurance-contract-save" class="primary" type="submit">ثبت قرارداد</button><div id="insurance-contract-message" class="message" role="status"></div>
+          </form>
+        </div>
+        <div class="section-heading insurance-list-heading"><div><h3>فهرست بیمه‌گرها و قراردادها</h3><p class="hint">قراردادهای غیرفعال نیز برای حفظ سابقه نمایش داده می‌شوند.</p></div><button id="insurance-refresh-button" class="secondary" type="button">به‌روزرسانی فهرست</button></div>
+        <div id="insurance-directory-message" class="message" role="status"></div>
+        <div class="table-wrap"><table><thead><tr><th>بیمه‌گر</th><th>شماره قرارداد</th><th>شروع اعتبار</th><th>پایان اعتبار</th><th>وضعیت</th></tr></thead><tbody id="insurance-directory-rows"><tr><td colspan="5" class="empty">برای دریافت فهرست، به حساب مدیر وارد شوید.</td></tr></tbody></table></div>
+      </section>
       <section class="panel calendar-panel">
         <div class="section-heading">
           <div>

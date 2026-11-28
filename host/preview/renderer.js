@@ -24,6 +24,11 @@ byId('calendar-year').value = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-lat
 
 const ERROR_MESSAGES = {
   INVALID_APPOINTMENT_DATE_RANGE: 'بازهٔ تاریخ شمسی معتبر نیست.',
+  MANAGER_REQUIRED: 'این بخش فقط برای مدیر مطب قابل استفاده است.',
+  INSURER_NAME_EXISTS: 'بیمه‌گری با این نام قبلاً ثبت شده است.',
+  INVALID_INSURER_NAME: 'نام بیمه‌گر را به‌درستی وارد کنید.',
+  CONTRACT_EXPIRY_BEFORE_START: 'پایان اعتبار قرارداد نمی‌تواند قبل از شروع آن باشد.',
+  ACTIVE_INSURER_NOT_FOUND: 'بیمه‌گر فعال پیدا نشد.',
   APPOINTMENT_SCHEDULE_NOT_CONFIGURED: 'مدیر مطب هنوز برنامهٔ هفتگی ساعات کاری را ثبت نکرده است.',
   APPOINTMENT_DAY_CLOSED: 'مطب در روز انتخاب‌شده طبق برنامهٔ هفتگی تعطیل است.',
   APPOINTMENT_EXCEPTION_CLOSED: 'برای این تاریخ، تعطیلی ویژه ثبت شده است.',
@@ -130,12 +135,14 @@ function showWorkspace(session) {
   byId('appointment-policy-panel').hidden = session?.isManager !== true;
   byId('workday-panel').hidden = session?.isManager !== true;
   byId('patient-form-options-panel').hidden = session?.isManager !== true;
+  byId('insurance-panel').hidden = session?.isManager !== true;
   if (session?.isManager === true) {
     renderAppointmentPolicy({ configured: false, days: [], exceptions: [] });
   }
   loginPanel.classList.add('hidden');
   workspace.classList.remove('hidden');
   byId('session-label').textContent = 'کاربر: ' + session.displayName + ' · ' + session.username;
+  if (session?.isManager === true) void loadInsuranceDirectory();
 }
 function clearPatientEditor() {
   patientEditLoadSequence += 1;
@@ -154,6 +161,7 @@ function showLogin() {
   byId('appointment-policy-panel').hidden = true;
   byId('workday-panel').hidden = true;
   byId('patient-form-options-panel').hidden = true;
+  byId('insurance-panel').hidden = true;
   patientFormOptionsAvailable = false;
   patientFormOptions = { education: [], maritalStatus: [], acquaintance: [] };
   setPatientFormOptionFieldsEnabled(false);
@@ -1336,5 +1344,42 @@ byId('complete-enrollment-button').addEventListener('click', async () => {
   await refreshStatus();
 });
 
+
+function insuranceStatusLabel(value) { return value === 'active' ? 'فعال' : value === 'inactive' ? 'غیرفعال' : String(value || '—'); }
+function renderInsuranceDirectory(items) {
+  const rows = byId('insurance-directory-rows'); rows.replaceChildren(); const insurers = new Map();
+  for (const item of items) {
+    if (item && typeof item.insurerId === 'string') insurers.set(item.insurerId, item);
+    const row = document.createElement('tr'); const contract = item?.contract || null;
+    for (const value of [item.name, contract?.contractNumber || 'بدون شماره', contract?.effectiveFromJalali || '—', contract?.expiryDateJalali || '—', contract ? insuranceStatusLabel(contract.status) : insuranceStatusLabel(item.status)]) {
+      const cell = document.createElement('td'); cell.textContent = String(value || '—'); row.appendChild(cell);
+    }
+    rows.appendChild(row);
+  }
+  if (!items.length) { const row = document.createElement('tr'), cell = document.createElement('td'); cell.colSpan = 5; cell.className = 'empty'; cell.textContent = 'هنوز بیمه‌گری ثبت نشده است.'; row.appendChild(cell); rows.appendChild(row); }
+  const select = byId('insurance-contract-insurer'), selected = select.value; select.replaceChildren();
+  const first = document.createElement('option'); first.value = ''; first.textContent = 'انتخاب بیمه‌گر'; select.appendChild(first);
+  for (const [id, item] of insurers) if (item.status === 'active') { const option = document.createElement('option'); option.value = id; option.textContent = item.name; select.appendChild(option); }
+  if ([...select.options].some(option => option.value === selected)) select.value = selected;
+}
+async function loadInsuranceDirectory() {
+  if (currentSession?.isManager !== true) return false; const result = await api.getInsuranceDirectory();
+  if (!result.ok) { message(byId('insurance-directory-message'), errorText(result.error), 'error'); if (result.error === 'AUTHENTICATION_REQUIRED') showLogin(); return false; }
+  const items = Array.isArray(result.value?.items) ? result.value.items : []; renderInsuranceDirectory(items);
+  message(byId('insurance-directory-message'), items.length ? items.length + ' ردیف دریافت شد.' : 'فهرست خالی است؛ بیمه‌گر جدید ثبت کنید.', 'success'); return true;
+}
+byId('insurance-refresh-button').addEventListener('click', () => void loadInsuranceDirectory());
+byId('insurance-insurer-form').addEventListener('submit', async event => {
+  event.preventDefault(); const button = byId('insurance-insurer-save'); button.disabled = true;
+  const result = await api.createInsuranceInsurer(crypto.randomUUID(), { name: byId('insurance-insurer-name').value, notes: byId('insurance-insurer-notes').value });
+  button.disabled = false; if (!result.ok) { message(byId('insurance-insurer-message'), errorText(result.error), 'error'); return; }
+  byId('insurance-insurer-form').reset(); message(byId('insurance-insurer-message'), 'بیمه‌گر ثبت شد.', 'success'); await loadInsuranceDirectory();
+});
+byId('insurance-contract-form').addEventListener('submit', async event => {
+  event.preventDefault(); const button = byId('insurance-contract-save'); button.disabled = true;
+  const result = await api.createInsuranceContract(crypto.randomUUID(), { insurerId: byId('insurance-contract-insurer').value, contractNumber: byId('insurance-contract-number').value, effectiveFromJalali: byId('insurance-contract-from').value, expiryDateJalali: byId('insurance-contract-to').value, notes: byId('insurance-contract-notes').value });
+  button.disabled = false; if (!result.ok) { message(byId('insurance-contract-message'), errorText(result.error), 'error'); return; }
+  byId('insurance-contract-form').reset(); message(byId('insurance-contract-message'), 'قرارداد ثبت شد.', 'success'); await loadInsuranceDirectory();
+});
 
 void refreshStatus();

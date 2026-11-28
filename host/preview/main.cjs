@@ -528,6 +528,30 @@ ipcMain.handle('dr-host-preview:patient-form-options-edit', reply(async (idempot
   return client.command('clinic.options.edit', request);
 }));
 
+async function requireInsuranceManager() {
+  const client = await requireSession();
+  if (activeSession?.isManager !== true) { const error = new Error('MANAGER_REQUIRED'); error.code = 'MANAGER_REQUIRED'; throw error; }
+  return client;
+}
+ipcMain.handle('dr-host-preview:insurance-directory', reply(async () => {
+  const client = await requireInsuranceManager();
+  const result = await client.query('insurance.directory.view', { criteria: { includeInactive: true }, page: { limit: 500, cursor: null } });
+  if (!Array.isArray(result.items) || result.items.length > 500) { const error = new Error('INVALID_HOST_RESPONSE'); error.code = 'INVALID_HOST_RESPONSE'; throw error; }
+  return { items: result.items };
+}));
+ipcMain.handle('dr-host-preview:insurance-insurer-create', reply(async (key, payload) => {
+  const client = await requireInsuranceManager();
+  if (typeof key !== 'string' || !/^[0-9a-f-]{36}$/i.test(key) || !payload || Object.getPrototypeOf(payload) !== Object.prototype || Object.keys(payload).some((k) => !['name', 'notes'].includes(k)) || typeof payload.name !== 'string' || !payload.name.trim() || payload.name.length > 160 || (payload.notes != null && (typeof payload.notes !== 'string' || payload.notes.length > 4000))) { const error = new Error('INVALID_INSURANCE_INSURER_PAYLOAD'); error.code = 'INVALID_INSURANCE_INSURER_PAYLOAD'; throw error; }
+  return client.command('insurance.insurer.create', { idempotencyKey: key, payload: { name: payload.name.normalize('NFC').trim(), notes: payload.notes?.normalize('NFC').trim() || null } });
+}));
+ipcMain.handle('dr-host-preview:insurance-contract-create', reply(async (key, payload) => {
+  const client = await requireInsuranceManager();
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const dates = /^[0-9۰-۹٠-٩]{4}[/-][0-9۰-۹٠-٩]{1,2}[/-][0-9۰-۹٠-٩]{1,2}$/;
+  const allowed = ['insurerId', 'contractNumber', 'effectiveFromJalali', 'expiryDateJalali', 'notes'];
+  if (typeof key !== 'string' || !uuid.test(key) || !payload || Object.getPrototypeOf(payload) !== Object.prototype || Object.keys(payload).some((k) => !allowed.includes(k)) || typeof payload.insurerId !== 'string' || !uuid.test(payload.insurerId) || typeof payload.effectiveFromJalali !== 'string' || !dates.test(payload.effectiveFromJalali) || typeof payload.expiryDateJalali !== 'string' || !dates.test(payload.expiryDateJalali) || (payload.contractNumber != null && (typeof payload.contractNumber !== 'string' || payload.contractNumber.length > 120)) || (payload.notes != null && (typeof payload.notes !== 'string' || payload.notes.length > 4000))) { const error = new Error('INVALID_INSURANCE_CONTRACT_PAYLOAD'); error.code = 'INVALID_INSURANCE_CONTRACT_PAYLOAD'; throw error; }
+  return client.command('insurance.contract.create', { idempotencyKey: key, payload: { insurerId: payload.insurerId, contractNumber: payload.contractNumber?.trim() || null, effectiveFromJalali: payload.effectiveFromJalali, expiryDateJalali: payload.expiryDateJalali, notes: payload.notes?.trim() || null } });
+}));
 ipcMain.handle('dr-host-preview:appointment-doctors', reply(async () => {
   const client = await requireSession();
   const result = await client.query('staff.directory.view', {
