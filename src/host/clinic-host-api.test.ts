@@ -40,7 +40,7 @@ test('Host gateway forwards patient directory queries without local fallback', a
         page: { limit: 25, nextCursor: null },
       };
     },
-  });
+  } as unknown as Partial<ClinicHostBridge>);
 
   const page = await queryClinicHost<{ patientId: string }>(
     'patient.directory.search',
@@ -63,7 +63,7 @@ test('Host command gateway preserves the caller idempotency key', async () => {
       received = { commandId, options };
       return { version: 1, commandId, result: { entityId: 'patient-1' } };
     },
-  });
+  } as unknown as Partial<ClinicHostBridge>);
 
   const result = await commandClinicHost<{ entityId: string }>(
     'patient.profile.create',
@@ -82,7 +82,7 @@ test('Host command gateway preserves the caller idempotency key', async () => {
 });
 
 test('Host command gateway rejects writes without a stable idempotency key', async () => {
-  installBridge({ command: async () => { throw new Error('Must not be called'); } });
+  installBridge({ command: async () => { throw new Error('Must not be called'); } } as unknown as Partial<ClinicHostBridge>);
   await assert.rejects(
     commandClinicHost('patient.profile.create', {}, ''),
     /stable idempotency key/i,
