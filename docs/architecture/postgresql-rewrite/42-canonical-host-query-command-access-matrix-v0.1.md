@@ -1,6 +1,6 @@
 # 42 — Canonical Host Query/Command and Access Matrix v0.1
 
-**Status:** complete logical authorization map for the 180 user-invokable Host operations; implementation is partial. Source: permission catalogue 22-v0.3, command matrix 23-v0.2, role presets 24-v0.1, and schema 41-v0.2.
+**Status:** complete logical authorization map for the 181 user-invokable Host operations; implementation is partial. Source: permission catalogue 22-v0.3, command matrix 23-v0.2, role presets 24-v0.1, and schema 41-v0.2.
 
 ## 1. Non-negotiable authorization model
 
@@ -15,7 +15,7 @@
 
 ## 2. Default role access
 
-Manager = all 180 operations and all approved scopes, subject to independent recovery/device proofs for restore/transfer/recovery. Eight account-security commands are fixed Manager-only and cannot be added to ordinary users. The separate appointment workday policy command and both workday close/reopen commands are fixed Manager-only and cannot be assigned to ordinary accounts. The six role presets below are defaults only; Manager may add/remove any assignable business permission per account regardless of role label (D-016). No role inherits permissions dynamically.
+Manager = all 181 operations and all approved scopes, subject to independent recovery/device proofs for restore/transfer/recovery. Eight account-security commands are fixed Manager-only and cannot be added to ordinary users. The separate appointment workday policy command and both workday close/reopen commands are fixed Manager-only and cannot be assigned to ordinary accounts. The six role presets below are defaults only; Manager may add/remove any assignable business permission per account regardless of role label (D-016). No role inherits permissions dynamically.
 
 | Role preset | Default access |
 |---|---|
@@ -29,6 +29,8 @@ Manager = all 180 operations and all approved scopes, subject to independent rec
 | Software support | No ordinary account and no persistent grants; only separately approved, single-use, challenge-bound recovery workflow. |
 
 ### Fixed Manager-only operations (not grantable checkboxes)
+
+- `expense.reverse` — only an active Manager may issue a reasoned partial or full expense reversal; the database caps cumulative reversals at the original amount.
 
 - `user.directory.view`
 - `user.account.create`
@@ -46,7 +48,7 @@ Manager = all 180 operations and all approved scopes, subject to independent rec
 - Manager password recovery and temporary support recovery are separate trust workflows, not among the 160 permissions.
 - `dr_host_runtime` is the only application runtime database role and receives required SQL privileges only. `dr_host_migrator` is used only by installer/upgrade. Neither is a person/role permission. Ordinary clinic accounts never connect directly to PostgreSQL.
 
-## 3. Full 180-operation access map
+## 3. Full 181-operation access map
 
 Table lists are the minimum relations read for preflight/query and the intended relations changed by the operation. Every mutation additionally writes `audit_events` and `idempotency_records`; financial mutations also write `financial_source_events` and the listed ledger/projection relations where required. Internal counter/permission/audit/ledger rows do not get independent permissions.
 
@@ -349,6 +351,7 @@ The Host exposes six conservative ordinary-account presets: receptionist, doctor
 | 178 | `payroll.period.manage` | Mutation command | `payroll.period.manage` | HR | Manager only (fixed, non-assignable; clinic-wide payroll operation) | payroll_periods, staff_members, staff_compensation_terms, staff_shifts, shift_doctor_assignments, payroll_adjustments | payroll_statements, payroll_periods |
 | 179 | `appointment.schedule_policy.update` | Mutation command | `appointment.schedule_policy.update` | A | Manager only (fixed) | appointment_schedule_policy, appointment_weekly_schedule, appointment_weekly_hours, appointment_schedule_exceptions, appointment_schedule_exception_hours | none |
 | 180 | `workday.date.view` | Query | `workday.date.view` | WD | Manager only (fixed, non-assignable; aggregate date preview and last close snapshot, no row-level ledger browsing) | clinic_instance, work_days, workday_events, workday_close_totals, appointments, treatment_events, treatment_financial_snapshots, finance_ledger_entries, insurer_settlements, insurer_settlement_date_reconciliations, expenses, inventory_movements | none |
+| 181 | `expense.reverse` | Mutation command | `expense.reverse` | FIN | Manager only (fixed, non-assignable; reasoned expense reversal) | expenses | expense_reversals |
 
 
 ## 9. Legacy permission alias retirement

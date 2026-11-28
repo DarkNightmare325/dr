@@ -496,7 +496,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       .map((line) => line.split('|').map((cell) => cell.trim()))
       .filter((cells) => /^\d+$/.test(cells[1] || ''))
       .map((cells) => (cells[2] || '').replaceAll('`', ''));
-    assert.equal(canonicalPermissionIds.length, 178);
+    assert.equal(canonicalPermissionIds.length, 181);
     assert.equal(new Set(canonicalPermissionIds).size, canonicalPermissionIds.length);
     const canonicalCatalogue = await pool.query(
       'SELECT permission_id FROM dr.permission_catalogue ' +
@@ -1138,6 +1138,21 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         'FROM dr.patients LIMIT 0',
       );
       assert.equal(runtimePatientProjection.rowCount, 0);
+      const runtimeExpenseReversalPrivileges = await runtimePool.query(
+        "SELECT has_table_privilege(current_user, 'dr.expense_reversals', 'SELECT') AS can_read, " +
+        "has_table_privilege(current_user, 'dr.expense_reversals', 'INSERT') AS can_insert, " +
+        "has_table_privilege(current_user, 'dr.expense_reversals', 'UPDATE') AS can_update, " +
+        "has_column_privilege(current_user, 'dr.expense_reversals', 'created_at_utc', 'INSERT') AS can_forge_timestamp",
+      );
+      assert.deepEqual(runtimeExpenseReversalPrivileges.rows[0], {
+        can_read: true, can_insert: true, can_update: false, can_forge_timestamp: false,
+      });
+      await assert.rejects(
+        () => runtimePool.query('UPDATE dr.expense_reversals SET reason = $2 WHERE expense_id = $1::uuid',
+          [randomUUID(), 'runtime tamper']),
+        (error) => error.code === '42501',
+      );
+
       // The Host startup backfill runs as dr_host_runtime. PostgreSQL requires
       // SELECT as well as UPDATE on each Gregorian target column because its
       // UPDATE predicate checks that the current target value IS NULL.
@@ -1402,6 +1417,67 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       time_zone: 'Asia/Tehran',
       manager_state_version: '1',
     });
+
+
+    // PostgreSQL-level checks for the Manager-only, append-only expense reversal ledger.
+    const expenseManager = await pool.query(
+      'SELECT user_id::text AS user_id FROM dr.users WHERE username_normalized = $1 AND is_active = TRUE AND is_manager = TRUE',
+      ['clinicowner'],
+    );
+    assert.equal(expenseManager.rowCount, 1);
+    const ordinaryExpenseActor = await pool.query(
+      'SELECT user_id::text AS user_id FROM dr.users WHERE is_active = TRUE AND is_manager = FALSE LIMIT 1',
+    );
+    assert.equal(ordinaryExpenseActor.rowCount, 1);
+    const expenseFixtureId = randomUUID();
+    await pool.query(
+      'INSERT INTO dr.expenses ' +
+      '(id, expense_date_jalali, expense_date_gregorian, category_label, description, amount_rial, method_code, created_by_user_id, creator_label_snapshot) ' +
+      'VALUES ($1::uuid, $2::dr.jalali_date, $3::date, $4, $5, $6::bigint, $7, $8::uuid, $9)',
+      [expenseFixtureId, '1405-08-01', '2026-10-23', 'integration', 'Expense reversal guard fixture', '1000',
+        'cash', expenseManager.rows[0].user_id, 'Clinic Owner'],
+    );
+    const firstPartialReversalId = randomUUID();
+    const secondPartialReversalId = randomUUID();
+    const insertExpenseReversal = (id, value, actorId, dateJalali = '1405-08-06', dateGregorian = '2026-10-28') => pool.query(
+      'INSERT INTO dr.expense_reversals ' +
+      '(id, expense_id, reversal_date_jalali, reversal_date_gregorian, amount_rial, reason, created_by_user_id, creator_label_snapshot) ' +
+      'VALUES ($1::uuid, $2::uuid, $3::dr.jalali_date, $4::date, $5::bigint, $6, $7::uuid, $8)',
+      [id, expenseFixtureId, dateJalali, dateGregorian, value, 'Integration reversal fixture', actorId, 'Clinic Owner'],
+    );
+    await insertExpenseReversal(firstPartialReversalId, '400', expenseManager.rows[0].user_id);
+    await insertExpenseReversal(secondPartialReversalId, '600', expenseManager.rows[0].user_id);
+    const exactReversalAggregate = await pool.query(
+      'SELECT e.amount_rial::text AS gross_rial, COALESCE(SUM(r.amount_rial),0)::text AS reversed_rial, ' +
+      '(e.amount_rial-COALESCE(SUM(r.amount_rial),0))::text AS remaining_rial ' +
+      'FROM dr.expenses e LEFT JOIN dr.expense_reversals r ON r.expense_id=e.id ' +
+      'WHERE e.id=$1::uuid GROUP BY e.id',
+      [expenseFixtureId],
+    );
+    assert.deepEqual(exactReversalAggregate.rows[0], {
+      gross_rial: '1000', reversed_rial: '1000', remaining_rial: '0',
+    });
+    await assert.rejects(
+      () => insertExpenseReversal(randomUUID(), '1', expenseManager.rows[0].user_id),
+      (error) => error.code === '23514',
+    );
+    await assert.rejects(
+      () => insertExpenseReversal(randomUUID(), '1', ordinaryExpenseActor.rows[0].user_id),
+      (error) => error.code === '42501',
+    );
+    await assert.rejects(
+      () => insertExpenseReversal(randomUUID(), '1', expenseManager.rows[0].user_id, '1405-07-30', '2026-10-22'),
+      (error) => error.code === '23514',
+    );
+    await assert.rejects(
+      () => pool.query('UPDATE dr.expense_reversals SET reason = $2 WHERE id = $1::uuid',
+        [firstPartialReversalId, 'tampered reversal']),
+      (error) => error.code === '55000',
+    );
+    await assert.rejects(
+      () => pool.query('DELETE FROM dr.expense_reversals WHERE id = $1::uuid', [secondPartialReversalId]),
+      (error) => error.code === '55000',
+    );
 
     const firstLoginChallenge = await issueDeviceAuthenticationChallenge(pool, { deviceId: initialDeviceId });
     assert.ok(firstLoginChallenge);

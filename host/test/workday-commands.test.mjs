@@ -109,6 +109,9 @@ test('closing creates a versioned database-derived snapshot and changes the stat
   assert.match(snapshotQuery.statement, /unassigned_legacy_insurer_settlement_count/);
   assert.match(snapshotQuery.statement, /performed_treatment_without_financial_snapshot_count/);
   assert.match(snapshotQuery.statement, /dr\.expenses/);
+  assert.match(snapshotQuery.statement, /dr\.expense_reversals/);
+  assert.match(snapshotQuery.statement, /expense_reversal_count/);
+  assert.match(snapshotQuery.statement, /expense_reversal_amount_rial/);
   assert.match(snapshotQuery.statement, /dr\.inventory_movements/);
   const write = calls.find((call) => call.statement.includes('INSERT INTO dr.workday_close_totals'));
   assert.equal(write.params[1], 1);

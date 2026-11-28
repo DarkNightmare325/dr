@@ -37,7 +37,7 @@ test('canonical access matrix has 180 ordered, unique operation IDs with exact p
       permissionId: (cells[4] || '').replaceAll('`', ''),
     }));
 
-  assert.equal(rows.length, 180, 'matrix count must match the live authorization checklist');
+  assert.equal(rows.length, 181, 'matrix count must match the live authorization checklist');
   assert.deepEqual(rows.map((row) => row.ordinal), Array.from({ length: 180 }, (_, index) => index + 1));
   assert.equal(new Set(rows.map((row) => row.operationId)).size, rows.length, 'operation IDs must be unique');
   for (const row of rows) {
