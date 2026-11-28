@@ -80,6 +80,8 @@ const ERROR_MESSAGES = {
   WORKDAY_CLOSE_SNAPSHOT_MISSING: 'جمع‌بندی معتبر برای بازگشایی پیدا نشد؛ عملیات متوقف شد.',
   INVALID_WORKDAY_REOPEN_REASON: 'برای بازگشایی، دلیل حداقل سه‌حرفی وارد کنید.',
   WORKDAY_SNAPSHOT_UNAVAILABLE: 'جمع‌بندی روز از پایگاه داده دریافت نشد؛ هیچ بستن روزی انجام نشد.',
+  WORKDAY_DATE_IN_FUTURE: 'برای روزهای آینده نمی‌توان عملیات روز کاری انجام داد.',
+  INVALID_WORKDAY_DATE: 'تاریخ شمسی واردشده معتبر نیست.',
 };
 
 function message(element, value, kind = '') {
@@ -176,11 +178,12 @@ function formatWorkdayInteger(value) {
 function renderWorkdayStatus(status) {
   const state = status?.state || 'not_started';
   const labels = {
-    not_started: 'هنوز فعالیتی برای روز جاری ثبت نشده است.',
+    not_started: status?.isCurrentDate ? 'هنوز فعالیتی برای روز جاری ثبت نشده است.' : 'برای این تاریخ هنوز روز کاری ثبت نشده است.',
     open: 'روز کاری باز است و ثبت عملیات مجاز است.',
     closed: 'روز کاری بسته است؛ عملیات روزمره مسدود هستند.',
   };
-  byId('workday-date').textContent = 'تاریخ شمسی: ' + (status?.businessDateJalali || '—');
+  byId('workday-date').textContent = (status?.isCurrentDate ? 'روز جاری · ' : 'تاریخ انتخابی · ') + (status?.businessDateJalali || '—');
+  if (status?.businessDateJalali) byId('workday-date-input').value = status.businessDateJalali;
   byId('workday-state-label').textContent = labels[state] || 'وضعیت روز نامشخص است.';
   byId('workday-state-pill').textContent = state === 'closed' ? 'بسته' : state === 'open' ? 'باز' : 'شروع‌نشده';
   byId('workday-close-meta').textContent = state === 'closed' && status?.closedByLabel
@@ -219,10 +222,10 @@ function renderWorkdayStatus(status) {
     row.append(title, detail); eventsRoot.appendChild(row);
   }
 }
-async function loadWorkdayStatus() {
+async function loadWorkdayStatus(dateJalali = byId('workday-date-input').value.trim() || null) {
   if (currentSession?.isManager !== true) return false;
-  message(byId('workday-message'), 'در حال خواندن وضعیت روز جاری از Host…');
-  const result = await api.getWorkdayStatus();
+  message(byId('workday-message'), 'در حال خواندن وضعیت تاریخ انتخاب‌شده از Host…');
+  const result = await api.getWorkdayStatus(dateJalali);
   if (!result.ok) {
     message(byId('workday-message'), errorText(result.error), 'error');
     if (result.error === 'AUTHENTICATION_REQUIRED') showLogin();
@@ -233,11 +236,18 @@ async function loadWorkdayStatus() {
   return true;
 }
 byId('workday-refresh-button').addEventListener('click', () => void loadWorkdayStatus());
+byId('workday-date-view-button').addEventListener('click', () => {
+  const dateJalali = byId('workday-date-input').value.trim();
+  if (!dateJalali) { message(byId('workday-message'), errorText('INVALID_WORKDAY_DATE'), 'error'); return; }
+  void loadWorkdayStatus(dateJalali);
+});
 byId('workday-close-button').addEventListener('click', async () => {
-  if (!window.confirm('روز کاری جاری بسته شود؟ جمع‌بندی از اطلاعات ثبت‌شده در پایگاه داده ساخته می‌شود و عملیات روزمره مسدود خواهد شد.')) return;
+  const dateJalali = byId('workday-date-input').value.trim();
+  if (!dateJalali) { message(byId('workday-message'), errorText('INVALID_WORKDAY_DATE'), 'error'); return; }
+  if (!window.confirm('روز کاری ' + dateJalali + ' بسته شود؟ جمع‌بندی از اطلاعات پایگاه داده ساخته می‌شود و ثبت عقب‌تاریخ برای این روز مسدود خواهد شد.')) return;
   const button = byId('workday-close-button'); button.disabled = true;
   message(byId('workday-message'), 'در حال قفل‌کردن روز و تهیهٔ جمع‌بندی قطعی…');
-  const result = await api.closeWorkday(crypto.randomUUID(), {});
+  const result = await api.closeWorkday(crypto.randomUUID(), { dateJalali });
   button.disabled = false;
   if (!result.ok) {
     message(byId('workday-message'), errorText(result.error), 'error');
@@ -252,7 +262,8 @@ byId('workday-reopen-form').addEventListener('submit', async (event) => {
   const reason = byId('workday-reopen-reason').value.trim();
   if (reason.length < 3) { message(byId('workday-message'), errorText('INVALID_WORKDAY_REOPEN_REASON'), 'error'); return; }
   const button = byId('workday-reopen-button'); button.disabled = true;
-  const result = await api.reopenWorkday(crypto.randomUUID(), { reason });
+  const dateJalali = byId('workday-date-input').value.trim();
+  const result = await api.reopenWorkday(crypto.randomUUID(), { dateJalali, reason });
   button.disabled = false;
   if (!result.ok) {
     message(byId('workday-message'), errorText(result.error), 'error');
@@ -260,7 +271,7 @@ byId('workday-reopen-form').addEventListener('submit', async (event) => {
     return;
   }
   byId('workday-reopen-form').reset();
-  message(byId('workday-message'), 'روز کاری با ثبت دلیل بازگشایی شد؛ جمع‌بندی قبلی حفظ شده است.', 'success');
+  message(byId('workday-message'), 'روز ' + dateJalali + ' با ثبت دلیل بازگشایی شد؛ جمع‌بندی قبلی حفظ شده است.', 'success');
   await loadWorkdayStatus();
 });
 

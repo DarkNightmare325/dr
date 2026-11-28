@@ -278,18 +278,17 @@ function validateWorkdayRequest(commandId, idempotencyKey, payload) {
   }
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)
     || Object.getPrototypeOf(payload) !== Object.prototype) throw errorWithCode('INVALID_WORKDAY_PAYLOAD');
-  if (commandId === 'workday.close') {
-    if (Object.keys(payload).length) throw errorWithCode('UNEXPECTED_WORKDAY_FIELD');
-    return Object.freeze({ idempotencyKey, payload: Object.freeze({}) });
-  }
-  if (Object.keys(payload).some((key) => key !== 'reason') || typeof payload.reason !== 'string') {
-    throw errorWithCode('INVALID_WORKDAY_REOPEN_REASON');
-  }
+  const allowed = commandId === 'workday.close' ? ['dateJalali'] : ['dateJalali', 'reason'];
+  exact(payload, allowed, 'INVALID_WORKDAY_PAYLOAD');
+  const dateJalali = typeof payload.dateJalali === 'string' && payload.dateJalali.length <= 24
+    && /^[0-9۰-۹٠-٩]{4}[/-][0-9۰-۹٠-٩]{1,2}[/-][0-9۰-۹٠-٩]{1,2}$/.test(payload.dateJalali.trim())
+    ? payload.dateJalali.trim() : null;
+  if (!dateJalali) throw errorWithCode('INVALID_WORKDAY_DATE');
+  if (commandId === 'workday.close') return Object.freeze({ idempotencyKey, payload: Object.freeze({ dateJalali }) });
+  if (typeof payload.reason !== 'string') throw errorWithCode('INVALID_WORKDAY_REOPEN_REASON');
   const reason = payload.reason.normalize('NFC').trim();
-  if (reason.length < 3 || reason.length > 500 || /[\u0000-\u001f\u007f]/.test(reason)) {
-    throw errorWithCode('INVALID_WORKDAY_REOPEN_REASON');
-  }
-  return Object.freeze({ idempotencyKey, payload: Object.freeze({ reason }) });
+  if (reason.length < 3 || reason.length > 500 || /[\u0000-\u001f\u007f]/.test(reason)) throw errorWithCode('INVALID_WORKDAY_REOPEN_REASON');
+  return Object.freeze({ idempotencyKey, payload: Object.freeze({ dateJalali, reason }) });
 }
 
 module.exports={normalizeSearch,validateCreateRequest,validateEnrollmentRequest,validateEnrollmentChallenge,validateAppointmentRequest,validateAppointmentSchedulePolicyRequest,validateWorkdayRequest};

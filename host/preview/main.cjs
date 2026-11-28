@@ -452,10 +452,10 @@ ipcMain.handle('dr-host-preview:appointments-list', reply(async (criteria, curso
 
 
 
-ipcMain.handle('dr-host-preview:workday-current', reply(async () => {
+ipcMain.handle('dr-host-preview:workday-date-view', reply(async (dateJalali = null) => {
   const client = await requireSession();
   if (activeSession?.isManager !== true) { const error = new Error('MANAGER_REQUIRED'); error.code = 'MANAGER_REQUIRED'; throw error; }
-  return client.query('workday.current.view', { criteria: {}, page: { limit: 1, cursor: null } });
+  return client.query('workday.date.view', { criteria: dateJalali ? { dateJalali } : {}, page: { limit: 1, cursor: null } });
 }));
 ipcMain.handle('dr-host-preview:workday-close', reply(async (key, payload) => {
   const request = validateWorkdayRequest('workday.close', key, payload);

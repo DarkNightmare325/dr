@@ -20,7 +20,7 @@ contextBridge.exposeInMainWorld('hostPreview', Object.freeze({
   cancelAppointment: (key, payload) => ipcRenderer.invoke('dr-host-preview:appointment-cancel', key, payload),
   linkAppointmentPatient: (key, payload) => ipcRenderer.invoke('dr-host-preview:appointment-link-patient', key, payload),
   updateAppointmentSchedulePolicy: (key, payload) => ipcRenderer.invoke('dr-host-preview:appointment-policy-update', key, payload),
-  getWorkdayStatus: () => ipcRenderer.invoke('dr-host-preview:workday-current'),
+  getWorkdayStatus: (dateJalali = null) => ipcRenderer.invoke('dr-host-preview:workday-date-view', dateJalali),
   closeWorkday: (key, payload) => ipcRenderer.invoke('dr-host-preview:workday-close', key, payload),
   reopenWorkday: (key, payload) => ipcRenderer.invoke('dr-host-preview:workday-reopen', key, payload),
   refreshCalendar: (year) => ipcRenderer.invoke('dr-host-preview:refresh-calendar', year),

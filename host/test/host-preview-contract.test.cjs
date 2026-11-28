@@ -166,17 +166,19 @@ test('Host Preview validates seven-day workday policy and dated clinic exception
 });
 
 test('Host Preview validates strict workday close and reopen command payloads', () => {
-  const close = validateWorkdayRequest('workday.close', KEY, {});
+  const close = validateWorkdayRequest('workday.close', KEY, { dateJalali: '1405/01/01' });
   assert.equal(close.idempotencyKey, KEY);
-  assert.deepEqual(close.payload, {});
-  assert.throws(() => validateWorkdayRequest('workday.close', KEY, { totals: [] }),
+  assert.deepEqual(close.payload, { dateJalali: '1405/01/01' });
+  assert.throws(() => validateWorkdayRequest('workday.close', KEY, { dateJalali: '1405/01/01', totals: [] }),
     (error) => error.code === 'UNEXPECTED_WORKDAY_FIELD');
-  const reopen = validateWorkdayRequest('workday.reopen', KEY, { reason: '  اصلاح ثبت  ' });
-  assert.equal(reopen.payload.reason, 'اصلاح ثبت');
-  assert.throws(() => validateWorkdayRequest('workday.reopen', KEY, { reason: 'نه' }),
+  const reopen = validateWorkdayRequest('workday.reopen', KEY, { dateJalali: '1405-01-01', reason: '  اصلاح ثبت  ' });
+  assert.deepEqual(reopen.payload, { dateJalali: '1405-01-01', reason: 'اصلاح ثبت' });
+  assert.throws(() => validateWorkdayRequest('workday.reopen', KEY, { dateJalali: '1405-01-01', reason: 'نه' }),
     (error) => error.code === 'INVALID_WORKDAY_REOPEN_REASON');
-  assert.throws(() => validateWorkdayRequest('workday.reopen', KEY, { reason: 'علت معتبر', actor: 'Manager' }),
-    (error) => error.code === 'INVALID_WORKDAY_REOPEN_REASON');
+  assert.throws(() => validateWorkdayRequest('workday.reopen', KEY, { dateJalali: '1405-01-01', reason: 'علت معتبر', actor: 'Manager' }),
+    (error) => error.code === 'INVALID_WORKDAY_PAYLOAD');
+  assert.throws(() => validateWorkdayRequest('workday.close', KEY, { dateJalali: '1405-13-40' }),
+    (error) => error.code === 'INVALID_WORKDAY_DATE');
   assert.throws(() => validateWorkdayRequest('workday.drop', KEY, {}),
     (error) => error.code === 'INVALID_WORKDAY_COMMAND');
 });

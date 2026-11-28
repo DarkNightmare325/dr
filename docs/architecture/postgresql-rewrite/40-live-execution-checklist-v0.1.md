@@ -325,3 +325,8 @@ Payroll period safety: migration 0062 adds the missing canonical `payroll.period
 ### Host Preview workday management surface — 2026-11-28
 
 The Manager-only Host Preview now includes a status view for the current clinic-local Jalali day, latest versioned close totals, and the latest 20 transition events. It exposes explicit close and reason-required reopen actions through a strict IPC allowlist and the same fixed Manager-only Host operations. Ordinary accounts do not receive the panel or the status query. This is UI wiring for the PostgreSQL Host Preview only; the SQLite desktop application has not been migrated or replaced by this code. Owner workflow acceptance, actual PostgreSQL migration execution and concurrency validation remain outstanding, so no checklist item is marked verified by this increment.
+
+
+### Selected-date workday management — 2026-11-28
+
+The Manager-only Host Preview reads the current or a selected historical Jalali date. The same selected date is sent to close/reopen commands; future dates are rejected by both the read query and mutation handler. Historical workday operations retain snapshots and transition events, and date-specific shared/exclusive row locks also protect backdated treatment, expense, insurer-settlement and inventory writes. This remains PostgreSQL Host Preview work; no SQLite desktop cutover or owner acceptance is implied.
