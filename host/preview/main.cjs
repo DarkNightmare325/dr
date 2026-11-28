@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { normalizeSearch, validateCreateRequest, validateEnrollmentRequest, validateEnrollmentChallenge } = require('./host-preview-contract.cjs');
+const { normalizeSearch, validateCreateRequest, validateEnrollmentRequest, validateEnrollmentChallenge, validateAppointmentRequest } = require('./host-preview-contract.cjs');
 
 const HOST_URL = 'https://127.0.0.1:48321';
 let mainWindow = null;
@@ -392,6 +392,77 @@ ipcMain.handle('dr-host-preview:search-patients', reply(async (search) => {
   }
   return { items: result.items, nextCursor: result.page.nextCursor ?? null };
 }));
+
+
+ipcMain.handle('dr-host-preview:appointment-doctors', reply(async () => {
+  const client = await requireSession();
+  if (activeSession?.isManager !== true) {
+    const error = new Error('MANAGER_REQUIRED');
+    error.code = 'MANAGER_REQUIRED';
+    throw error;
+  }
+  const result = await client.query('staff.directory.view', {
+    criteria: { status: 'active' }, page: { limit: 100 },
+  });
+  if (!Array.isArray(result.items)) {
+    const error = new Error('INVALID_HOST_RESPONSE');
+    error.code = 'INVALID_HOST_RESPONSE';
+    throw error;
+  }
+  const items = result.items.filter((row) =>
+    /(doctor|dentist|دکتر|پزشک)/i.test(String(row.positionCode || ''))
+    && typeof row.staffId === 'string' && typeof row.fullName === 'string'
+  ).map((row) => ({
+    staffId: row.staffId, fullName: row.fullName, positionCode: row.positionCode,
+  }));
+  return { items };
+}));
+
+ipcMain.handle('dr-host-preview:appointment-patient-search', reply(async (search) => {
+  const client = await requireSession();
+  const term = normalizeSearch(search);
+  if (!term) return { items: [] };
+  const result = await client.query('patient.directory.search', {
+    criteria: { search: term }, page: { limit: 20 },
+  });
+  if (!Array.isArray(result.items)) {
+    const error = new Error('INVALID_HOST_RESPONSE');
+    error.code = 'INVALID_HOST_RESPONSE';
+    throw error;
+  }
+  return { items: result.items.map((row) => ({
+    patientId: row.patientId, fileNumber: row.fileNumber,
+    displayName: [row.firstName, row.lastName].filter(Boolean).join(' '),
+    mobile: row.mobile || null,
+  })) };
+}));
+
+ipcMain.handle('dr-host-preview:appointments-list', reply(async (criteria, cursor = null) => {
+  const client = await requireSession();
+  const result = await client.query('appointment.schedule.view', {
+    criteria, page: { limit: 50, cursor },
+  });
+  if (!Array.isArray(result.items) || !result.page) {
+    const error = new Error('INVALID_HOST_RESPONSE');
+    error.code = 'INVALID_HOST_RESPONSE';
+    throw error;
+  }
+  return result;
+}));
+
+async function executeAppointmentPreviewCommand(commandId, idempotencyKey, payload) {
+  const request = validateAppointmentRequest(commandId, idempotencyKey, payload);
+  const client = await requireSession();
+  return client.command(commandId, request);
+}
+ipcMain.handle('dr-host-preview:appointment-create', reply(async (key, payload) =>
+  executeAppointmentPreviewCommand('appointment.create', key, payload)));
+ipcMain.handle('dr-host-preview:appointment-edit', reply(async (key, payload) =>
+  executeAppointmentPreviewCommand('appointment.edit', key, payload)));
+ipcMain.handle('dr-host-preview:appointment-cancel', reply(async (key, payload) =>
+  executeAppointmentPreviewCommand('appointment.cancel', key, payload)));
+ipcMain.handle('dr-host-preview:appointment-link-patient', reply(async (key, payload) =>
+  executeAppointmentPreviewCommand('appointment.patient_link', key, payload)));
 
 ipcMain.handle('dr-host-preview:create-patient', reply(async (idempotencyKey, payload) => {
   const request = validateCreateRequest(idempotencyKey, payload);

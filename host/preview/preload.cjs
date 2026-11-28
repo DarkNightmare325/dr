@@ -12,6 +12,13 @@ contextBridge.exposeInMainWorld('hostPreview', Object.freeze({
   searchPatients: (search) => ipcRenderer.invoke('dr-host-preview:search-patients', search),
   createPatient: (idempotencyKey, payload) =>
     ipcRenderer.invoke('dr-host-preview:create-patient', idempotencyKey, payload),
+  listAppointmentDoctors: () => ipcRenderer.invoke('dr-host-preview:appointment-doctors'),
+  searchAppointmentPatients: (search) => ipcRenderer.invoke('dr-host-preview:appointment-patient-search', search),
+  listAppointments: (criteria, cursor) => ipcRenderer.invoke('dr-host-preview:appointments-list', criteria, cursor),
+  createAppointment: (key, payload) => ipcRenderer.invoke('dr-host-preview:appointment-create', key, payload),
+  editAppointment: (key, payload) => ipcRenderer.invoke('dr-host-preview:appointment-edit', key, payload),
+  cancelAppointment: (key, payload) => ipcRenderer.invoke('dr-host-preview:appointment-cancel', key, payload),
+  linkAppointmentPatient: (key, payload) => ipcRenderer.invoke('dr-host-preview:appointment-link-patient', key, payload),
   refreshCalendar: (year) => ipcRenderer.invoke('dr-host-preview:refresh-calendar', year),
   getCalendarEvents: (year) => ipcRenderer.invoke('dr-host-preview:get-calendar-events', year),
   logout: () => ipcRenderer.invoke('dr-host-preview:logout'),

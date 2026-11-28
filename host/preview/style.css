@@ -93,3 +93,22 @@ footer { text-align: center; margin: 30px 0 18px; color: #9aa2ac; font-size: 11p
 .setup-grid textarea { width: 100%; margin: 10px 0; direction: ltr; text-align: left; font-family: Consolas, monospace; font-size: 12px; }
 .setup-grid button { margin: 6px 0; }
 @media (max-width: 900px) { .setup-grid { grid-template-columns: 1fr; } }
+
+.appointments-panel{display:flex;flex-direction:column;gap:14px}
+.appointment-filters{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr)) auto auto;align-items:end;gap:10px;margin-top:16px}
+.appointment-filters button{white-space:nowrap}
+.appointments-table{min-width:900px}
+.appointments-table td,.appointments-table th{vertical-align:middle}
+.appointments-table td:last-child{white-space:nowrap}
+.appointments-table select{min-width:110px;padding:7px}
+.compact{padding:7px 10px;font-size:11px;margin-inline-start:5px}
+.danger{background:#fae7e7;color:#a52e2e}
+.appointment-editor{border-top:1px solid #e8ebef;padding-top:20px;margin-top:12px}
+.appointment-editor h3{margin:0 0 6px;font-size:17px}
+.appointment-patient-lookup{display:grid;grid-template-columns:minmax(180px,1fr) auto minmax(220px,.9fr);gap:10px;align-items:end;margin:10px 0}
+.appointment-form-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.appointment-form-actions .message{flex:1 1 250px;margin-top:0}
+#appointment-amount{direction:ltr;text-align:left}
+#appointment-holiday-warning{color:#95651c;padding:6px 0}
+@media(max-width:1120px){.appointment-filters{grid-template-columns:repeat(3,minmax(120px,1fr))}}
+@media(max-width:760px){.appointment-filters{grid-template-columns:1fr 1fr}.appointment-patient-lookup{grid-template-columns:1fr}.appointment-form-actions{align-items:stretch;flex-direction:column}}

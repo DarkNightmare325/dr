@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeSearch, validateCreateRequest, validateEnrollmentRequest, validateEnrollmentChallenge } = require('../preview/host-preview-contract.cjs');
+const { normalizeSearch, validateCreateRequest, validateEnrollmentRequest, validateEnrollmentChallenge, validateAppointmentRequest } = require('../preview/host-preview-contract.cjs');
 const { createHash, generateKeyPairSync } = require('node:crypto');
 function testDeviceKeyPair() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
@@ -67,6 +67,37 @@ test('Host Preview rejects malformed, oversized and control-character search ter
   assert.throws(() => normalizeSearch(123), (error) => error.code === 'INVALID_SEARCH');
   assert.throws(() => normalizeSearch('x'.repeat(81)), (error) => error.code === 'INVALID_SEARCH');
   assert.throws(() => normalizeSearch('a\nb'), (error) => error.code === 'INVALID_SEARCH');
+});
+
+
+const APPOINTMENT_ID='20000000-0000-4000-8000-000000000001';
+const DOCTOR_ID='20000000-0000-4000-8000-000000000002';
+const PATIENT_ID='20000000-0000-4000-8000-000000000003';
+
+test('Host Preview validates bounded appointment creation for patient and prospect',()=>{
+ const linked=validateAppointmentRequest('appointment.create',KEY,{patientId:PATIENT_ID,doctorStaffId:DOCTOR_ID,appointmentDateJalali:'۱۴۰۵/۰۲/۱۸',startTimeLocal:'09:30',durationMinutes:45,estimatedAmountRial:'2500000'});
+ assert.equal(linked.payload.patientId,PATIENT_ID);assert.equal(linked.payload.durationMinutes,45);assert.equal(linked.idempotencyKey,KEY);
+ const prospect=validateAppointmentRequest('appointment.create',KEY,{prospectName:'مراجع نمونه',prospectPhone:'09120000000',doctorStaffId:DOCTOR_ID,appointmentDateJalali:'1405-02-18',startTimeLocal:'09:30:00',durationMinutes:30});
+ assert.equal(prospect.payload.prospectName,'مراجع نمونه');assert.equal(prospect.payload.prospectPhone,'09120000000');assert.equal(Object.hasOwn(prospect.payload,'patientId'),false);
+});
+test('Host Preview rejects mixed patient/prospect identity and malformed schedule input',()=>{
+ assert.throws(()=>validateAppointmentRequest('appointment.create',KEY,{patientId:PATIENT_ID,prospectName:'سرنخ',doctorStaffId:DOCTOR_ID,appointmentDateJalali:'1405/01/01',startTimeLocal:'09:00',durationMinutes:30}),(e)=>e.code==='PATIENT_AND_PROSPECT_CANNOT_BE_SET_TOGETHER');
+ assert.throws(()=>validateAppointmentRequest('appointment.create',KEY,{prospectName:'مراجع',doctorStaffId:DOCTOR_ID,appointmentDateJalali:'not-a-date',startTimeLocal:'09:00',durationMinutes:30}),(e)=>e.code==='INVALID_APPOINTMENT_DATE');
+ assert.throws(()=>validateAppointmentRequest('appointment.create',KEY,{prospectName:'مراجع',doctorStaffId:DOCTOR_ID,appointmentDateJalali:'1405/01/01',startTimeLocal:'25:30',durationMinutes:30}),(e)=>e.code==='INVALID_APPOINTMENT_TIME');
+ assert.throws(()=>validateAppointmentRequest('appointment.create',KEY,{prospectName:'مراجع',doctorStaffId:DOCTOR_ID,appointmentDateJalali:'1405/01/01',startTimeLocal:'09:00',durationMinutes:4}),(e)=>e.code==='INVALID_APPOINTMENT_DURATION');
+});
+test('Host Preview edit uses an allowlist and can clear nullable follow-up and amount fields',()=>{
+ const edit=validateAppointmentRequest('appointment.edit',KEY,{appointmentId:APPOINTMENT_ID,status:'confirmed',followUpText:'',estimatedAmountRial:''});
+ assert.equal(edit.payload.status,'confirmed');assert.equal(edit.payload.followUpText,null);assert.equal(edit.payload.estimatedAmountRial,null);
+ assert.throws(()=>validateAppointmentRequest('appointment.edit',KEY,{appointmentId:APPOINTMENT_ID,status:'cancelled'}),(e)=>e.code==='INVALID_APPOINTMENT_STATUS');
+ assert.throws(()=>validateAppointmentRequest('appointment.edit',KEY,{appointmentId:APPOINTMENT_ID,unexpected:true}),(e)=>e.code==='UNEXPECTED_APPOINTMENT_FIELD');
+ assert.throws(()=>validateAppointmentRequest('appointment.edit',KEY,{appointmentId:APPOINTMENT_ID}),(e)=>e.code==='EMPTY_APPOINTMENT_UPDATE');
+});
+test('Host Preview cancellation requires a reason and patient linking exact identifiers',()=>{
+ const cancelled=validateAppointmentRequest('appointment.cancel',KEY,{appointmentId:APPOINTMENT_ID,reason:'درخواست بیمار'});assert.equal(cancelled.payload.reason,'درخواست بیمار');
+ assert.throws(()=>validateAppointmentRequest('appointment.cancel',KEY,{appointmentId:APPOINTMENT_ID,reason:'نه'}),(e)=>e.code==='INVALID_CANCELLATION_REASON');
+ const linked=validateAppointmentRequest('appointment.patient_link',KEY,{appointmentId:APPOINTMENT_ID,patientId:PATIENT_ID});assert.equal(linked.payload.patientId,PATIENT_ID);
+ assert.throws(()=>validateAppointmentRequest('appointment.patient_link',KEY,{appointmentId:APPOINTMENT_ID,patientId:'bad'}),(e)=>e.code==='INVALID_PATIENT_ID');
 });
 
 test('Host Preview accepts Persian patient data and preserves idempotency identity', () => {

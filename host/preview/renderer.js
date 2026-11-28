@@ -5,10 +5,29 @@ const workspace = byId('workspace');
 const indicator = byId('connection-indicator');
 const connectionText = byId('connection-text');
 let pendingCreateKey = null;
+let pendingAppointmentCreateKey = null;
+let pendingAppointmentCreateBody = null;
+let activeAppointment = null;
+let appointmentCursor = null;
+let appointmentDoctors = [];
+let officialHolidayDates = new Map();
 byId('calendar-year').value = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', { year: 'numeric' })
   .formatToParts(new Date()).find((part) => part.type === 'year')?.value || '1405';
 
 const ERROR_MESSAGES = {
+  INVALID_APPOINTMENT_DATE_RANGE: 'بازهٔ تاریخ شمسی معتبر نیست.',
+  APPOINTMENT_DATE_RANGE_TOO_LARGE: 'بازهٔ جست‌وجو حداکثر ۶۳ روز است.',
+  INVALID_APPOINTMENT_DATE: 'تاریخ شمسی نوبت معتبر نیست.',
+  INVALID_APPOINTMENT_TIME: 'ساعت نوبت معتبر نیست.',
+  INVALID_APPOINTMENT_DURATION: 'مدت نوبت باید بین ۵ تا ۱۴۴۰ دقیقه باشد.',
+  INVALID_APPOINTMENT_STATUS_TRANSITION: 'تغییر وضعیت انتخاب‌شده مجاز نیست.',
+  APPOINTMENT_TIME_CONFLICT: 'این ساعت با نوبت دیگری برای همین پزشک تداخل دارد.',
+  APPOINTMENT_NOT_CANCELLABLE: 'وضعیت فعلی نوبت قابل لغو نیست.',
+  APPOINTMENT_NOT_EDITABLE: 'این نوبت دیگر قابل ویرایش نیست.',
+  INVALID_CANCELLATION_REASON: 'برای لغو، دلیل حداقل سه‌حرفی وارد کنید.',
+  EMPTY_APPOINTMENT_UPDATE: 'هیچ تغییری برای ذخیره انتخاب نشده است.',
+  RESOURCE_SCOPE_DENIED: 'به این نوبت، بیمار یا پزشک دسترسی ندارید.',
+  NO_ACTIVE_DOCTORS: 'پزشک فعالی در فهرست کارکنان پیدا نشد.',
   HOST_DEVICE_NOT_CONFIGURED: 'کلید این دستگاه آماده نیست. راه‌اندازی اولیه را بررسی کنید.',
   HOST_TRUST_NOT_CONFIGURED: 'گواهی اعتماد Host در پروفایل این کاربر ویندوز پیدا نشد.',
   HOST_TRUST_INVALID: 'فایل اعتماد Host معتبر نیست یا برای آدرس همین Host صادر نشده است.',
@@ -169,7 +188,10 @@ async function loadCalendar() {
     if (result.error === 'AUTHENTICATION_REQUIRED') showLogin();
     return false;
   }
-  renderCalendar(result.value.items || []);
+  const calendarItems = result.value.items || [];
+  renderCalendar(calendarItems);
+  officialHolidayDates = new Map(calendarItems.filter(item => item.type === 'official_holiday').map(item => [item.dateJalali, item.title]));
+  if (byId('appointment-date')) appointmentHolidayWarning();
   const revision = result.value.revision ? ' · نسخه ' + result.value.revision : '';
   message(byId('calendar-message'),
     'سال ' + year + ' · ' + (result.value.items || []).length + ' مناسبت' + revision,
@@ -210,6 +232,246 @@ async function searchPatients(search = byId('search-term').value) {
   message(byId('search-message'), result.value.items.length + ' پرونده از PostgreSQL دریافت شد.', 'success');
 }
 
+
+function jalaliToday() {
+  const parts = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', {
+    year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.filter(p => ['year','month','day'].includes(p.type)).map(p => [p.type,p.value]));
+  return values.year + '-' + values.month + '-' + values.day;
+}
+function setAppointmentMessage(value, kind = '') {
+  message(byId('appointment-form-message'), value, kind);
+}
+function appointmentHolidayWarning() {
+  const date = byId('appointment-date').value.trim()
+    .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\//g, '-');
+  const event = officialHolidayDates.get(date);
+  byId('appointment-holiday-warning').textContent = event
+    ? 'هشدار: ' + event + ' در این تاریخ تعطیل رسمی است؛ این نمونه فعلاً فقط هشدار می‌دهد.'
+    : 'تعطیلات رسمی در صورت بارگذاری تقویم سال مربوطه نمایش داده می‌شوند؛ قواعد روز کاری هنوز اعمال نمی‌شوند.';
+}
+function fillDoctorOptions(select, selected = '') {
+  select.replaceChildren();
+  const first = document.createElement('option');
+  first.value = ''; first.textContent = 'انتخاب پزشک'; select.appendChild(first);
+  for (const doctor of appointmentDoctors) {
+    const option = document.createElement('option');
+    option.value = doctor.staffId; option.textContent = doctor.fullName;
+    select.appendChild(option);
+  }
+  select.value = selected;
+}
+async function loadAppointmentDoctors() {
+  const result = await api.listAppointmentDoctors();
+  if (!result.ok) {
+    message(byId('appointments-message'), errorText(result.error), 'error');
+    return false;
+  }
+  appointmentDoctors = Array.isArray(result.value.items) ? result.value.items : [];
+  const filter = byId('appointments-doctor-filter');
+  filter.replaceChildren();
+  const all = document.createElement('option'); all.value = ''; all.textContent = 'همه پزشکان'; filter.appendChild(all);
+  for (const doctor of appointmentDoctors) {
+    const option = document.createElement('option'); option.value = doctor.staffId; option.textContent = doctor.fullName; filter.appendChild(option);
+  }
+  fillDoctorOptions(byId('appointment-doctor'));
+  if (!appointmentDoctors.length) {
+    message(byId('appointments-message'), errorText('NO_ACTIVE_DOCTORS'), 'error');
+    return false;
+  }
+  return true;
+}
+function renderAppointmentRows(items) {
+  const body = byId('appointment-rows'); body.replaceChildren();
+  if (!items.length) {
+    const row = document.createElement('tr'); const cell = document.createElement('td');
+    cell.colSpan = 7; cell.className = 'empty'; cell.textContent = 'در این بازه نوبتی پیدا نشد.';
+    row.appendChild(cell); body.appendChild(row); return;
+  }
+  const labels = {scheduled:'ثبت‌شده',confirmed:'تأییدشده',arrived:'مراجعه کرده',completed:'انجام‌شده',cancelled:'لغوشده',no_show:'عدم مراجعه'};
+  const transitions = {scheduled:['scheduled','confirmed','arrived','completed','no_show'],confirmed:['scheduled','confirmed','arrived','completed','no_show'],arrived:['arrived','completed','no_show'],completed:['completed'],no_show:['no_show'],cancelled:['cancelled']};
+  for (const item of items) {
+    const row = document.createElement('tr');
+    const name = item.patientName || item.prospectName || 'مراجعه‌کننده';
+    const display = item.patientFileNumber ? item.patientFileNumber + ' · ' + name : name;
+    for (const value of [item.appointmentDateJalali, String(item.startTimeLocal || '').slice(0,5), display, item.doctorName || '—']) {
+      const cell = document.createElement('td'); cell.textContent = String(value ?? '—'); row.appendChild(cell);
+    }
+    const statusCell = document.createElement('td'); const select = document.createElement('select');
+    for (const value of (transitions[item.status] || [item.status])) {
+      const option = document.createElement('option'); option.value = value; option.textContent = labels[value] || value; select.appendChild(option);
+    }
+    select.value = item.status; select.disabled = ['cancelled','completed','no_show'].includes(item.status);
+    select.addEventListener('change', () => void changeAppointmentStatus(item, select.value));
+    statusCell.appendChild(select); row.appendChild(statusCell);
+    const follow = document.createElement('td'); follow.textContent = item.followUpText || '—'; row.appendChild(follow);
+    const actions = document.createElement('td');
+    const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'secondary compact';
+    edit.textContent = 'ویرایش'; edit.addEventListener('click', () => editAppointment(item)); actions.appendChild(edit);
+    if (['scheduled','confirmed','arrived'].includes(item.status)) {
+      const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'danger compact';
+      cancel.textContent = 'لغو'; cancel.addEventListener('click', () => void cancelAppointment(item)); actions.appendChild(cancel);
+    }
+    row.appendChild(actions); body.appendChild(row);
+  }
+}
+function appointmentCriteria() {
+  return {
+    fromDateJalali: byId('appointments-from-date').value.trim(),
+    toDateJalali: byId('appointments-to-date').value.trim(),
+    doctorStaffId: byId('appointments-doctor-filter').value || null,
+    status: byId('appointments-status-filter').value || null,
+    includeArchived: false,
+  };
+}
+async function loadAppointments(cursor = null) {
+  byId('appointments-load-button').disabled = true;
+  byId('appointments-next-button').disabled = true;
+  message(byId('appointments-message'), 'در حال دریافت برنامهٔ نوبت‌ها…');
+  const result = await api.listAppointments(appointmentCriteria(), cursor);
+  byId('appointments-load-button').disabled = false;
+  if (!result.ok) {
+    message(byId('appointments-message'), errorText(result.error), 'error');
+    if (result.error === 'AUTHENTICATION_REQUIRED') showLogin();
+    return false;
+  }
+  renderAppointmentRows(result.value.items || []);
+  appointmentCursor = result.value.page?.nextCursor || null;
+  byId('appointments-next-button').disabled = !appointmentCursor;
+  message(byId('appointments-message'), (result.value.items || []).length + ' نوبت دریافت شد.', 'success');
+  return true;
+}
+async function searchAppointmentPatients() {
+  const term = byId('appointment-patient-search').value.trim();
+  if (!term) { setAppointmentMessage('شماره پرونده، نام یا تلفن را وارد کنید.', 'error'); return; }
+  const button = byId('appointment-patient-search-button'); button.disabled = true;
+  const result = await api.searchAppointmentPatients(term); button.disabled = false;
+  if (!result.ok) { setAppointmentMessage(errorText(result.error), 'error'); return; }
+  const select = byId('appointment-patient-select'); const previous = select.value; select.replaceChildren();
+  const prospect = document.createElement('option'); prospect.value = ''; prospect.textContent = 'مراجعه‌کنندهٔ جدید'; select.appendChild(prospect);
+  for (const patient of result.value.items || []) {
+    const option = document.createElement('option'); option.value = patient.patientId;
+    option.textContent = patient.fileNumber + ' · ' + patient.displayName; select.appendChild(option);
+  }
+  if ([...select.options].some(o => o.value === previous)) select.value = previous;
+  setAppointmentMessage((result.value.items || []).length + ' پرونده پیدا شد.', 'success');
+}
+function clearAppointmentForm() {
+  activeAppointment = null; pendingAppointmentCreateKey = null; pendingAppointmentCreateBody = null;
+  byId('appointment-form').reset();
+  byId('appointment-patient-select').disabled = false; byId('appointment-patient-search').disabled = false;
+  byId('appointment-patient-search-button').disabled = false; byId('appointment-patient-search').value = '';
+  byId('appointment-duration').value = '30'; byId('appointment-time').value = '09:00'; byId('appointment-date').value = jalaliToday();
+  byId('appointment-form-title').textContent = 'ثبت نوبت جدید'; byId('appointment-save-button').textContent = 'ثبت نوبت';
+  byId('appointment-link-patient-button').disabled = true; fillDoctorOptions(byId('appointment-doctor'));
+  appointmentHolidayWarning(); setAppointmentMessage('');
+}
+function editAppointment(item) {
+  activeAppointment = item;
+  byId('appointment-form-title').textContent = 'ویرایش نوبت · ' + item.appointmentDateJalali;
+  byId('appointment-save-button').textContent = 'ذخیره تغییرات';
+  byId('appointment-doctor').value = item.doctorStaffId;
+  byId('appointment-date').value = item.appointmentDateJalali;
+  byId('appointment-time').value = String(item.startTimeLocal || '').slice(0,5);
+  byId('appointment-duration').value = String(item.durationMinutes);
+  byId('appointment-reason').value = item.reason || '';
+  byId('appointment-amount').value = item.estimatedAmountRial || '';
+  byId('appointment-follow-up').value = item.followUpText || '';
+  byId('appointment-prospect-name').value = item.prospectName || '';
+  byId('appointment-prospect-phone').value = item.prospectPhone || '';
+  const patient = byId('appointment-patient-select'); patient.replaceChildren();
+  const option = document.createElement('option'); option.value = item.patientId || '';
+  option.textContent = item.patientId ? (item.patientFileNumber || '') + ' · ' + (item.patientName || 'پرونده متصل') : 'مراجعه‌کنندهٔ جدید';
+  patient.appendChild(option); patient.disabled = Boolean(item.patientId);
+  byId('appointment-patient-search').disabled = Boolean(item.patientId);
+  byId('appointment-patient-search-button').disabled = Boolean(item.patientId);
+  byId('appointment-link-patient-button').disabled = Boolean(item.patientId);
+  appointmentHolidayWarning(); setAppointmentMessage('نوبت انتخاب شد؛ تغییرات را ذخیره کنید.');
+}
+async function changeAppointmentStatus(item, status) {
+  const result = await api.editAppointment(crypto.randomUUID(), {appointmentId:item.appointmentId,status});
+  if (!result.ok) {
+    message(byId('appointments-message'), errorText(result.error), 'error');
+    await loadAppointments(); return;
+  }
+  await loadAppointments();
+}
+async function cancelAppointment(item) {
+  const reason = window.prompt('دلیل لغو نوبت را وارد کنید:');
+  if (reason === null) return;
+  if (reason.trim().length < 3) { message(byId('appointments-message'), errorText('INVALID_CANCELLATION_REASON'), 'error'); return; }
+  if (!window.confirm('نوبت ' + item.appointmentDateJalali + ' ساعت ' + String(item.startTimeLocal).slice(0,5) + ' لغو شود؟')) return;
+  const result = await api.cancelAppointment(crypto.randomUUID(), {appointmentId:item.appointmentId,reason:reason.trim()});
+  if (!result.ok) { message(byId('appointments-message'), errorText(result.error), 'error'); return; }
+  await loadAppointments();
+}
+async function linkCurrentAppointment() {
+  if (!activeAppointment || activeAppointment.patientId) return;
+  const patientId = byId('appointment-patient-select').value;
+  if (!patientId) { setAppointmentMessage('ابتدا پرونده را جست‌وجو و انتخاب کنید.', 'error'); return; }
+  const result = await api.linkAppointmentPatient(crypto.randomUUID(), {appointmentId:activeAppointment.appointmentId,patientId});
+  if (!result.ok) { setAppointmentMessage(errorText(result.error), 'error'); return; }
+  clearAppointmentForm(); await loadAppointments();
+}
+byId('appointments-load-button').addEventListener('click', () => { appointmentCursor = null; void loadAppointments(); });
+byId('appointments-next-button').addEventListener('click', () => { if (appointmentCursor) void loadAppointments(appointmentCursor); });
+byId('appointment-patient-search-button').addEventListener('click', searchAppointmentPatients);
+byId('appointment-date').addEventListener('input', appointmentHolidayWarning);
+byId('appointment-clear-button').addEventListener('click', clearAppointmentForm);
+byId('appointment-link-patient-button').addEventListener('click', linkCurrentAppointment);
+byId('appointment-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = byId('appointment-save-button');
+  const payload = {
+    doctorStaffId: byId('appointment-doctor').value,
+    appointmentDateJalali: byId('appointment-date').value.trim(),
+    startTimeLocal: byId('appointment-time').value,
+    durationMinutes: Number(byId('appointment-duration').value),
+    reason: byId('appointment-reason').value,
+    estimatedAmountRial: byId('appointment-amount').value.trim(),
+    followUpText: byId('appointment-follow-up').value,
+  };
+  if (!payload.doctorStaffId) { setAppointmentMessage('پزشک را انتخاب کنید.', 'error'); return; }
+  if (activeAppointment) {
+    payload.appointmentId = activeAppointment.appointmentId;
+    if (!activeAppointment.patientId) {
+      payload.prospectName = byId('appointment-prospect-name').value;
+      payload.prospectPhone = byId('appointment-prospect-phone').value;
+    }
+  } else {
+    const patientId = byId('appointment-patient-select').value;
+    if (patientId) payload.patientId = patientId;
+    else {
+      payload.prospectName = byId('appointment-prospect-name').value;
+      payload.prospectPhone = byId('appointment-prospect-phone').value;
+    }
+  }
+  button.disabled = true;
+  setAppointmentMessage(activeAppointment ? 'در حال ذخیرهٔ تغییرات…' : 'در حال ثبت نوبت…');
+  let result;
+  if (activeAppointment) {
+    result = await api.editAppointment(crypto.randomUUID(), payload);
+  } else {
+    const body = JSON.stringify(payload);
+    if (!pendingAppointmentCreateKey || body !== pendingAppointmentCreateBody) {
+      pendingAppointmentCreateKey = crypto.randomUUID(); pendingAppointmentCreateBody = body;
+    }
+    result = await api.createAppointment(pendingAppointmentCreateKey, payload);
+  }
+  button.disabled = false;
+  if (!result.ok) { setAppointmentMessage(errorText(result.error), 'error'); return; }
+  clearAppointmentForm(); await loadAppointments();
+});
+async function initializeAppointmentWorkspace() {
+  const today = jalaliToday();
+  byId('appointments-from-date').value = today; byId('appointments-to-date').value = today;
+  byId('appointment-date').value = today;
+  if (await loadAppointmentDoctors()) await loadAppointments();
+  appointmentHolidayWarning();
+}
+
 byId('login-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const button = byId('login-button');
@@ -226,7 +488,7 @@ byId('login-form').addEventListener('submit', async (event) => {
   }
   byId('password').value = '';
   showWorkspace(result.value);
-  await searchPatients('');
+  await Promise.all([searchPatients(''), initializeAppointmentWorkspace()]);
 });
 
 byId('search-form').addEventListener('submit', async (event) => {

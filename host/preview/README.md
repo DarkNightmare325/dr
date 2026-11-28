@@ -7,9 +7,11 @@ This is a separate, installable desktop preview for the PostgreSQL Host branch. 
 - Manager login over pinned HTTPS to the loopback Host.
 - Patient directory search using the Host's bounded, permission-protected projection.
 - First-slice patient creation, including the server-generated file number and Jalali registration date.
+- Appointment schedule search with bounded Jalali ranges, doctor/status filters and keyset paging.
+- Appointment create/edit/status/follow-up/cancel flows, prospect bookings and linking a prospect to a patient; Host-side scope, conflict and event-history checks remain authoritative.
 - Duplicate national-ID handling and transaction/audit/idempotency behavior already covered by the PostgreSQL integration suite.
 
-Patient editing, appointments, treatments, insurance, accounting, inventory, payroll, backup/restore UI, LAN enrollment and the complete clinic workflow are not part of this sample yet.
+Patient editing, treatments, insurance, accounting, inventory, payroll, backup/restore UI, LAN enrollment and the complete clinic workflow are not part of this sample yet. Official calendar holidays are displayed as warnings only; approved clinic workday rules, holiday exceptions and server-side eligibility enforcement are still open.
 
 ## Safety boundaries
 

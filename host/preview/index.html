@@ -122,6 +122,63 @@
         </div>
       </section>
 
+
+      <section class="panel appointments-panel">
+        <div class="section-heading">
+          <div><h2>مدیریت نوبت‌ها</h2><p>برنامهٔ شمسی، انتخاب پزشک و پرونده، ثبت و ویرایش و پیگیری نوبت‌ها</p></div>
+          <span class="small-pill">Host · کنترل دسترسی سمت سرور</span>
+        </div>
+        <div class="appointment-filters">
+          <label>از تاریخ شمسی<input id="appointments-from-date" maxlength="24" placeholder="۱۴۰۵/۰۱/۰۱"></label>
+          <label>تا تاریخ شمسی<input id="appointments-to-date" maxlength="24" placeholder="۱۴۰۵/۰۱/۰۱"></label>
+          <label>پزشک<select id="appointments-doctor-filter"><option value="">همه پزشکان</option></select></label>
+          <label>وضعیت<select id="appointments-status-filter">
+            <option value="">همه وضعیت‌ها</option><option value="scheduled">ثبت‌شده</option>
+            <option value="confirmed">تأییدشده</option><option value="arrived">مراجعه کرده</option>
+            <option value="completed">انجام‌شده</option><option value="no_show">عدم مراجعه</option>
+            <option value="cancelled">لغوشده</option>
+          </select></label>
+          <button id="appointments-load-button" class="primary" type="button">نمایش برنامه</button>
+          <button id="appointments-next-button" class="secondary" type="button" disabled>صفحهٔ بعد</button>
+        </div>
+        <div id="appointments-message" class="message" role="status"></div>
+        <div class="table-wrap"><table class="appointments-table">
+          <thead><tr><th>تاریخ</th><th>ساعت</th><th>بیمار / مراجعه‌کننده</th><th>پزشک</th><th>وضعیت</th><th>پیگیری</th><th>عملیات</th></tr></thead>
+          <tbody id="appointment-rows"><tr><td colspan="7" class="empty">برای مشاهده برنامه، بازهٔ شمسی را انتخاب کنید.</td></tr></tbody>
+        </table></div>
+        <div class="appointment-editor">
+          <div class="section-heading">
+            <div><h3 id="appointment-form-title">ثبت نوبت جدید</h3><p>تداخل زمانی پزشک توسط Host بررسی می‌شود.</p></div>
+            <button id="appointment-clear-button" class="secondary" type="button">فرم جدید</button>
+          </div>
+          <form id="appointment-form" class="create-form">
+            <div class="appointment-patient-lookup">
+              <label>جست‌وجوی پرونده با شماره، نام یا تلفن<input id="appointment-patient-search" maxlength="80" placeholder="شماره پرونده یا نام بیمار"></label>
+              <button id="appointment-patient-search-button" class="secondary" type="button">یافتن بیمار</button>
+              <label>پروندهٔ انتخاب‌شده<select id="appointment-patient-select"><option value="">مراجعه‌کنندهٔ جدید (بدون پرونده)</option></select></label>
+            </div>
+            <div class="form-grid">
+              <label>نام مراجعه‌کنندهٔ جدید<input id="appointment-prospect-name" maxlength="160" placeholder="فقط برای مراجعه‌کنندهٔ بدون پرونده"></label>
+              <label>تلفن مراجعه‌کننده<input id="appointment-prospect-phone" maxlength="40" inputmode="tel"></label>
+              <label>پزشک<select id="appointment-doctor" required><option value="">ابتدا پزشکان را دریافت کنید</option></select></label>
+              <label>تاریخ نوبت شمسی<input id="appointment-date" maxlength="24" placeholder="۱۴۰۵/۰۱/۰۱" required></label>
+              <label>ساعت شروع<input id="appointment-time" type="time" value="09:00" required></label>
+              <label>مدت (دقیقه)<input id="appointment-duration" type="number" min="5" max="1440" step="5" value="30" required></label>
+              <label>مبلغ برآوردی (ریال)<input id="appointment-amount" inputmode="numeric" maxlength="19" placeholder="اختیاری"></label>
+            </div>
+            <label>علت مراجعه<input id="appointment-reason" maxlength="2000"></label>
+            <label>متن پیگیری<textarea id="appointment-follow-up" rows="2" maxlength="2000"></textarea></label>
+            <div id="appointment-holiday-warning" class="hint" role="status">
+              تعطیلات رسمی پس از بارگذاری تقویم سال مربوطه نمایش داده می‌شوند؛ قواعد روز کاری هنوز در این نمونه اعمال نمی‌شوند.
+            </div>
+            <div class="appointment-form-actions">
+              <button id="appointment-save-button" class="primary" type="submit">ثبت نوبت</button>
+              <button id="appointment-link-patient-button" class="secondary" type="button" disabled>اتصال به پروندهٔ انتخاب‌شده</button>
+              <span id="appointment-form-message" class="message" role="status"></span>
+            </div>
+          </form>
+        </div>
+      </section>
       <div class="columns">
         <section class="panel">
           <div class="section-heading">

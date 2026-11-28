@@ -99,4 +99,79 @@ function validateEnrollmentChallenge(value) {
   return Object.freeze({ ...value });
 }
 
-module.exports = { normalizeSearch, validateCreateRequest, validateEnrollmentRequest, validateEnrollmentChallenge };
+
+function validateAppointmentRequest(commandId,idempotencyKey,payload){
+ const fields={
+  'appointment.create':new Set(['patientId','prospectName','prospectPhone','doctorStaffId','appointmentDateJalali','startTimeLocal','durationMinutes','reason','estimatedAmountRial','followUpText']),
+  'appointment.edit':new Set(['appointmentId','doctorStaffId','appointmentDateJalali','startTimeLocal','durationMinutes','reason','estimatedAmountRial','followUpText','prospectName','prospectPhone','status']),
+  'appointment.cancel':new Set(['appointmentId','reason']),
+  'appointment.patient_link':new Set(['appointmentId','patientId']),
+ };
+ const allowed=fields[commandId];
+ if(!allowed)throw errorWithCode('INVALID_APPOINTMENT_COMMAND');
+ if(typeof idempotencyKey!=='string'||!UUID_PATTERN.test(idempotencyKey))throw errorWithCode('INVALID_IDEMPOTENCY_KEY');
+ if(!payload||typeof payload!=='object'||Array.isArray(payload)||Object.getPrototypeOf(payload)!==Object.prototype)throw errorWithCode('INVALID_APPOINTMENT_PAYLOAD');
+ for(const key of Object.keys(payload)){if(!allowed.has(key))throw errorWithCode('UNEXPECTED_APPOINTMENT_FIELD');}
+ const uuid=(v,c)=>{if(typeof v!=='string'||!UUID_PATTERN.test(v))throw errorWithCode(c);return v;};
+ const clean=(v,c,max,required=false)=>{
+  if(v===undefined||v===null){if(required)throw errorWithCode(c);return undefined;}
+  if(typeof v!=='string'||v.length>max||/[\u0000-\u001f\u007f]/.test(v)||(required&&!v.trim()))throw errorWithCode(c);
+  return v.trim()||undefined;
+ };
+ const date=(v)=>{const x=clean(v,'INVALID_APPOINTMENT_DATE',24,true);if(!/^[0-9۰-۹٠-٩]{4}[/-][0-9۰-۹٠-٩]{1,2}[/-][0-9۰-۹٠-٩]{1,2}$/.test(x))throw errorWithCode('INVALID_APPOINTMENT_DATE');return x;};
+ const time=(v)=>{const x=clean(v,'INVALID_APPOINTMENT_TIME',8,true);if(!/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(x))throw errorWithCode('INVALID_APPOINTMENT_TIME');return x;};
+ const amount=(v)=>{
+  if(v===undefined)return undefined;
+  if(v===null||v==='')return null;
+  const x=typeof v==='number'&&Number.isSafeInteger(v)?String(v):v;
+  if(typeof x!=='string'||!/^(0|[1-9][0-9]{0,18})$/.test(x)||BigInt(x)>9223372036854775807n)throw errorWithCode('INVALID_ESTIMATED_AMOUNT_RIAL');
+  return x;
+ };
+ const result={};
+ if(commandId==='appointment.create'){
+  const patientId=payload.patientId==null||payload.patientId===''?null:uuid(payload.patientId,'INVALID_PATIENT_ID');
+  if(patientId&&(Object.hasOwn(payload,'prospectName')||Object.hasOwn(payload,'prospectPhone')))throw errorWithCode('PATIENT_AND_PROSPECT_CANNOT_BE_SET_TOGETHER');
+  if(patientId)result.patientId=patientId;else result.prospectName=clean(payload.prospectName,'INVALID_PROSPECT_NAME',160,true);
+  if(!patientId&&Object.hasOwn(payload,'prospectPhone'))result.prospectPhone=clean(payload.prospectPhone,'INVALID_PROSPECT_PHONE',40);
+  result.doctorStaffId=uuid(payload.doctorStaffId,'INVALID_DOCTOR_STAFF_ID');
+  result.appointmentDateJalali=date(payload.appointmentDateJalali);
+  result.startTimeLocal=time(payload.startTimeLocal);
+  if(!Number.isSafeInteger(payload.durationMinutes)||payload.durationMinutes<5||payload.durationMinutes>1440)throw errorWithCode('INVALID_APPOINTMENT_DURATION');
+  result.durationMinutes=payload.durationMinutes;
+  for(const [field,max] of [['reason',2000],['followUpText',2000]]){
+   if(Object.hasOwn(payload,field))result[field]=clean(payload[field],'INVALID_'+field.replace(/[A-Z]/g,c=>'_'+c).toUpperCase(),max);
+  }
+  if(Object.hasOwn(payload,'estimatedAmountRial'))result.estimatedAmountRial=amount(payload.estimatedAmountRial);
+ }else if(commandId==='appointment.edit'){
+  result.appointmentId=uuid(payload.appointmentId,'INVALID_APPOINTMENT_ID');
+  const editable=[
+   ['doctorStaffId','INVALID_DOCTOR_STAFF_ID'],['appointmentDateJalali','INVALID_APPOINTMENT_DATE'],
+   ['startTimeLocal','INVALID_APPOINTMENT_TIME'],['durationMinutes','INVALID_APPOINTMENT_DURATION'],
+   ['reason','INVALID_APPOINTMENT_REASON'],['estimatedAmountRial','INVALID_ESTIMATED_AMOUNT_RIAL'],
+   ['followUpText','INVALID_FOLLOW_UP_TEXT'],['prospectName','INVALID_PROSPECT_NAME'],
+   ['prospectPhone','INVALID_PROSPECT_PHONE'],['status','INVALID_APPOINTMENT_STATUS'],
+  ];
+  for(const [field,code] of editable){
+   if(!Object.hasOwn(payload,field))continue;
+   const v=payload[field];
+   if(field==='doctorStaffId')result[field]=uuid(v,code);
+   else if(field==='appointmentDateJalali')result[field]=date(v);
+   else if(field==='startTimeLocal')result[field]=time(v);
+   else if(field==='durationMinutes'){if(!Number.isSafeInteger(v)||v<5||v>1440)throw errorWithCode(code);result[field]=v;}
+   else if(field==='estimatedAmountRial')result[field]=amount(v);
+   else if(field==='status'){if(!['scheduled','confirmed','arrived','completed','no_show'].includes(v))throw errorWithCode(code);result[field]=v;}
+   else{const max=field==='reason'||field==='followUpText'?2000:field==='prospectName'?160:40;const c=clean(v,code,max,field==='prospectName');result[field]=c===undefined?null:c;}
+  }
+  if(Object.keys(result).length===1)throw errorWithCode('EMPTY_APPOINTMENT_UPDATE');
+ }else if(commandId==='appointment.cancel'){
+  result.appointmentId=uuid(payload.appointmentId,'INVALID_APPOINTMENT_ID');
+  result.reason=clean(payload.reason,'INVALID_CANCELLATION_REASON',500,true);
+  if(result.reason.length<3)throw errorWithCode('INVALID_CANCELLATION_REASON');
+ }else{
+  result.appointmentId=uuid(payload.appointmentId,'INVALID_APPOINTMENT_ID');
+  result.patientId=uuid(payload.patientId,'INVALID_PATIENT_ID');
+ }
+ return Object.freeze({idempotencyKey,payload:Object.freeze(result)});
+}
+
+module.exports={normalizeSearch,validateCreateRequest,validateEnrollmentRequest,validateEnrollmentChallenge,validateAppointmentRequest};

@@ -14,13 +14,13 @@ This is the live, evidence-based execution board for the PostgreSQL rewrite. Doc
 
 A check mark is never awarded for a document alone where the item requires working code. Design-only completion is explicitly labelled. A test is not repeated just because an unrelated commit changes; only affected automated suites are rerun, while clean-install/restore acceptance is reserved for the final package path.
 
-## Current progress snapshot — 2026-11-27
+## Current progress snapshot — 2026-11-28
 
 - Implementation branch: `implementation/postgresql-host-poc-20261127`
 - Last owner-verified test baseline: `17527e9b100d9b1520595ec516a389bde9aaf9e6` (Windows + PostgreSQL 18 owner run PASSED on 2026-11-27)
-- Current implementation increment: doctor commission cadence enforcement, append-only payment reversals, and insurer settlement business-date reconciliation; UI and owner acceptance pending
+- Current implementation increment: Host Preview appointment schedule/create/edit/status/follow-up/cancel and prospect-to-patient linking; Windows and owner acceptance pending
 - Checklist closure: **23 / 60 items verified (38%)**
-- In progress: **11 items** (02, 09, 24, 25, 26, 34, 41, 42, 44, 55, 57)
+- In progress: **12 items** (02, 09, 24, 25, 26, 34, 35, 41, 42, 44, 55, 57)
 - Not started: **26 items**
 - The latest payroll implementation increment moved items 41 and 42 from NOT STARTED to IN PROGRESS. Item 26 is now IN PROGRESS after adding the separate Host Preview enrollment/trust-transfer workflow; it remains unverified until Windows packaging and owner acceptance. Neither item is closed: staff directory/profile workflows remain incomplete; doctor commission now has source-basis accrual generation, cadence enforcement and append-only payment reversals; insurer settlement date reconciliation is implemented, while the commission UI and broader financial reconciliation remain incomplete.
 - Item 34 now includes owner-validated patient creation, server-generated Jalali registration date, atomic file numbering, duplicate-NID rejection, and transactional audit/idempotency. Patient editing, ordinary-user resource scopes and the remaining patient workflows are open.
@@ -75,7 +75,7 @@ A check mark is never awarded for a document alone where the item requires worki
 
 - [ ] **33.** Approved relational DDL for all operational clinic domains is implemented; no whole-record JSON/JSONB business storage and no pre-seeded insurers/tariffs.
 - [~] **34.** Patient-directory query is registered under its exact assignable permission; the permission authorizes the bounded directory projection without an extra Manager-only role ceiling. The relational patient table enforces required normalized 10-digit unique national ID and unique positive file number. **Owner PostgreSQL 18 validation of migrations 0001–0010, Runtime column grants, signed HTTPS directory query and the Manager-scoped patient-create command PASSED on 2026-11-27.** The create flow commits patient, audit and idempotency in one transaction, allocates file numbers atomically and generates the Jalali registration date using the clinic time zone. Migration 0010 limits Runtime INSERT to approved columns. Patient edit, ordinary-user resource scopes, full profile workflows and SQLite data migration remain open.
-- [ ] **35.** Appointments, edits/cancellations, follow-ups, patient linking, Jalali calendar and clinic workday/holiday rules are implemented.
+- [~] **35.** Host Preview now exercises bounded Jalali schedule queries, active-doctor lookup, patient/prospect booking, edit/status/follow-up, cancellation and prospect-to-patient linking through fixed Main/Preload IPC methods. Existing Host commands enforce resource scope, active doctor/patient, overlap locks, status transitions and append-only appointment events. Signed calendar holidays are displayed as warnings only. Clinic workday policy, holiday exceptions, authoritative booking eligibility, role-specific UI, Windows run and owner acceptance remain open; this is not the production SQLite application.
 - [ ] **36.** Insurers, contracts, tariff versions/lines, ordering, activation/deactivation and contract expiry rules are implemented without hard-coded insurer/tariff data.
 - [ ] **37.** Treatment modes A/B/C/D, immutable financial snapshots, corrections and non-overridable Mode D confidentiality are implemented.
 - [ ] **38.** Patient receipts, discounts, zero receipts, patient ledger, debt/credit, overpayment and reversals are implemented without manual balance editing.
