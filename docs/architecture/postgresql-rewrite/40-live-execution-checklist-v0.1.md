@@ -350,3 +350,8 @@ The Manager date query now returns a read-only live aggregate preview for any op
 ### Appointment outcome breakdown in daily close preview — 2026-11-28
 
 The shared daily snapshot now reports total appointments and the six stored statuses (scheduled, confirmed, arrived, completed, cancelled and no-show). These counts are derived in one filtered aggregate over non-archived appointments and are included identically in preview and persisted close snapshots.
+
+
+### Financial completeness gate before closing a workday — 2026-11-28
+
+The close command now refuses to persist a daily snapshot when any performed treatment on that date lacks its financial snapshot. It validates the required aggregate row and parses its count as an integer before writing any close totals or changing the day state. The Manager sees the pending count in the live preview and receives an explicit actionable error. The close remains atomic in the Host command transaction.

@@ -164,6 +164,11 @@ async function closeCurrentWorkday({ client, actor, payload }, clock) {
     businessDateJalali, businessDateGregorian, current.timeZone,
   ]);
   if (!Array.isArray(captured.rows) || captured.rows.length < 1) fail('WORKDAY_SNAPSHOT_UNAVAILABLE', 500);
+  const unposted = captured.rows.find((row) => row.total_code === 'performed_treatment_without_financial_snapshot_count');
+  if (!unposted || unposted.record_count == null) fail('WORKDAY_SNAPSHOT_UNAVAILABLE', 500);
+  let unpostedCount;
+  try { unpostedCount = BigInt(unposted.record_count); } catch { fail('WORKDAY_SNAPSHOT_UNAVAILABLE', 500); }
+  if (unpostedCount > 0n) fail('WORKDAY_UNPOSTED_TREATMENTS', 409);
   const totals = serializeWorkdayTotals(captured.rows);
   await client.query(
     'INSERT INTO dr.workday_close_totals ' +

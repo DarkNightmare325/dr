@@ -237,3 +237,30 @@ test('reopening a date without a workday record does not initialize or mutate it
   assert.equal(calls.some((statement) => statement.includes('INSERT INTO dr.work_days')), false);
   assert.equal(calls.some((statement) => statement.includes('INSERT INTO dr.workday_events')), false);
 });
+
+
+test('workday close refuses performed treatments without a financial snapshot', async () => {
+  const calls = [];
+  const capturedRows = [
+    { total_code: 'performed_treatment_without_financial_snapshot_count', amount_rial: null, record_count: '1', quantity_value: null },
+  ];
+  const client = {
+    async query(sql) {
+      const statement = String(sql);
+      calls.push(statement);
+      if (statement.includes('SELECT time_zone FROM dr.clinic_instance')) return { rowCount: 1, rows: [{ time_zone: 'Asia/Tehran' }] };
+      if (statement.includes('INSERT INTO dr.work_days')) return { rowCount: 1, rows: [{ id: DAY }] };
+      if (statement.includes('INSERT INTO dr.workday_events')) return { rowCount: 1, rows: [] };
+      if (statement.includes('FROM dr.work_days') && statement.includes('FOR UPDATE')) return { rowCount: 1, rows: [{ id: DAY, state: 'open' }] };
+      if (statement.includes('MAX(snapshot_version)')) return { rowCount: 1, rows: [{ latest_version: '0' }] };
+      if (statement.includes('WITH insurer_settlement_business_dates')) return { rowCount: 1, rows: capturedRows };
+      throw new Error('Unexpected SQL after close completeness gate: ' + statement);
+    },
+  };
+  const close = fixedRegistry().get('workday.close');
+  await assert.rejects(close.operation({
+    client, actor, payload: { dateJalali: '1405-01-01' },
+  }), { code: 'WORKDAY_UNPOSTED_TREATMENTS', status: 409 });
+  assert.equal(calls.some((statement) => statement.includes('INSERT INTO dr.workday_close_totals')), false);
+  assert.equal(calls.some((statement) => statement.includes("SET state = 'closed'")), false);
+});

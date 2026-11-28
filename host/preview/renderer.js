@@ -80,6 +80,7 @@ const ERROR_MESSAGES = {
   WORKDAY_CLOSE_SNAPSHOT_MISSING: 'جمع‌بندی معتبر برای بازگشایی پیدا نشد؛ عملیات متوقف شد.',
   INVALID_WORKDAY_REOPEN_REASON: 'برای بازگشایی، دلیل حداقل سه‌حرفی وارد کنید.',
   WORKDAY_SNAPSHOT_UNAVAILABLE: 'جمع‌بندی روز از پایگاه داده دریافت نشد؛ هیچ بستن روزی انجام نشد.',
+  WORKDAY_UNPOSTED_TREATMENTS: 'بستن روز ممکن نیست: حداقل یک درمان انجام‌شده هنوز ثبت مالی ندارد. ابتدا ثبت مالی درمان را کامل کنید.',
   WORKDAY_DATE_IN_FUTURE: 'برای روزهای آینده نمی‌توان عملیات روز کاری انجام داد.',
   INVALID_WORKDAY_DATE: 'تاریخ شمسی واردشده معتبر نیست.',
 };
