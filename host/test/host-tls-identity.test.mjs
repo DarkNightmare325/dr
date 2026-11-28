@@ -8,10 +8,26 @@ import https from 'node:https';
 import { createHostServer } from '../src/host-server.mjs';
 import { createHostTrustBundle, createPinnedHttpsAgent } from '../src/security/host-trust.mjs';
 import {
+  assertHostTlsCertificateName,
   defaultHostTlsIdentityFilePath,
   loadHostTlsIdentity,
   provisionHostTlsIdentity,
 } from '../src/security/host-tls-identity.mjs';
+
+const testCertificatePem = await readFile(new URL('./fixtures/host-test-cert.pem', import.meta.url), 'utf8');
+
+test('Host TLS identity rejects a configured LAN name missing from certificate SAN', () => {
+  const certificate = new X509Certificate(testCertificatePem);
+  assert.equal(assertHostTlsCertificateName(certificate, '127.0.0.1'), true);
+  assert.throws(
+    () => assertHostTlsCertificateName(certificate, 'clinic-host.lan'),
+    /does not cover the configured server name/,
+  );
+  assert.throws(
+    () => assertHostTlsCertificateName(certificate, 'clinic-host.lan:48321'),
+    /valid server name/,
+  );
+});
 
 test('default Host TLS identity path is under the local application data directory', () => {
   const actual = defaultHostTlsIdentityFilePath({
