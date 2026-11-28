@@ -4,8 +4,11 @@ import {
   ClinicHostUnavailableError,
   commandClinicHost,
   getClinicHostStatus,
+  getClinicHostSession,
+  hasClinicHostPermission,
   queryClinicHost,
   type ClinicHostBridge,
+  type ClinicHostSession,
 } from './clinic-host-api';
 
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -25,6 +28,56 @@ function installBridge(bridge: Partial<ClinicHostBridge>): void {
 test('Host gateway fails closed when the Electron bridge is absent', async () => {
   Reflect.deleteProperty(globalThis, 'window');
   await assert.rejects(getClinicHostStatus(), ClinicHostUnavailableError);
+});
+
+test('Host session gateway returns the authoritative server permission snapshot', async () => {
+  const session: ClinicHostSession = {
+    sessionId: '00000000-0000-4000-8000-000000000001',
+    userId: '00000000-0000-4000-8000-000000000002',
+    deviceId: '00000000-0000-4000-8000-000000000003',
+    username: 'reception',
+    displayName: 'Reception',
+    isManager: false,
+    effectivePermissions: {
+      mode: 'explicit',
+      permissionIds: ['appointment.schedule.view', 'patient.directory.search'],
+      grantSetVersion: '4',
+      resourceScopeSetVersion: '2',
+    },
+  };
+  installBridge({ session: async () => session } as unknown as Partial<ClinicHostBridge>);
+  assert.deepEqual(await getClinicHostSession(), session);
+});
+
+test('Host permission visibility helper handles implicit Managers and explicit grants', () => {
+  const manager: ClinicHostSession = {
+    sessionId: '00000000-0000-4000-8000-000000000001',
+    userId: '00000000-0000-4000-8000-000000000002',
+    deviceId: '00000000-0000-4000-8000-000000000003',
+    username: 'manager',
+    displayName: 'Manager',
+    isManager: true,
+    effectivePermissions: {
+      mode: 'manager',
+      permissionIds: [],
+      grantSetVersion: null,
+      resourceScopeSetVersion: null,
+    },
+  };
+  const employee: ClinicHostSession = {
+    ...manager,
+    isManager: false,
+    username: 'employee',
+    effectivePermissions: {
+      mode: 'explicit',
+      permissionIds: ['patient.directory.search'],
+      grantSetVersion: '7',
+      resourceScopeSetVersion: '3',
+    },
+  };
+  assert.equal(hasClinicHostPermission(manager, 'accounting.summary.view'), true);
+  assert.equal(hasClinicHostPermission(employee, 'patient.directory.search'), true);
+  assert.equal(hasClinicHostPermission(employee, 'accounting.summary.view'), false);
 });
 
 test('Host gateway forwards patient directory queries without local fallback', async () => {
