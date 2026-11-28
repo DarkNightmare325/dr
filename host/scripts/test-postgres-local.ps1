@@ -29,24 +29,24 @@ $originalUser = [string]$secrets.user
 $originalPassword = [string]$secrets.password
 $originalSslMode = [string]$secrets.sslMode
 
-if ($originalHost -notin @('127.0.0.1', '::1', 'localhost')
-  -or $originalDatabase -notmatch '(?:_poc|_test)$'
-  -or $originalSslMode -ne 'disable') {
+if ($originalHost -notin @('127.0.0.1', '::1', 'localhost') -or
+    $originalDatabase -notmatch '(?:_poc|_test)$' -or
+    $originalSslMode -ne 'disable') {
   throw 'Safety stop: the existing .env must already target a loopback-only disposable _poc/_test database with PGSSLMODE=disable.'
 }
 if ($originalUser -notin @('dr_host_runtime', 'dr_host_migrator', 'postgres')) {
   throw 'Safety stop: the existing .env database role is not an approved local POC role.'
 }
-if (($originalUser -eq 'dr_host_runtime' -and $originalPassword -ne $runtimePassword)
-  -or ($originalUser -eq 'dr_host_migrator' -and $originalPassword -ne $migratorPassword)) {
+if (($originalUser -eq 'dr_host_runtime' -and $originalPassword -ne $runtimePassword) -or
+    ($originalUser -eq 'dr_host_migrator' -and $originalPassword -ne $migratorPassword)) {
   throw 'Safety stop: PGPASSWORD does not match the existing Host role secret. No PostgreSQL role password will be changed.'
 }
-if ($migratorPassword.Length -lt 24 -or $migratorPassword.Length -gt 256
-  -or $runtimePassword.Length -lt 24 -or $runtimePassword.Length -gt 256
-  -or $migratorPassword -match '\s' -or $runtimePassword -match '\s'
-  -or $migratorPassword -eq $runtimePassword
-  -or $migratorPassword -notmatch '^[\x21-\x7E]+$'
-  -or $runtimePassword -notmatch '^[\x21-\x7E]+$') {
+if ($migratorPassword.Length -lt 24 -or $migratorPassword.Length -gt 256 -or
+    $runtimePassword.Length -lt 24 -or $runtimePassword.Length -gt 256 -or
+    $migratorPassword -match '\s' -or $runtimePassword -match '\s' -or
+    $migratorPassword -eq $runtimePassword -or
+    $migratorPassword -notmatch '^[\x21-\x7E]+$' -or
+    $runtimePassword -notmatch '^[\x21-\x7E]+$') {
   throw 'The migrator/runtime passwords must be different, printable ASCII values of 24–256 characters with no whitespace.'
 }
 
@@ -143,8 +143,8 @@ try {
   $targetJson = & node --import ./src/load-env.mjs ./scripts/print-postgres-target.mjs
   if ($LASTEXITCODE -ne 0) { throw 'Could not load the isolated PostgreSQL integration configuration.' }
   $target = ($targetJson -join [Environment]::NewLine) | ConvertFrom-Json
-  if ($target.database -ne $expectedDatabase -or $target.user -ne $expectedRole
-    -or $target.host -ne '127.0.0.1' -or [int]$target.port -ne $pgPort) {
+  if ($target.database -ne $expectedDatabase -or $target.user -ne $expectedRole -or
+      $target.host -ne '127.0.0.1' -or [int]$target.port -ne $pgPort) {
     throw 'Safety stop: the effective test connection does not match the fixed loopback integration target.'
   }
   Write-Host "Verified isolated test target: $($target.user)@$($target.host):$($target.port)/$($target.database)"
