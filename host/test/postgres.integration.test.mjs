@@ -2572,6 +2572,40 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       assert.equal(reversedDownpaymentBalances.get('patient_receivable'), '9500');
       assert.equal(reversedDownpaymentBalances.get('patient_installment_receivable'), '0');
 
+
+      // A direct Runtime SQL attempt cannot append a new installment receipt
+      // after a plan was voided, even when the amount fits the old schedule row.
+      const voidedReceiptClient = await runtimeIdentityPool.connect();
+      try {
+        await voidedReceiptClient.query('BEGIN');
+        await voidedReceiptClient.query('SAVEPOINT voided_plan_new_receipt');
+        const voidedPlanLedgerId = randomUUID();
+        const voidedPlanReceiptNumber = await voidedReceiptClient.query(
+          "SELECT nextval('dr.patient_installment_receipt_number_seq')::text AS receipt_number",
+        );
+        await voidedReceiptClient.query(
+          "INSERT INTO dr.finance_ledger_entries " +
+          "(id, patient_id, account_type, entry_type, direction, amount_rial, source_key, description_snapshot, created_by_user_id, payment_method) " +
+          "VALUES ($1::uuid, $2::uuid, 'patient_installment_receivable', 'installment_payment', 'credit', 100, $3, 'Voided plan payment fixture', $4::uuid, 'cash')",
+          [voidedPlanLedgerId, firstPatientId, 'voided-plan-payment:' + voidedPlanLedgerId, firstRun.managerUserId],
+        );
+        await assert.rejects(
+          () => voidedReceiptClient.query(
+            'INSERT INTO dr.patient_installment_receipts ' +
+            '(ledger_entry_id, receipt_number, plan_id, installment_id, receipt_kind, amount_rial) ' +
+            "VALUES ($1::uuid, $2::bigint, $3::uuid, $4::uuid, 'installment', 100)",
+            [voidedPlanLedgerId, voidedPlanReceiptNumber.rows[0].receipt_number,
+              createInstallmentPlan.planId, installmentSchedule.rows[0].id],
+          ),
+          (error) => error.code === '23514',
+        );
+        await voidedReceiptClient.query('ROLLBACK TO SAVEPOINT voided_plan_new_receipt');
+        await voidedReceiptClient.query('COMMIT');
+      } finally {
+        try { await voidedReceiptClient.query('ROLLBACK'); } catch { /* transaction already ended */ }
+        voidedReceiptClient.release();
+      }
+
       const reverseVoidedInstallment = await runInstallmentCommand('installment.payment.reverse', {
         receiptId: installmentPaymentReceipt.rows[0].receipt_id,
         reason: 'Integration voided-plan receipt reversal',
