@@ -1658,7 +1658,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       }),
       (error) => error.code === 'BOOTSTRAP_ALREADY_COMPLETED',
     );
-    const managerCountAfterRetry = await pool.query('SELECT count(*) AS count FROM dr.users');
+    const managerCountAfterRetry = await pool.query('SELECT count(*) AS count FROM dr.users WHERE is_manager = TRUE AND is_active = TRUE');
     assert.equal(managerCountAfterRetry.rows[0].count, '1');
 
     const commandPermissionId = 'poc.integration.counter.allocate';
