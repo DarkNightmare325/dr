@@ -4,6 +4,20 @@ export interface ClinicHostStatus {
   authenticated: boolean;
 }
 
+export type ClinicHostEffectivePermissions =
+  | {
+      mode: 'manager';
+      permissionIds: [];
+      grantSetVersion: null;
+      resourceScopeSetVersion: null;
+    }
+  | {
+      mode: 'explicit';
+      permissionIds: string[];
+      grantSetVersion: string;
+      resourceScopeSetVersion: string;
+    };
+
 export interface ClinicHostSession {
   sessionId: string;
   userId: string;
@@ -11,6 +25,7 @@ export interface ClinicHostSession {
   username: string;
   displayName: string;
   isManager: boolean;
+  effectivePermissions: ClinicHostEffectivePermissions;
 }
 
 export interface ClinicHostQueryPage<T> {
@@ -84,6 +99,19 @@ export async function loginToClinicHost(
 
 export async function getClinicHostSession(): Promise<ClinicHostSession | null> {
   return getBridge().session();
+}
+
+/**
+ * UI-only visibility helper. Host queries and commands independently enforce
+ * grants and resource scopes; this helper is never an authorization boundary.
+ */
+export function hasClinicHostPermission(
+  session: ClinicHostSession,
+  permissionId: string,
+): boolean {
+  return session.isManager
+    || (session.effectivePermissions.mode === 'explicit'
+      && session.effectivePermissions.permissionIds.includes(permissionId));
 }
 
 export async function logoutFromClinicHost(): Promise<boolean> {
