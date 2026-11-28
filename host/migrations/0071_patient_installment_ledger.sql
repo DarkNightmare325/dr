@@ -340,6 +340,96 @@ CREATE TRIGGER patient_installment_payment_reversal_validate
   BEFORE INSERT ON dr.patient_installment_payment_reversals
   FOR EACH ROW EXECUTE FUNCTION dr.validate_installment_payment_reversal_insert();
 
+CREATE OR REPLACE FUNCTION dr.validate_installment_ledger_links_deferred()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, dr
+AS $installment$
+DECLARE
+  counterpart_exists BOOLEAN := FALSE;
+BEGIN
+  IF NEW.entry_type IN ('installment_downpayment','installment_payment') THEN
+    SELECT EXISTS (
+      SELECT 1
+      FROM dr.patient_installment_receipts receipt
+      WHERE receipt.ledger_entry_id = NEW.id
+        AND receipt.amount_rial = NEW.amount_rial
+        AND receipt.receipt_kind = CASE
+          WHEN NEW.entry_type = 'installment_downpayment' THEN 'downpayment'
+          ELSE 'installment'
+        END
+    ) INTO counterpart_exists;
+    IF NOT counterpart_exists THEN
+      RAISE EXCEPTION 'INSTALLMENT_PAYMENT_LEDGER_REQUIRES_RECEIPT' USING ERRCODE = '23514';
+    END IF;
+  ELSIF NEW.entry_type = 'installment_payment_reversal' THEN
+    SELECT EXISTS (
+      SELECT 1
+      FROM dr.patient_installment_payment_reversals reversal
+      WHERE reversal.reversal_ledger_entry_id = NEW.id
+    ) INTO counterpart_exists;
+    IF NOT counterpart_exists THEN
+      RAISE EXCEPTION 'INSTALLMENT_REVERSAL_LEDGER_REQUIRES_REVERSAL_RECORD' USING ERRCODE = '23514';
+    END IF;
+  ELSIF NEW.entry_type = 'installment_plan_transfer' THEN
+    SELECT EXISTS (
+      SELECT 1
+      FROM dr.finance_ledger_entries peer
+      WHERE peer.source_key = NEW.source_key
+        AND peer.patient_id = NEW.patient_id
+        AND peer.entry_type = 'installment_plan_transfer'
+        AND peer.account_type <> NEW.account_type
+        AND peer.direction <> NEW.direction
+        AND peer.amount_rial = NEW.amount_rial
+    ) INTO counterpart_exists;
+    IF NOT counterpart_exists THEN
+      RAISE EXCEPTION 'INSTALLMENT_TRANSFER_REQUIRES_MATCHING_LEDGER_ENTRY' USING ERRCODE = '23514';
+    END IF;
+  ELSIF NEW.entry_type = 'installment_plan_void_restore' THEN
+    SELECT EXISTS (
+      SELECT 1
+      FROM dr.finance_ledger_entries peer
+      WHERE peer.source_key = NEW.source_key
+        AND peer.patient_id = NEW.patient_id
+        AND peer.entry_type = 'installment_plan_void'
+        AND peer.account_type = 'patient_installment_receivable'
+        AND peer.direction = 'credit'
+        AND peer.amount_rial = NEW.amount_rial
+    ) INTO counterpart_exists;
+    IF NOT counterpart_exists THEN
+      RAISE EXCEPTION 'INSTALLMENT_VOID_RESTORE_REQUIRES_MATCHING_LEDGER_ENTRY' USING ERRCODE = '23514';
+    END IF;
+  ELSIF NEW.entry_type = 'installment_plan_void' THEN
+    SELECT EXISTS (
+      SELECT 1
+      FROM dr.finance_ledger_entries peer
+      WHERE peer.source_key = NEW.source_key
+        AND peer.patient_id = NEW.patient_id
+        AND peer.entry_type = 'installment_plan_void_restore'
+        AND peer.account_type = 'patient_receivable'
+        AND peer.direction = 'debit'
+        AND peer.amount_rial = NEW.amount_rial
+    ) INTO counterpart_exists;
+    IF NOT counterpart_exists THEN
+      RAISE EXCEPTION 'INSTALLMENT_VOID_REQUIRES_MATCHING_RESTORE_ENTRY' USING ERRCODE = '23514';
+    END IF;
+  END IF;
+  RETURN NULL;
+END;
+$installment$;
+REVOKE ALL ON FUNCTION dr.validate_installment_ledger_links_deferred() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION dr.validate_installment_ledger_links_deferred() TO dr_host_runtime;
+CREATE CONSTRAINT TRIGGER finance_ledger_installment_links
+  AFTER INSERT ON dr.finance_ledger_entries
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW
+  WHEN (NEW.entry_type IN (
+    'installment_downpayment','installment_payment','installment_payment_reversal',
+    'installment_plan_transfer','installment_plan_void','installment_plan_void_restore'
+  ))
+  EXECUTE FUNCTION dr.validate_installment_ledger_links_deferred();
+
 CREATE FUNCTION dr.prevent_installment_receipt_mutation()
 RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN

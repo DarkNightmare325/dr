@@ -117,7 +117,10 @@ test('loads the complete numbered migration directory in contiguous version orde
   assert.ok(loaded.at(-1).sql.includes('INSTALLMENT_RECEIPT_EXCEEDS_SCHEDULE_BALANCE'));
   assert.ok(loaded.at(-1).sql.includes('INSTALLMENT_REVERSAL_LEDGER_MISMATCH'));
   assert.ok(loaded.at(-1).sql.includes("charge_row.entry_type NOT IN ('treatment_charge','installment_plan_void_restore')"));
-  assert.equal((loaded.at(-1).sql.match(/SECURITY DEFINER/g) || []).length, 4);
+  assert.equal((loaded.at(-1).sql.match(/SECURITY DEFINER/g) || []).length, 5);
+  assert.ok(loaded.at(-1).sql.includes('finance_ledger_installment_links'));
+  assert.ok(loaded.at(-1).sql.includes('INSTALLMENT_PAYMENT_LEDGER_REQUIRES_RECEIPT'));
+  assert.ok(loaded.at(-1).sql.includes('INSTALLMENT_TRANSFER_REQUIRES_MATCHING_LEDGER_ENTRY'));
   assert.ok(loaded.at(-1).sql.includes('FOR UPDATE;'));
   assert.ok(loaded.at(-1).sql.includes("'installment_downpayment'"));
   assert.ok(loaded.at(-1).sql.includes('AS BIGINT START WITH 1 MINVALUE 1'));
