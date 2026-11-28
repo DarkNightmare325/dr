@@ -2993,38 +2993,42 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       assert.deepEqual(accountantScopes.rows[0], { patient_scopes: 0, doctor_scopes: 0 });
 
       const accountantClient = new HostIdentityClient({
-        baseUrl: runtimeBase,
-        trustBundle: runtimeTrustBundle,
+        baseUrl: installmentBase,
+        trustBundle: installmentTrustBundle,
         deviceIdentity: {
           deviceId: initialDeviceId,
           privateKeyPem: initialDeviceKeyPair.privateKeyPem,
         },
       });
-      const accountantSession = await accountantClient.login({
-        username: accountantUsername,
-        password: accountantPassword,
-      });
-      assert.equal(accountantSession.isManager, false);
-      const accountantRegister = await accountantClient.query('installment.register.view_all', {
-        criteria: { includeVoided: true },
-        page: { limit: 50 },
-      });
-      assert.equal(accountantRegister.items.some((plan) => plan.planId === createInstallmentPlan.planId), true);
-      assert.equal(accountantRegister.items.some((plan) => plan.planId === secondPlan.planId), true);
-      const accountantPatientPlan = await accountantClient.query('installment.patient.view', {
-        criteria: { patientId: firstPatientId },
-        page: { limit: 20 },
-      });
-      assert.equal(accountantPatientPlan.items.some((plan) =>
-        plan.planId === createInstallmentPlan.planId), true);
-      await assert.rejects(
-        () => accountantClient.query('installment.payment.record', {
+      try {
+        const accountantSession = await accountantClient.login({
+          username: accountantUsername,
+          password: accountantPassword,
+        });
+        assert.equal(accountantSession.isManager, false);
+        const accountantRegister = await accountantClient.query('installment.register.view_all', {
+          criteria: { includeVoided: true },
+          page: { limit: 50 },
+        });
+        assert.equal(accountantRegister.items.some((plan) => plan.planId === createInstallmentPlan.planId), true);
+        assert.equal(accountantRegister.items.some((plan) => plan.planId === secondPlan.planId), true);
+        const accountantPatientPlan = await accountantClient.query('installment.patient.view', {
           criteria: { patientId: firstPatientId },
           page: { limit: 20 },
-        }),
-        (error) => error.code === 'PERMISSION_DENIED' && error.status === 403,
-      );
-      await accountantClient.logout();
+        });
+        assert.equal(accountantPatientPlan.items.some((plan) =>
+          plan.planId === createInstallmentPlan.planId), true);
+        await assert.rejects(
+          () => accountantClient.query('installment.payment.record', {
+            criteria: { patientId: firstPatientId },
+            page: { limit: 20 },
+          }),
+          (error) => error.code === 'PERMISSION_DENIED' && error.status === 403,
+        );
+        await accountantClient.logout();
+      } finally {
+        accountantClient.close();
+      }
 
       const noPayableInstallments = await installmentClient.query('installment.payment.record', {
         criteria: { patientId: firstPatientId },
