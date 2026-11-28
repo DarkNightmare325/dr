@@ -1137,3 +1137,9 @@ Automated tests cover transient versus permanent failures, retry deadline, cance
 - Regression tests were added for the fixed Preview IPC/renderer surface and bounded insurer directory query.
 - Validation is PENDING OWNER EXECUTION. No Preview package was built or installed in this change, and no PostgreSQL data or installed service was touched.
 - Checklist item 36 moves to IN PROGRESS. Verified deliverables remain 25/60; in-progress 13; not-started 22.
+## Host Preview tariff administration — 2026-11-29
+
+- Extended the Manager-only insurance panel with tariff-version selection, explicit version ordering, effective dates, tariff-line entry and draft activation.
+- Each action uses a fixed preload method and fixed Main IPC channel. Main enforces Manager session and field/amount constraints; Host remains authoritative for permissions, active contract, draft-only line writes, non-empty version activation and activation/deactivation serialization.
+- The query follows Host cursors and fails closed above 2,000 rows rather than presenting an incomplete result as complete.
+- A package/IPC regression test now covers the new wiring. It has not yet been executed by the owner at this point; Windows UI acceptance remains outstanding.
