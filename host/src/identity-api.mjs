@@ -340,6 +340,7 @@ export function createIdentityApi({ pool, queries = new Map(), commands = new Ma
               username: session.username,
               displayName: session.displayName,
               isManager: session.isManager,
+              effectivePermissions: session.effectivePermissions,
             });
             return true;
           }
