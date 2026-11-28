@@ -28,7 +28,7 @@ export function registerInsuranceDirectoryQuery(registry) {
         'FROM dr.insurers i LEFT JOIN dr.insurance_contracts c ON c.insurer_id=i.id '+
         'WHERE ($1::uuid IS NULL OR i.id=$1::uuid) AND ($2::boolean OR i.status=\'active\') '+
         'AND ($3::boolean OR EXISTS (SELECT 1 FROM dr.user_insurer_scope_grants s WHERE s.user_id=$4::uuid AND s.insurer_id=i.id)) '+
-        'ORDER BY i.normalized_name,c.effective_from_gregorian DESC NULLS LAST,c.id',
+        'ORDER BY i.normalized_name,c.effective_from_gregorian DESC NULLS LAST,c.id LIMIT 501',
         [insurerId,includeInactive,actor?.isManager===true,actor.userId],
       );
       return { items: result.rows.map((r) => ({

@@ -386,3 +386,14 @@ test('referral creation locks active contract and insurer before inserting the r
  assert.ok(calls[1].sql.endsWith('FOR SHARE'));
  assert.match(calls[2].sql,/INSERT INTO dr\.patient_insurance_referrals/);
 });
+
+test('insurance directory query caps insurer and contract rows', async () => {
+  const registry = registerInsuranceDirectoryQuery(new Map());
+  let statement = '';
+  await registry.get('insurance.directory.view').query({
+    actor: { userId: actorId, isManager: true },
+    criteria: { includeInactive: true },
+    client: { query: async (sql) => { statement = String(sql); return { rows: [] }; } },
+  });
+  assert.match(statement, /ORDER BY[\s\S]*LIMIT 501/);
+});

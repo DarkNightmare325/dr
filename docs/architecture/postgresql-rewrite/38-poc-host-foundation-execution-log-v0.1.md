@@ -1128,3 +1128,12 @@ This identifies a PostgreSQL availability/startup-order race, not a CSPRNG defec
 4. Extends the staged-upgrade pinned HTTPS/PostgreSQL readiness polling window to six minutes so it can observe bounded Host initialization rather than rolling back during PostgreSQL startup.
 
 Automated tests cover transient versus permanent failures, retry deadline, cancellation, API/readiness gating and the upgrade wait contract. **Status: source correction committed; owner test pending.** Item 09 remains IN PROGRESS until the corrected source passes focused/unit validation and the owner completes a normal elevated upgrade, then clean-machine, reboot/logoff, unexpected child crash recovery and uninstall checks. No PostgreSQL data reset, migration, production SQLite change or live clinic-data access is part of this correction.
+
+## Host Preview insurance administration — initial slice — 2026-11-29
+
+- Added a Manager-only RTL insurer/contract administration panel to the separate Host Preview.
+- The panel reads the bounded insurance directory and supports insurer and contract creation through dedicated fixed IPC handlers. Main-process payload validation rejects unknown fields, malformed UUIDs, malformed Jalali date shapes, control characters and oversized text before Host calls.
+- Main IPC explicitly requires the active session to be a Manager. It does not expose a generic renderer-to-Host command bridge. The Host still performs the authoritative command authorization, scope, database validation, audit and idempotency.
+- Regression tests were added for the fixed Preview IPC/renderer surface and bounded insurer directory query.
+- Validation is PENDING OWNER EXECUTION. No Preview package was built or installed in this change, and no PostgreSQL data or installed service was touched.
+- Checklist item 36 moves to IN PROGRESS. Verified deliverables remain 25/60; in-progress 13; not-started 22.

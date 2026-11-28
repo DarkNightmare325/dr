@@ -186,3 +186,29 @@ test('Host Preview trust import can repair an invalid bundle without silently di
   assert.ok(trustReader.includes('fs.promises.lstat(trustPath)'));
   assert.ok(trustReader.includes('stat.isSymbolicLink()'));
 });
+
+test('Host Preview exposes Manager-only insurer and contract setup through fixed IPC', async () => {
+  const main = await readHost('preview/main.cjs');
+  const preload = await readHost('preview/preload.cjs');
+  const renderer = await readHost('preview/renderer.js');
+  const html = await readHost('preview/index.html');
+  assert.match(html, /id="insurance-panel"/);
+  assert.match(html, /id="insurance-insurer-form"/);
+  assert.match(html, /id="insurance-contract-form"/);
+  assert.match(html, /id="insurance-directory-rows"/);
+  assert.match(preload, /getInsuranceDirectory/);
+  assert.match(preload, /createInsuranceInsurer/);
+  assert.match(preload, /createInsuranceContract/);
+  assert.match(main, /dr-host-preview:insurance-directory/);
+  assert.match(main, /dr-host-preview:insurance-insurer-create/);
+  assert.match(main, /dr-host-preview:insurance-contract-create/);
+  assert.match(main, /insurance\.directory\.view/);
+  assert.match(main, /insurance\.insurer\.create/);
+  assert.match(main, /insurance\.contract\.create/);
+  assert.match(main, /activeSession\?\.isManager !== true/);
+  assert.match(main, /result\.items\.length > 500/);
+  assert.match(renderer, /loadInsuranceDirectory/);
+  assert.match(renderer, /insurance-insurer-form/);
+  assert.match(renderer, /insurance-contract-form/);
+  assert.doesNotMatch(main, /ipcMain\.handle\([^\n]*commandId/);
+});
