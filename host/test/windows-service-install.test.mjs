@@ -65,7 +65,7 @@ test('Host Preview installer supports enrollment on a new Windows profile withou
     'elseif (-not (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf)) {',
   );
   const enrollmentBranchEnd = installer.indexOf(
-    "  else {\n    Write-Host 'مدیر قبلی و کلید محافظت‌شدهٔ همین دستگاه موجود است.'",
+    "Write-Host 'مدیر قبلی و کلید محافظت‌شدهٔ همین دستگاه موجود است.'",
     enrollmentBranchStart,
   );
   assert.ok(enrollmentBranchStart >= 0, 'existing Manager / missing device-key branch must exist');
