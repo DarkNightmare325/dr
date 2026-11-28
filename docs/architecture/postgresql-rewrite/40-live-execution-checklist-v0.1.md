@@ -320,3 +320,8 @@ Payroll period safety: migration 0062 adds the missing canonical `payroll.period
 - A day record is created idempotently at first use after the clinic-local date changes and an explicit system event records that rollover. Previous-day records and close snapshots remain available; no automatic close is inferred at midnight.
 - The first implementation adds no Host Preview screen yet. Workday query/history UI, daily scheduled maintenance, reconciliation/rebuild acceptance and owner confirmation remain open.
 - Focused unit tests and migration assertions are authored and added to syntax checks. No runtime tests, migrations or PostgreSQL lock-interleaving checks have been executed. No checklist item is closed by this increment.
+
+
+### Host Preview workday management surface — 2026-11-28
+
+The Manager-only Host Preview now includes a status view for the current clinic-local Jalali day, latest versioned close totals, and the latest 20 transition events. It exposes explicit close and reason-required reopen actions through a strict IPC allowlist and the same fixed Manager-only Host operations. Ordinary accounts do not receive the panel or the status query. This is UI wiring for the PostgreSQL Host Preview only; the SQLite desktop application has not been migrated or replaced by this code. Owner workflow acceptance, actual PostgreSQL migration execution and concurrency validation remain outstanding, so no checklist item is marked verified by this increment.

@@ -183,7 +183,7 @@ function renderWorkdayStatus(status) {
   byId('workday-date').textContent = 'تاریخ شمسی: ' + (status?.businessDateJalali || '—');
   byId('workday-state-label').textContent = labels[state] || 'وضعیت روز نامشخص است.';
   byId('workday-state-pill').textContent = state === 'closed' ? 'بسته' : state === 'open' ? 'باز' : 'شروع‌نشده';
-  byId('workday-close-meta').textContent = status?.closedByLabel
+  byId('workday-close-meta').textContent = state === 'closed' && status?.closedByLabel
     ? 'بسته‌شده توسط ' + status.closedByLabel + ' · ساعت ' + (status.closedLocalTime || '—')
     : status?.wasReopened ? 'آخرین بازگشایی با دلیل: ' + (status.reopenReason || 'ثبت شده') : '';
   byId('workday-close-button').hidden = state === 'closed';
