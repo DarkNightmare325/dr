@@ -4,6 +4,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { normalizeSearch, validateCreateRequest, validatePatientIdentifier, validatePatientEditRequest, validateEnrollmentRequest, validateEnrollmentChallenge, validateAppointmentRequest, validateAppointmentSchedulePolicyRequest, validateWorkdayRequest, validatePatientFormOptionAddRequest, validatePatientFormOptionsEditRequest } = require('./host-preview-contract.cjs');
+const { inspectEnrollmentMaterial } = require('./enrollment-material.cjs');
 
 const HOST_URL = 'https://127.0.0.1:48321';
 let mainWindow = null;
