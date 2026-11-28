@@ -63,16 +63,16 @@ async function postTreatment({ client, actor, payload, assertWorkdayOpen = asser
     [value.treatmentId],
   );
   if (treatmentIdentity.rowCount !== 1) fail('PERFORMED_TREATMENT_NOT_FOUND', 404);
-  await assertWorkdayOpen(client, { dateJalali: treatmentIdentity.rows[0].service_date_jalali });
   if (!(await hasPatientResourceScope(client, actor, treatmentIdentity.rows[0].patient_id))) fail('RESOURCE_SCOPE_DENIED', 403);
   const patientLock = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR UPDATE', [treatmentIdentity.rows[0].patient_id]);
   if (patientLock.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
   const treatmentResult = await client.query(
-    "SELECT id::text AS id, patient_id::text AS patient_id, treatment_mode, status, performed_service_name_snapshot, tariff_contract_price_rial_snapshot::text, tariff_patient_share_rial_snapshot::text, tariff_patient_share_percent_snapshot::text, tariff_insurer_share_rial_snapshot::text, tariff_insurer_share_percent_snapshot::text FROM dr.treatment_events WHERE id = $1::uuid AND patient_id = $2::uuid FOR UPDATE",
+    "SELECT id::text AS id, patient_id::text AS patient_id, service_date_jalali::text AS service_date_jalali, treatment_mode, status, performed_service_name_snapshot, tariff_contract_price_rial_snapshot::text, tariff_patient_share_rial_snapshot::text, tariff_patient_share_percent_snapshot::text, tariff_insurer_share_rial_snapshot::text, tariff_insurer_share_percent_snapshot::text FROM dr.treatment_events WHERE id = $1::uuid AND patient_id = $2::uuid FOR UPDATE",
     [value.treatmentId, treatmentIdentity.rows[0].patient_id],
   );
   if (treatmentResult.rowCount !== 1 || treatmentResult.rows[0].status !== 'performed') fail('PERFORMED_TREATMENT_NOT_FOUND', 404);
   const treatment = treatmentResult.rows[0];
+  await assertWorkdayOpen(client, { dateJalali: treatment.service_date_jalali });
   let amounts;
   let financial;
   if (treatment.treatment_mode === 'D') {
