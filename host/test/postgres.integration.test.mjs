@@ -1425,8 +1425,22 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       ['clinicowner'],
     );
     assert.equal(expenseManager.rowCount, 1);
+    const expenseOrdinaryStaffId = randomUUID();
+    const expenseOrdinaryUserId = randomUUID();
+    const expenseOrdinaryUsername = 'expense-reversal-operator-' + randomUUID().replaceAll('-', '').slice(0, 12);
+    await pool.query(
+      'INSERT INTO dr.staff_members (id, full_name, position_code, status) VALUES ($1::uuid, $2, $3, $4)',
+      [expenseOrdinaryStaffId, 'Expense Reversal Operator', 'operator', 'active'],
+    );
+    await pool.query(
+      'INSERT INTO dr.users (user_id, username, username_normalized, display_name, password_hash, is_manager, staff_id) ' +
+      'VALUES ($1::uuid, $2, $2, $3, $4, FALSE, $5::uuid)',
+      [expenseOrdinaryUserId, expenseOrdinaryUsername, 'Expense Reversal Operator',
+        'poc-test-expense-password-hash', expenseOrdinaryStaffId],
+    );
     const ordinaryExpenseActor = await pool.query(
-      'SELECT user_id::text AS user_id FROM dr.users WHERE is_active = TRUE AND is_manager = FALSE LIMIT 1',
+      'SELECT user_id::text AS user_id FROM dr.users WHERE user_id = $1::uuid AND is_active = TRUE AND is_manager = FALSE',
+      [expenseOrdinaryUserId],
     );
     assert.equal(ordinaryExpenseActor.rowCount, 1);
     const expenseFixtureId = randomUUID();

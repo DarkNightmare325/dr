@@ -27,8 +27,17 @@ test('expense command rejects invalid money, method and unexpected fields',async
  await assert.rejects(()=>invoke({expenseDateJalali:'1405/08/06',category:'اجاره',description:'اجاره',amountRial:'1',method:'cash',isApproved:true}),e=>e.code==='INVALID_EXPENSE_PAYLOAD');
 });
 
-test('expense query exposes gross, reversed and exact net Rial totals',async()=>{
+test('expense query rejects invalid filters and exposes gross, reversed and exact net Rial totals',async()=>{
  const h=registerClinicExpenseQuery(new Map()).get('expense.register.view');
+ await assert.rejects(()=>h.query({
+   client:{query:async()=>({rows:[]})},criteria:{fromJalali:'1405-13-01'},page:{limit:10,cursor:null},
+ }),e=>e.code==='INVALID_EXPENSE_DATE_FILTER');
+ await assert.rejects(()=>h.query({
+   client:{query:async()=>({rows:[]})},criteria:{fromJalali:'1405-08-32'},page:{limit:10,cursor:null},
+ }),e=>e.code==='INVALID_EXPENSE_DATE_FILTER');
+ await assert.rejects(()=>h.query({
+   client:{query:async()=>({rows:[]})},criteria:{fromJalali:'1405-09-01',toJalali:'1405-08-30'},page:{limit:10,cursor:null},
+ }),e=>e.code==='INVALID_EXPENSE_DATE_RANGE');
  let calls=0;
  const result=await h.query({client:{query:async()=>{calls++;return calls===1?{rows:[{
    id:expenseId,expense_date_jalali:'1405-08-06',expense_date_gregorian:'2026-10-28',
