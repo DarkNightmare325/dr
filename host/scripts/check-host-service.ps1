@@ -75,12 +75,12 @@ if (-not $repairText.Contains('Read-HostServiceNetworkSettings') -or -not $repai
   throw 'Host service repair must verify the protected LAN firewall policy before starting the service.'
 }
 . (Join-Path $PSScriptRoot 'host-firewall-policy.ps1')
-foreach ($validSubnet in @('10.0.0.0/16','172.16.0.0/12','192.168.10.0/24','192.168.10.10/32')) {
+foreach ($validSubnet in @('10.0.0.0/16','172.16.0.0/16','192.168.10.0/24','192.168.10.10/32')) {
   if (-not (Test-CanonicalPrivateIpv4Cidr $validSubnet)) {
     throw "Host LAN CIDR validator rejected a valid canonical private subnet: $validSubnet"
   }
 }
-foreach ($invalidSubnet in @('8.8.8.0/24','172.32.0.0/16','192.168.10.1/24','192.168.10.0/024','192.168.10.0/15','192.168.10.0/33')) {
+foreach ($invalidSubnet in @('8.8.8.0/24','172.32.0.0/16','172.16.0.0/12','192.168.10.1/24','192.168.10.0/024','192.168.10.0/15','192.168.10.0/33')) {
   if (Test-CanonicalPrivateIpv4Cidr $invalidSubnet) {
     throw "Host LAN CIDR validator accepted an invalid or non-canonical subnet: $invalidSubnet"
   }
