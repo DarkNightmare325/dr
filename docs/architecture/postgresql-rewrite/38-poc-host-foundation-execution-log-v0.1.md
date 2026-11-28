@@ -1110,3 +1110,21 @@ SUCCESS: all local Host checks and PostgreSQL integration tests passed.
 - This owner-run result updates the evidence baseline; it does not close the Windows service's unresolved normal-upgrade failure, Host Preview packaging/installation, multi-client acceptance, SQLite migration, recovery/backup scheduling or production-readiness gates.
 - The separate SQLite production application and its live clinic data were not included in this POC test path.
 
+
+## 47. Normal Windows Host upgrade diagnosis and startup-readiness correction — owner validation pending (2026-11-29)
+
+The owner supplied the installed Host log after the normal upgrade rollback. The log establishes the failure sequence:
+
+- The private Node 24.22.3 runtime passed the Windows CNG and Node CSPRNG preflights.
+- During `backfillDualCalendarDates`, PostgreSQL refused `127.0.0.1:5432` with `ECONNREFUSED`; the child exited and SCM recovery retried the service approximately once per minute.
+- At 19:40:58 UTC, a later SCM start completed the same backfill and began listening on `127.0.0.1:48321`.
+- The log contained no `service-bootstrap.log`; the relevant evidence was in `host-service.log`.
+
+This identifies a PostgreSQL availability/startup-order race, not a CSPRNG defect. Source correction commit `015f7a628b1f867d0152c873f1bc68eea5c9ae65`:
+
+1. Starts the HTTPS listener before database startup backfill, allowing the Windows service wrapper to complete its own startup promptly.
+2. Keeps every operational API request gated with `503 HOST_STARTING` and keeps `/health/ready` at `503 not_ready` until the idempotent backfill finishes. `/health/live` remains independent of database readiness.
+3. Retries only recognised transient PostgreSQL connection/startup errors, with exponential backoff capped at five seconds and a five-minute total retry window. Authentication, schema, data-conversion and other permanent errors are not retried.
+4. Extends the staged-upgrade pinned HTTPS/PostgreSQL readiness polling window to six minutes so it can observe bounded Host initialization rather than rolling back during PostgreSQL startup.
+
+Automated tests cover transient versus permanent failures, retry deadline, cancellation, API/readiness gating and the upgrade wait contract. **Status: source correction committed; owner test pending.** Item 09 remains IN PROGRESS until the corrected source passes focused/unit validation and the owner completes a normal elevated upgrade, then clean-machine, reboot/logoff, unexpected child crash recovery and uninstall checks. No PostgreSQL data reset, migration, production SQLite change or live clinic-data access is part of this correction.
