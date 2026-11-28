@@ -21,7 +21,7 @@ A check mark is never awarded for a document alone where the item requires worki
 - Current implementation increment: Host Preview appointment schedule/create/edit/status/follow-up/cancel and prospect-to-patient linking; Windows and owner acceptance pending
 - Checklist closure: **23 / 60 items verified (38%)**
 - In progress: **12 items** (02, 09, 24, 25, 26, 34, 35, 41, 42, 44, 55, 57)
-- Not started: **26 items**
+- Not started: **25 items**
 - The latest payroll implementation increment moved items 41 and 42 from NOT STARTED to IN PROGRESS. Item 26 is now IN PROGRESS after adding the separate Host Preview enrollment/trust-transfer workflow; it remains unverified until Windows packaging and owner acceptance. Neither item is closed: staff directory/profile workflows remain incomplete; doctor commission now has source-basis accrual generation, cadence enforcement and append-only payment reversals; insurer settlement date reconciliation is implemented, while the commission UI and broader financial reconciliation remain incomplete.
 - Item 34 now includes owner-validated patient creation, server-generated Jalali registration date, atomic file numbering, duplicate-NID rejection, and transactional audit/idempotency. Patient editing, ordinary-user resource scopes and the remaining patient workflows are open.
 - A separate Host Preview sample is being prepared for real owner feedback. It is not the current SQLite application, not a data cutover, and not a sales-ready product.
