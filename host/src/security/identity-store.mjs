@@ -1,5 +1,6 @@
 import { createHash, createPublicKey, randomBytes, randomUUID } from 'node:crypto';
 import { isValidPasswordLength, MIN_PASSWORD_LENGTH } from './password-policy.mjs';
+import { acquireUserPermissionSetSharedTransactionLock } from './permission-set-lock.mjs';
 import {
   createOpaqueToken,
   hashOpaqueToken,
@@ -826,6 +827,61 @@ export async function authenticateUserSession(pool, input) {
       || session.rows[0].auth_version_snapshot !== user.rows[0].auth_version
     ) return null;
 
+    // The Renderer needs an authoritative permission snapshot to decide which
+    // controls to show. Hold the same shared transaction lock used by Host
+    // queries and commands while reading grants and scope version metadata.
+    // Actual patient/doctor/insurer/staff scope checks remain server-side.
+    let effectivePermissions;
+    if (user.rows[0].is_manager === true) {
+      effectivePermissions = Object.freeze({
+        mode: 'manager',
+        permissionIds: Object.freeze([]),
+        grantSetVersion: null,
+        resourceScopeSetVersion: null,
+      });
+    } else {
+      await acquireUserPermissionSetSharedTransactionLock(client, user.rows[0].user_id);
+      const grantVersion = await client.query(
+        'SELECT grant_set_version::text AS grant_version ' +
+        'FROM dr.user_permission_set_versions WHERE user_id = $1',
+        [user.rows[0].user_id],
+      );
+      const scopeVersion = await client.query(
+        'SELECT scope_set_version::text AS scope_version ' +
+        'FROM dr.user_resource_scope_set_versions WHERE user_id = $1',
+        [user.rows[0].user_id],
+      );
+      if (grantVersion.rowCount !== 1 || scopeVersion.rowCount !== 1) {
+        throw new Error('SESSION_AUTHORIZATION_STATE_INVALID');
+      }
+      const grantSetVersion = grantVersion.rows[0].grant_version;
+      const resourceScopeSetVersion = scopeVersion.rows[0].scope_version;
+      const validVersion = (value) => typeof value === 'string'
+        && /^(0|[1-9][0-9]{0,18})$/.test(value)
+        && BigInt(value) <= 9_223_372_036_854_775_807n;
+      if (!validVersion(grantSetVersion) || !validVersion(resourceScopeSetVersion)) {
+        throw new Error('SESSION_AUTHORIZATION_STATE_INVALID');
+      }
+      const grants = await client.query(
+        'SELECT g.permission_id FROM dr.user_permission_grants g ' +
+        'JOIN dr.permission_catalogue p ON p.permission_id = g.permission_id AND p.assignable = TRUE ' +
+        'WHERE g.user_id = $1 ORDER BY g.permission_id LIMIT 257',
+        [user.rows[0].user_id],
+      );
+      if (grants.rows.length > 256) throw new Error('SESSION_PERMISSION_SET_TOO_LARGE');
+      const permissionIds = grants.rows.map((row) => row.permission_id);
+      if (permissionIds.some((permissionId) => typeof permissionId !== 'string'
+        || !/^[a-z][a-z0-9_]*(?:[.][a-z0-9_]+)*$/.test(permissionId))) {
+        throw new Error('SESSION_PERMISSION_SET_INVALID');
+      }
+      effectivePermissions = Object.freeze({
+        mode: 'explicit',
+        permissionIds: Object.freeze(permissionIds),
+        grantSetVersion,
+        resourceScopeSetVersion,
+      });
+    }
+
     await client.query(
       'UPDATE dr.user_sessions SET last_seen_at = clock_timestamp() WHERE session_id = $1',
       [session.rows[0].session_id],
@@ -841,6 +897,7 @@ export async function authenticateUserSession(pool, input) {
       username: user.rows[0].username,
       displayName: user.rows[0].display_name,
       isManager: user.rows[0].is_manager,
+      effectivePermissions,
     });
   });
 }
