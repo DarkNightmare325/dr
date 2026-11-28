@@ -1091,3 +1091,22 @@ This increment adds a separate desktop sample, not a replacement of the legacy S
 - The uninstall wrapper removes service registration only and deliberately preserves PostgreSQL data, DPAPI config, TLS identity/trust, device key and logs.
 
 **Not yet built or installed on Windows.** This source must first pass the owner's local Host validation, then the NSIS build and real install/login/search/create/uninstall acceptance. Items 24, 25 and 57 are IN PROGRESS. The preview is a small owner-feedback sample, not the finished clinic product or a sales release.
+
+## 46. Latest owner-run Windows + PostgreSQL 18 validation — all local Host checks PASSED (2026-11-29)
+
+Exact source head: `bcc8bade8a0b94e4aad405a425f2157a8b7caf6d`.
+
+The owner ran `npm run test:postgres:local` after fast-forwarding the Windows Host worktree to this commit. The script completed with:
+
+```text
+SUCCESS: all local Host checks and PostgreSQL integration tests passed.
+```
+
+- Toolchain/syntax/configuration stage: PASS (Node 26.13.1, npm 11.20.0, PostgreSQL 18.7, pg 8.23.1).
+- Windows service source/parser and temporary wrapper compilation stage: PASS; wrapper SHA-256 `9768ba3bd503be82362810b3389bc06b9153c7ec2b778188b00b71fde0c7fe2a`. No SCM install, upgrade, restart or uninstall was run.
+- Unit suite: 531 tests, 530 passed, 0 failed, 1 expected integration skip in the unit-only phase.
+- PostgreSQL integration: 1 passed, 0 failed, 0 skipped on the dedicated disposable database `dr_host_integration_poc` using the migrator role.
+- The live PostgreSQL test reported the single integration case for migrations, constraints, Manager guard, audit and numbers as PASS.
+- This owner-run result updates the evidence baseline; it does not close the Windows service's unresolved normal-upgrade failure, Host Preview packaging/installation, multi-client acceptance, SQLite migration, recovery/backup scheduling or production-readiness gates.
+- The separate SQLite production application and its live clinic data were not included in this POC test path.
+

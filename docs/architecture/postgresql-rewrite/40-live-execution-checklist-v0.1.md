@@ -17,7 +17,7 @@ A check mark is never awarded for a document alone where the item requires worki
 ## Current progress snapshot — 2026-11-29
 
 - Implementation branch: `implementation/postgresql-host-poc-20261127`
-- Latest owner-run validation baseline: `38815649299460063582fcf1bded33c13338af32` (full `npm run test:postgres:local` passed on Windows on 2026-11-29). Syntax/config and Windows service wrapper checks passed; 530 unit tests were discovered, 529 passed, zero failed, and one expected PostgreSQL integration skip occurred in the unit-only phase; the dedicated PostgreSQL 18 disposable integration test passed 1/1 with zero skips. This is automated local validation only: it does not prove real SCM install/upgrade/uninstall acceptance, Preview package owner acceptance, multi-PC use, UI/E2E acceptance or production backup scheduling.
+- Latest owner-run validation baseline: `bcc8bade8a0b94e4aad405a425f2157a8b7caf6d` (full `npm run test:postgres:local` passed on Windows on 2026-11-29). Syntax/config and Windows service wrapper checks passed; 531 unit tests were discovered, 530 passed, zero failed, and one expected PostgreSQL integration skip occurred in the unit-only phase; the dedicated PostgreSQL 18 disposable integration test passed 1/1 with zero skips. This is automated local validation only: it does not prove real SCM install/upgrade/uninstall acceptance, Preview package owner acceptance, multi-PC use, UI/E2E acceptance or production backup scheduling.
 - Local PostgreSQL test-launcher hardening (2026-11-28): the Windows runner reads separate migrator/runtime secrets from the ignored local `.env`, provisions only the named disposable container/database, and applies the integration connection as a temporary process-level override. The owner successfully ran the updated launcher at `5800de4`; the effective target was `dr_host_integration_poc`, and the ordinary Host `.env` was not rewritten. A subsequent hardening change suppresses psql standard output during role provisioning so password-bearing generated SQL is not echoed.
 - Checklist closure: **25 / 60 items verified (42%)**
 - In progress: **12 items** (09, 24, 25, 26, 31, 34, 35, 41, 42, 43, 55, 57)
@@ -397,3 +397,16 @@ The owner ran `npm run test:postgres:local` successfully on Windows:
 - This is diagnostic hardening, **not** a fix for the previously observed normal-upgrade startup failure. Checklist item 09 remains IN PROGRESS until the targeted regression test passes and a normal Windows upgrade reaches pinned HTTPS/PostgreSQL readiness.
 - No Windows service, PostgreSQL database, DPAPI configuration, TLS identity, or clinic data was touched by this repository change. The new test has not been executed in this environment.
 
+## Owner-verified Host validation on latest branch head — 2026-11-29
+
+Source commit: `bcc8bade8a0b94e4aad405a425f2157a8b7caf6d`.
+
+The owner ran `npm run test:postgres:local` from the Windows Host worktree and the launcher ended with `SUCCESS: all local Host checks and PostgreSQL integration tests passed.`
+
+- `npm run check`: PASS. Pinned Node 26.13.1, npm 11.20.0, PostgreSQL 18.7 and pg 8.23.1 were verified; registered Host/Electron syntax and configuration checks passed.
+- `npm run check:windows-service`: PASS. PowerShell service source checks passed and the temporary .NET service wrapper compiled; reported wrapper SHA-256: `9768ba3bd503be82362810b3389bc06b9153c7ec2b778188b00b71fde0c7fe2a`. This remains a source/compile check, not an actual service install or lifecycle test.
+- `npm test`: 531 discovered, 530 passed, 0 failed, 1 expected PostgreSQL integration skip during the unit-only phase.
+- `npm run test:postgres`: 1 real PostgreSQL 18.7 disposable integration test passed, 0 failed, 0 skipped. The exercised test covers the migration chain, constraints, Manager guard, audit and transactional numbering.
+- The integration target reported by the launcher was `dr_host_integration_poc`, using `dr_host_migrator`. The test harness is restricted to that dedicated disposable database.
+- No Windows SCM service installation, normal upgrade, reboot/logoff recovery, Preview NSIS package build/install, live multi-client session or live-clinic data cutover was performed by this validation.
+- **Checklist effect:** item 02 remains VERIFIED with its latest owner-run evidence refreshed. The verified total remains 25/60 (42%); item 09 and Preview items 24–26/57 remain open. No feature item is closed solely because the automated suites passed.
