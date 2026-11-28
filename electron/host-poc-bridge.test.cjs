@@ -30,6 +30,12 @@ const safeSession = Object.freeze({
   username: 'manager',
   displayName: 'Clinic Manager',
   isManager: true,
+  effectivePermissions: Object.freeze({
+    mode: 'manager',
+    permissionIds: Object.freeze([]),
+    grantSetVersion: null,
+    resourceScopeSetVersion: null,
+  }),
 });
 
 function makeBridge({ enabled = true, env = {}, isTrustedSender = () => true, loadClient, expectedHostUrl, onError } = {}) {
