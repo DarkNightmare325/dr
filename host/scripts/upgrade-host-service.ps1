@@ -196,12 +196,12 @@ if ([IO.Path]::GetFullPath($config.hostDirectory).TrimEnd('\') -ne [IO.Path]::Ge
   $config = $null
   throw 'Protected service config does not match the approved loopback _poc/_test target. No files were changed.'
 }
-$config['pgPassword'] = $null
-$config = $null
 if ($config.hostLanEnabled -eq '1') {
   . (Join-Path $PSScriptRoot 'host-firewall-policy.ps1')
   Assert-HostLanFirewallPolicy -NodePath $config.nodeExePath -HostPort $config.hostPort -AllowedClientSubnet $config.hostAllowedClientSubnet
 }
+$config['pgPassword'] = $null
+$config = $null
 $originalService = Get-Service -Name $serviceName -ErrorAction Stop
 $originalServiceWasRunning = $originalService.Status -eq 'Running'
 if ($TestForceReadinessFailureAfterSwap -and -not $originalServiceWasRunning) {

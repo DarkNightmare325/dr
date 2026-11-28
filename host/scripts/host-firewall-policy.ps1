@@ -1,3 +1,59 @@
+function Read-HostServiceNetworkSettings([string]$Path) {
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+    throw 'The protected Host service configuration is missing.'
+  }
+  Add-Type -AssemblyName System.Security
+  $entropy = [Text.Encoding]::UTF8.GetBytes('DR.Clinic.HostServiceConfig.v1')
+  $cipherBytes = [IO.File]::ReadAllBytes($Path)
+  $plainBytes = [Security.Cryptography.ProtectedData]::Unprotect(
+    $cipherBytes, $entropy, [Security.Cryptography.DataProtectionScope]::LocalMachine
+  )
+  try {
+    $plainText = [Text.UTF8Encoding]::new($false, $true).GetString($plainBytes)
+    $lines = @($plainText -split '\r?\n' | Where-Object { $_ -ne '' })
+    $baseKeys = @('nodeExePath','hostDirectory','hostTlsIdentityFile','logDirectory','pgHost','pgPort','pgDatabase','pgUser','pgPassword','hostPort')
+    $lanKeys = @('hostBindAddress','hostTlsServerName','hostLanEnabled','hostAllowedClientSubnet')
+    $versionTwo = $lines.Count -gt 0 -and $lines[0] -eq 'version=2'
+    $expectedKeys = if ($versionTwo) { $baseKeys + $lanKeys } else { $baseKeys }
+    if ($lines.Count -ne ($expectedKeys.Count + 1) -or $lines[0] -ne $(if ($versionTwo) { 'version=2' } else { 'version=1' })) {
+      throw 'The protected Host service configuration has an unsupported version or field count.'
+    }
+    $values = @{}
+    foreach ($line in $lines | Select-Object -Skip 1) {
+      $separator = $line.IndexOf('=')
+      if ($separator -lt 1) { throw 'The protected Host service configuration is malformed.' }
+      $key = $line.Substring(0, $separator)
+      if ($expectedKeys -notcontains $key -or $values.ContainsKey($key)) {
+        throw 'The protected Host service configuration contains an unknown or duplicate field.'
+      }
+      $values[$key] = [Text.UTF8Encoding]::new($false, $true).GetString([Convert]::FromBase64String($line.Substring($separator + 1)))
+    }
+    if ($values.Count -ne $expectedKeys.Count -or @($expectedKeys | Where-Object { -not $values.ContainsKey($_) }).Count -ne 0) {
+      throw 'The protected Host service configuration is incomplete.'
+    }
+    if (-not $versionTwo) {
+      $values['hostBindAddress'] = '127.0.0.1'
+      $values['hostTlsServerName'] = '127.0.0.1'
+      $values['hostLanEnabled'] = '0'
+      $values['hostAllowedClientSubnet'] = 'none'
+    }
+    return [pscustomobject]@{
+      NodePath = $values['nodeExePath']
+      HostPort = $values['hostPort']
+      BindAddress = $values['hostBindAddress']
+      ServerName = $values['hostTlsServerName']
+      LanEnabled = $values['hostLanEnabled']
+      AllowedClientSubnet = $values['hostAllowedClientSubnet']
+    }
+  }
+  finally {
+    [Array]::Clear($plainBytes, 0, $plainBytes.Length)
+    $plainText = $null
+    $values = $null
+    $cipherBytes = $null
+  }
+}
+
 function Test-CanonicalPrivateIpv4Cidr([string]$Value) {
   if ($Value -notmatch '^(\d{1,3}(?:[.]\d{1,3}){3})/(\d{1,2})$') { return $false }
   $addressText = $Matches[1]

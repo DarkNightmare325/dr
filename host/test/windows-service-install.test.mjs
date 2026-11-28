@@ -91,6 +91,7 @@ test('Windows service keeps loopback legacy configs safe and scopes opt-in LAN t
   assert.ok(installer.includes("hostTlsServerName = $hostTlsServerName"));
   assert.ok(installer.includes("hostLanEnabled = $hostLanEnabled"));
   assert.ok(installer.includes("hostAllowedClientSubnet = $hostAllowedClientSubnet"));
+  assert.ok(installer.includes("Assert-HostLanFirewallPolicy -NodePath $runtimeNode -HostPort $hostPort -AllowedClientSubnet $hostAllowedClientSubnet"));
   assert.ok(installer.includes("Profile = @('Domain', 'Private')"));
   assert.ok(installer.includes("Action = 'Allow'"));
   assert.ok(installer.includes('RemoteAddress = $AllowedClientSubnet'));
@@ -117,6 +118,13 @@ test('Windows service keeps loopback legacy configs safe and scopes opt-in LAN t
   assert.ok(upgrade.includes("$values['hostLanEnabled'] = '0'"));
   assert.ok(upgrade.includes("$values['hostAllowedClientSubnet'] = 'none'"));
   assert.ok(upgrade.includes('Assert-HostLanFirewallPolicy'));
+  const repair = await read('scripts/repair-host-service.ps1');
+  const firewallPolicy = await read('scripts/host-firewall-policy.ps1');
+  assert.ok(repair.includes('Read-HostServiceNetworkSettings'));
+  assert.ok(repair.includes('Assert-HostLanFirewallPolicy'));
+  assert.ok(firewallPolicy.includes('Get-NetFirewallPortFilter'));
+  assert.ok(firewallPolicy.includes('Get-NetFirewallAddressFilter'));
+  assert.ok(firewallPolicy.includes('Get-NetFirewallApplicationFilter'));
   assert.ok(upgrade.includes("$config.hostLanEnabled -eq '1' -and ("));
   assert.ok(upgrade.includes("$config.hostTlsServerName -match '^(?i:localhost)([.]|$)'"));
   assert.ok(upgrade.includes("$config.hostTlsServerName -notmatch"));

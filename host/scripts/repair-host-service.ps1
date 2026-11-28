@@ -9,6 +9,7 @@ $configPath = Join-Path $env:ProgramData 'DR Clinic\Host\Service\service-config.
 $bootstrapLog = Join-Path $env:ProgramData 'DR Clinic\Host\Logs\service-bootstrap.log'
 $hostLog = Join-Path $env:ProgramData 'DR Clinic\Host\Logs\host-service.log'
 $hostDirectory = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$firewallPolicyScript = Join-Path $PSScriptRoot 'host-firewall-policy.ps1'
 $wrapperSource = Join-Path $hostDirectory 'service\DRClinicHostService.cs'
 $installerSource = Join-Path $hostDirectory 'service\HostServiceInstaller.cs'
 $nodeRuntimeInstaller = Join-Path $hostDirectory 'scripts\install-host-node-runtime.ps1'
@@ -21,6 +22,18 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 $service = Get-Service -Name $serviceName -ErrorAction Stop
 if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) {
   throw "The protected service configuration is missing: $configPath"
+}
+if (-not (Test-Path -LiteralPath $firewallPolicyScript -PathType Leaf)) {
+  throw 'The Host LAN firewall policy verifier is missing; repair will not start the service without it.'
+}
+. $firewallPolicyScript
+$networkSettings = Read-HostServiceNetworkSettings $configPath
+if ($networkSettings.LanEnabled -eq '1') {
+  Assert-HostLanFirewallPolicy -NodePath $networkSettings.NodePath -HostPort $networkSettings.HostPort -AllowedClientSubnet $networkSettings.AllowedClientSubnet
+}
+elseif ($networkSettings.LanEnabled -ne '0' -or $networkSettings.BindAddress -ne '127.0.0.1' -or
+        $networkSettings.ServerName -ne '127.0.0.1' -or $networkSettings.AllowedClientSubnet -ne 'none') {
+  throw 'Protected Host service configuration has inconsistent loopback/LAN settings. Repair will not start the service.'
 }
 if (-not (Test-Path -LiteralPath (Join-Path $env:ProgramData 'DR Clinic\Host\Tls\host-tls-identity.json') -PathType Leaf)) {
   throw 'The existing protected Host TLS identity is missing. Repair will not create or replace certificates.'

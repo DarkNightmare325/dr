@@ -412,6 +412,9 @@ try {
     }
     $null = New-NetFirewallRule @publicBlockParameters -ErrorAction Stop
     $createdFirewallRuleNames += $firewallPublicBlockRuleName
+
+    . (Join-Path $PSScriptRoot 'host-firewall-policy.ps1')
+    Assert-HostLanFirewallPolicy -NodePath $runtimeNode -HostPort $hostPort -AllowedClientSubnet $hostAllowedClientSubnet
   }
 
   & $sc start $serviceName | Out-Null

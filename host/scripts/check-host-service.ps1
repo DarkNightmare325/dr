@@ -6,6 +6,7 @@ $scriptFiles = @(
   (Join-Path $PSScriptRoot 'install-host-service.ps1'),
   (Join-Path $PSScriptRoot 'uninstall-host-service.ps1'),
   (Join-Path $PSScriptRoot 'repair-host-service.ps1'),
+  (Join-Path $PSScriptRoot 'host-firewall-policy.ps1'),
   (Join-Path $PSScriptRoot 'upgrade-host-service.ps1'),
   (Join-Path $PSScriptRoot 'host-firewall-policy.ps1'),
   (Join-Path $PSScriptRoot 'install-host-node-runtime.ps1'),
@@ -28,6 +29,7 @@ foreach ($marker in @(
   'hostTlsServerName = $hostTlsServerName',
   'hostLanEnabled = $hostLanEnabled',
   'hostAllowedClientSubnet = $hostAllowedClientSubnet',
+  "Assert-HostLanFirewallPolicy -NodePath $runtimeNode -HostPort $hostPort -AllowedClientSubnet $hostAllowedClientSubnet",
   'RemoteAddress = $AllowedClientSubnet',
   "Profile = @('Domain', 'Private')",
   'Program = $runtimeNode',
@@ -60,6 +62,14 @@ if (-not $allowRuleText.Contains("Action = 'Allow'") -or
 $upgradeText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'upgrade-host-service.ps1') -Raw
 foreach ($marker in @('Host POC.stage-', 'Host POC.previous-', 'HOST_SERVICE_UPGRADED_AND_READY', 'HOST_SERVICE_UPGRADE_ROLLED_BACK', 'host-preview-healthcheck.mjs', 'service-config.dpapi', 'Assert-HostLanFirewallPolicy', 'hostAllowedClientSubnet')) {
   if (-not $upgradeText.Contains($marker)) { throw "The Host upgrade/rollback flow is missing a required safety marker: $marker" }
+}
+$firewallHelperText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'host-firewall-policy.ps1') -Raw
+foreach ($marker in @('Test-CanonicalPrivateIpv4Cidr', 'Read-HostServiceNetworkSettings', 'Assert-HostLanFirewallPolicy', 'Get-NetFirewallApplicationFilter')) {
+  if (-not $firewallHelperText.Contains($marker)) { throw "Host LAN firewall helper is missing a required verification: $marker" }
+}
+$repairText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'repair-host-service.ps1') -Raw
+if (-not $repairText.Contains('Read-HostServiceNetworkSettings') -or -not $repairText.Contains('Assert-HostLanFirewallPolicy')) {
+  throw 'Host service repair must verify the protected LAN firewall policy before starting the service.'
 }
 $wrapperText = Get-Content -LiteralPath $serviceSource -Raw
 $requiredWrapperMarkers = @(
