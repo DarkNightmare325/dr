@@ -292,6 +292,38 @@ test('insurer settlement business date reconciliation is manager-only and append
   assert.equal(insert.params[3],'2026-05-10');
 });
 
+test('legacy insurer settlement date reconciliation only locks the newly assigned business date', async () => {
+  const settlementId = '423e4567-e89b-12d3-a456-426614174000';
+  const guardedDates = [];
+  const registry = registerFinanceCommands(new Map(), {
+    assertWorkdayOpen: async () => {},
+    assertWorkdaysOpen: async (_client, options) => { guardedDates.push(options.datesJalali); },
+  });
+  const calls = [];
+  const client = { query: async (sql, params) => {
+    const statement = String(sql);
+    calls.push({ statement, params });
+    if (statement.includes('pg_advisory_xact_lock')) return { rowCount: 1, rows: [] };
+    if (statement.includes('FROM dr.insurer_settlements')) {
+      return { rowCount: 1, rows: [{
+        id: settlementId, insurer_id: '523e4567-e89b-12d3-a456-426614174000', original_date: null,
+      }] };
+    }
+    if (statement.includes('FROM dr.insurer_settlement_date_reconciliations')) return { rowCount: 0, rows: [] };
+    if (statement.includes('FROM dr.doctor_commission_accruals')) return { rowCount: 0, rows: [] };
+    if (statement.includes('INSERT INTO dr.insurer_settlement_date_reconciliations')) return { rowCount: 1, rows: [] };
+    throw new Error('Unexpected SQL: ' + statement);
+  } };
+  const result = await registry.get('finance.insurer_payment.date.reconcile').operation({
+    client, actor: { userId: actorId, displayName: 'مدیر', isManager: true },
+    payload: { settlementId, paymentDateJalali: '1405-02-20', reason: 'تطبیق رسید قدیمی' },
+  });
+  assert.equal(result.status, 'reconciled');
+  assert.equal(result.previousDateJalali, null);
+  assert.deepEqual(guardedDates, [['1405-02-20']]);
+  assert.ok(calls.some((call) => call.statement.includes('INSERT INTO dr.insurer_settlement_date_reconciliations')));
+});
+
 test('insurer settlement date reconciliation rejects unchanged dates and malformed reasons',async()=>{
   const registry=financeRegistry();
   const command=registry.get('finance.insurer_payment.date.reconcile');

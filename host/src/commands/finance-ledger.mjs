@@ -262,7 +262,8 @@ function reconcileInsurerSettlementBusinessDate(registry, { assertWorkdaysOpen =
       );
       const previousDate=latest.rows[0]?.reconciled_date ?? settlement.rows[0].original_date;
       if(previousDate===paymentDate) fail('INSURER_SETTLEMENT_DATE_UNCHANGED',409);
-      await assertWorkdaysOpen(client, { datesJalali: [previousDate, paymentDate] });
+      const affectedDates = previousDate == null ? [paymentDate] : [previousDate, paymentDate];
+      await assertWorkdaysOpen(client, { datesJalali: affectedDates });
       const accrued=await client.query("SELECT 1 FROM dr.doctor_commission_accruals WHERE source_version LIKE '%' || ('settlement:' || $1::text) LIMIT 1",[payload.settlementId]);
       if(accrued.rowCount) fail('INSURER_SETTLEMENT_DATE_ALREADY_ACCRUED',409);
       const idValue=randomUUID();
@@ -277,10 +278,13 @@ function reconcileInsurerSettlementBusinessDate(registry, { assertWorkdaysOpen =
   return registry;
 }
 
-export function registerFinanceCommands(registry, { assertWorkdayOpen = assertCurrentWorkdayOpen } = {}) {
+export function registerFinanceCommands(registry, {
+  assertWorkdayOpen = assertCurrentWorkdayOpen,
+  assertWorkdaysOpen = assertOpenWorkdays,
+} = {}) {
   register(registry, 'finance.treatment.post', (context) => postTreatment({ ...context, assertWorkdayOpen }));
   register(registry, 'finance.patient_payment.record', (context) => recordPatientPayment({ ...context, assertWorkdayOpen }));
   register(registry, 'finance.insurer_payment.record', (context) => recordInsurerSettlement({ ...context, assertWorkdayOpen }));
-  reconcileInsurerSettlementBusinessDate(registry, { assertWorkdaysOpen: assertOpenWorkdays });
+  reconcileInsurerSettlementBusinessDate(registry, { assertWorkdaysOpen });
   return registry;
 }
