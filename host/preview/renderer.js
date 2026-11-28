@@ -6,6 +6,7 @@ const indicator = byId('connection-indicator');
 const connectionText = byId('connection-text');
 let pendingCreateKey = null;
 let activePatientEditId = null;
+let patientEditLoadSequence = 0;
 let pendingAppointmentCreateKey = null;
 let pendingAppointmentCreateBody = null;
 let activeAppointment = null;
@@ -82,6 +83,7 @@ const ERROR_MESSAGES = {
   INVALID_REFERRER: 'اطلاعات معرف معتبر نیست.',
   INVALID_NOTES: 'یادداشت پرونده معتبر نیست.',
   INVALID_NATIONAL_ID: 'کد ملی باید ده رقم باشد.',
+  INVALID_ORGANIZATION_NAME: 'نام محل کار یا سازمان معتبر نیست.',
   INVALID_BIRTH_DATE: 'تاریخ تولد شمسی معتبر نیست.',
   INVALID_GENDER: 'جنسیت واردشده معتبر نیست.',
   IDEMPOTENCY_KEY_REUSED: 'کلید درخواست با محتوای قبلی متفاوت است؛ فرم را بدون بررسی دوباره ثبت نکنید.',
@@ -126,10 +128,18 @@ function showWorkspace(session) {
   workspace.classList.remove('hidden');
   byId('session-label').textContent = 'کاربر: ' + session.displayName + ' · ' + session.username;
 }
-function showLogin() {
-  currentSession = null;
+function clearPatientEditor() {
+  patientEditLoadSequence += 1;
   activePatientEditId = null;
   byId('patient-edit-panel').hidden = true;
+  byId('patient-edit-form').reset();
+  byId('patient-edit-meta').textContent = '';
+  message(byId('patient-edit-message'), '');
+}
+
+function showLogin() {
+  currentSession = null;
+  clearPatientEditor();
   byId('appointment-policy-panel').hidden = true;
   byId('workday-panel').hidden = true;
   workspace.classList.add('hidden');
@@ -352,13 +362,17 @@ function renderPatients(items) {
 }
 
 async function openPatientEditor(patientId) {
+  const requestSequence = ++patientEditLoadSequence;
   const panel = byId('patient-edit-panel');
   const saveButton = byId('patient-edit-save');
   panel.hidden = false;
+  byId('patient-edit-form').reset();
+  byId('patient-edit-meta').textContent = '';
   saveButton.disabled = true;
   activePatientEditId = null;
   message(byId('patient-edit-message'), 'در حال دریافت پرونده از Host…');
   const result = await api.viewPatient(patientId);
+  if (requestSequence !== patientEditLoadSequence) return;
   saveButton.disabled = false;
   if (!result.ok) {
     message(byId('patient-edit-message'), errorText(result.error), 'error');
@@ -482,7 +496,8 @@ byId('calendar-refresh-button').addEventListener('click', async () => {
     'success');
 });
 
-async function searchPatients(search = byId('search-term').value) {
+async function searchPatients(search = byId('search-term').value, preserveEditor = false) {
+  if (!preserveEditor) clearPatientEditor();
   message(byId('search-message'), 'در حال دریافت فهرست از Host…');
   const result = await api.searchPatients(search);
   if (!result.ok) {
@@ -940,12 +955,7 @@ byId('search-form').addEventListener('submit', async (event) => {
   await searchPatients();
 });
 
-byId('patient-edit-close').addEventListener('click', () => {
-  activePatientEditId = null;
-  byId('patient-edit-panel').hidden = true;
-  byId('patient-edit-form').reset();
-  message(byId('patient-edit-message'), '');
-});
+byId('patient-edit-close').addEventListener('click', clearPatientEditor);
 
 byId('patient-edit-form').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -983,7 +993,7 @@ byId('patient-edit-form').addEventListener('submit', async (event) => {
     return;
   }
   message(byId('patient-edit-message'), 'تغییرات پرونده با موفقیت در PostgreSQL ذخیره شد.', 'success');
-  await searchPatients(byId('search-term').value);
+  await searchPatients(byId('search-term').value, true);
 });
 
 byId('create-form').addEventListener('submit', async (event) => {
