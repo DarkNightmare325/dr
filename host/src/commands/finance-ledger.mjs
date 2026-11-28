@@ -58,12 +58,12 @@ function resolveModeDAmounts(treatment) {
 }
 async function postTreatment({ client, actor, payload, assertWorkdayOpen = assertCurrentWorkdayOpen }) {
   const value = parseTreatmentPayload(payload);
-  await assertWorkdayOpen(client);
   const treatmentIdentity = await client.query(
-    'SELECT patient_id::text AS patient_id FROM dr.treatment_events WHERE id = $1::uuid',
+    'SELECT patient_id::text AS patient_id, service_date_jalali::text AS service_date_jalali FROM dr.treatment_events WHERE id = $1::uuid',
     [value.treatmentId],
   );
   if (treatmentIdentity.rowCount !== 1) fail('PERFORMED_TREATMENT_NOT_FOUND', 404);
+  await assertWorkdayOpen(client, { dateJalali: treatmentIdentity.rows[0].service_date_jalali });
   if (!(await hasPatientResourceScope(client, actor, treatmentIdentity.rows[0].patient_id))) fail('RESOURCE_SCOPE_DENIED', 403);
   const patientLock = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR UPDATE', [treatmentIdentity.rows[0].patient_id]);
   if (patientLock.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
@@ -201,7 +201,7 @@ async function recordInsurerSettlement({ client, actor, payload, assertWorkdayOp
   if (payload.reference !== undefined && payload.reference !== null
     && (typeof payload.reference !== 'string' || payload.reference.trim().length < 1 || payload.reference.trim().length > 120 || /[\u0000-\u001f\u007f]/.test(payload.reference))) fail('INVALID_PAYMENT_REFERENCE');
   const reference = payload.reference == null ? null : payload.reference.trim();
-  await assertWorkdayOpen(client);
+  await assertWorkdayOpen(client, { dateJalali: paymentDateJalali });
   const insurer = await client.query("SELECT id FROM dr.insurers WHERE id = $1::uuid AND status = 'active' FOR UPDATE", [payload.insurerId]);
   if (insurer.rowCount !== 1) fail('ACTIVE_INSURER_NOT_FOUND', 404);
   if (reference !== null) {
@@ -234,7 +234,7 @@ async function recordInsurerSettlement({ client, actor, payload, assertWorkdayOp
 }
 
 
-function reconcileInsurerSettlementBusinessDate(registry) {
+function reconcileInsurerSettlementBusinessDate(registry, { assertWorkdaysOpen = async () => {} } = {}) {
   const id='finance.insurer_payment.date.reconcile';
   if(!(registry instanceof Map) || registry.has(id)) throw new TypeError('Insurer settlement date reconciliation registry collision.');
   registry.set(id,Object.freeze({
@@ -262,6 +262,7 @@ function reconcileInsurerSettlementBusinessDate(registry) {
       );
       const previousDate=latest.rows[0]?.reconciled_date ?? settlement.rows[0].original_date;
       if(previousDate===paymentDate) fail('INSURER_SETTLEMENT_DATE_UNCHANGED',409);
+      await assertWorkdaysOpen(client, { datesJalali: [previousDate, paymentDate] });
       const accrued=await client.query("SELECT 1 FROM dr.doctor_commission_accruals WHERE source_version LIKE '%' || ('settlement:' || $1::text) LIMIT 1",[payload.settlementId]);
       if(accrued.rowCount) fail('INSURER_SETTLEMENT_DATE_ALREADY_ACCRUED',409);
       const idValue=randomUUID();
@@ -280,6 +281,6 @@ export function registerFinanceCommands(registry, { assertWorkdayOpen = assertCu
   register(registry, 'finance.treatment.post', (context) => postTreatment({ ...context, assertWorkdayOpen }));
   register(registry, 'finance.patient_payment.record', (context) => recordPatientPayment({ ...context, assertWorkdayOpen }));
   register(registry, 'finance.insurer_payment.record', (context) => recordInsurerSettlement({ ...context, assertWorkdayOpen }));
-  reconcileInsurerSettlementBusinessDate(registry);
+  reconcileInsurerSettlementBusinessDate(registry, { assertWorkdaysOpen: (client, options) => import('./workdays.mjs').then(({ assertWorkdaysOpen }) => assertWorkdaysOpen(client, options)) });
   return registry;
 }

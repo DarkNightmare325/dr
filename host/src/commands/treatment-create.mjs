@@ -75,7 +75,7 @@ async function persistTreatment({ client, actor, payload, insuranceOnly = false,
     if (value.referralExpirySnapshot !== undefined && value.referralExpirySnapshot !== null
       && (typeof value.referralExpirySnapshot !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.referralExpirySnapshot))) fail('INVALID_REFERRAL_EXPIRY');
   } else if (value.mode === 'D') fail('MODE_D_REQUIRES_DEDICATED_COMMAND');
-  await assertWorkdayOpen(client);
+  await assertWorkdayOpen(client, { dateJalali: value.serviceDateJalali });
   if (!(await hasPatientResourceScope(client, actor, value.patientId))
     || !(await hasDoctorResourceScope(client, actor, value.doctorStaffId))) fail('RESOURCE_SCOPE_DENIED', 403);
   if (value.insurerId && !(await hasInsurerResourceScope(client, actor, value.insurerId))) fail('RESOURCE_SCOPE_DENIED', 403);

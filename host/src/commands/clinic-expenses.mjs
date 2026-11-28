@@ -35,7 +35,7 @@ export function registerClinicExpenseCommand(registry, { assertWorkdayOpen = ass
       const amountRial=amount(payload.amountRial);
       if (!METHODS.includes(payload.method)) fail('INVALID_EXPENSE_PAYMENT_METHOD');
       const reference=payload.reference == null || payload.reference === '' ? null : text(payload.reference,1,120,'INVALID_EXPENSE_REFERENCE');
-      await assertWorkdayOpen(client);
+      await assertWorkdayOpen(client, { dateJalali: expenseDate });
       if (reference) {
         await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',[`expense-reference:${reference}`]);
         const duplicate=await client.query('SELECT id FROM dr.expenses WHERE payment_reference=$1 FOR UPDATE',[reference]);

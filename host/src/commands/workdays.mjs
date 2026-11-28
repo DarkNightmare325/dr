@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { getCurrentJalaliDate, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
+import { getCurrentJalaliDate, jalaliToGregorianIsoDate, normalizeJalaliDateInput } from '../calendar/jalali-date.mjs';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 
 const MAX_REASON_LENGTH = 500;
@@ -74,15 +74,20 @@ async function appendWorkdayEvent(client, {
   );
 }
 
-async function lockCurrentWorkday(client, clock, lockMode) {
+async function lockCurrentWorkday(client, clock, lockMode, requestedDateJalali = null) {
   if (!['SHARE', 'UPDATE'].includes(lockMode)) throw new TypeError('Invalid workday row lock mode.');
   const current = await currentClinicDay(client, clock);
+  let businessDateJalali;
+  try { businessDateJalali = requestedDateJalali == null ? current.dateJalali : normalizeJalaliDateInput(requestedDateJalali); }
+  catch { fail('INVALID_WORKDAY_DATE'); }
+  if (businessDateJalali > current.dateJalali) fail('WORKDAY_DATE_IN_FUTURE', 409);
+  const businessDateGregorian = jalaliToGregorianIsoDate(businessDateJalali);
   const inserted = await client.query(
     'INSERT INTO dr.work_days ' +
     '(id, business_date_jalali, state, opened_local_time, opened_at_utc) ' +
     'VALUES ($1::uuid, $2::dr.jalali_date, \'open\', $3::time, clock_timestamp()) ' +
     'ON CONFLICT (business_date_jalali) DO NOTHING RETURNING id::text AS id',
-    [randomUUID(), current.dateJalali, current.localTime],
+    [randomUUID(), businessDateJalali, current.localTime],
   );
   if (inserted.rowCount === 1) {
     await appendWorkdayEvent(client, {
@@ -92,7 +97,7 @@ async function lockCurrentWorkday(client, clock, lockMode) {
       newState: 'open',
       actor: null,
       actorLabel: 'سیستم',
-      dateJalali: current.dateJalali,
+      dateJalali: businessDateJalali,
       localTime: current.localTime,
     });
   }
@@ -102,10 +107,10 @@ async function lockCurrentWorkday(client, clock, lockMode) {
     'opened_local_time::text AS opened_local_time, closed_local_time::text AS closed_local_time, ' +
     'closed_at_utc, closed_by_user_id::text AS closed_by_user_id ' +
     'FROM dr.work_days WHERE business_date_jalali = $1::dr.jalali_date FOR ' + lockMode,
-    [current.dateJalali],
+    [businessDateJalali],
   );
-  if (day.rowCount !== 1) fail('CURRENT_WORKDAY_UNAVAILABLE', 500);
-  return { current, day: day.rows[0] };
+  if (day.rowCount !== 1) fail('WORKDAY_UNAVAILABLE', 500);
+  return { current, day: day.rows[0], businessDateJalali, businessDateGregorian };
 }
 
 /**
@@ -113,10 +118,19 @@ async function lockCurrentWorkday(client, clock, lockMode) {
  * clinic writes to proceed concurrently, but a close's UPDATE lock waits for
  * all in-flight mutations and blocks later writes until the close commits.
  */
-export async function assertCurrentWorkdayOpen(client, { clock = () => new Date() } = {}) {
-  const { current, day } = await lockCurrentWorkday(client, clock, 'SHARE');
+export async function assertCurrentWorkdayOpen(client, { clock = () => new Date(), dateJalali = null } = {}) {
+  const { current, day, businessDateJalali } = await lockCurrentWorkday(client, clock, 'SHARE', dateJalali);
   if (day.state !== 'open') fail('WORKDAY_CLOSED', 409);
-  return { workdayId: day.id, businessDateJalali: current.dateJalali, localTime: current.localTime };
+  return { workdayId: day.id, businessDateJalali, localTime: current.localTime };
+}
+
+export async function assertWorkdaysOpen(client, { clock = () => new Date(), datesJalali = [] } = {}) {
+  if (!Array.isArray(datesJalali) || datesJalali.length > 8) fail('INVALID_WORKDAY_DATES');
+  const normalized = [...new Set(datesJalali.map((value) => {
+    try { return normalizeJalaliDateInput(value); } catch { fail('INVALID_WORKDAY_DATE'); }
+  }))].sort();
+  for (const dateJalali of normalized) await assertCurrentWorkdayOpen(client, { clock, dateJalali });
+  return normalized;
 }
 
 const CLOSE_SNAPSHOT_SQL = `
@@ -313,8 +327,11 @@ function requireManager(actor) {
 
 async function closeCurrentWorkday({ client, actor, payload }, clock) {
   requireManager(actor);
-  exactObject(payload, [], 'INVALID_WORKDAY_CLOSE_PAYLOAD');
-  const { current, day } = await lockCurrentWorkday(client, clock, 'UPDATE');
+  exactObject(payload, ['dateJalali'], 'INVALID_WORKDAY_CLOSE_PAYLOAD');
+  if (typeof payload.dateJalali !== 'string') fail('INVALID_WORKDAY_DATE');
+  let requestedDate;
+  try { requestedDate = normalizeJalaliDateInput(payload.dateJalali); } catch { fail('INVALID_WORKDAY_DATE'); }
+  const { current, day, businessDateJalali, businessDateGregorian } = await lockCurrentWorkday(client, clock, 'UPDATE', requestedDate);
   if (day.state !== 'open') fail('WORKDAY_ALREADY_CLOSED', 409);
 
   const latest = await client.query(
@@ -327,7 +344,7 @@ async function closeCurrentWorkday({ client, actor, payload }, clock) {
   const snapshotVersion = Number(latestVersion + 1n);
 
   const captured = await client.query(CLOSE_SNAPSHOT_SQL, [
-    current.dateJalali, current.dateGregorian, current.timeZone,
+    businessDateJalali, businessDateGregorian, current.timeZone,
   ]);
   if (!Array.isArray(captured.rows) || captured.rows.length < 1) fail('WORKDAY_SNAPSHOT_UNAVAILABLE', 500);
   const totals = serializeTotals(captured.rows);
@@ -347,12 +364,12 @@ async function closeCurrentWorkday({ client, actor, payload }, clock) {
   );
   await appendWorkdayEvent(client, {
     workdayId: day.id, kind: 'closed', previousState: 'open', newState: 'closed',
-    actor, actorLabel: actor.displayName, dateJalali: current.dateJalali,
+    actor, actorLabel: actor.displayName, dateJalali: businessDateJalali,
     localTime: current.localTime, snapshotVersion,
   });
   return {
     entityId: day.id,
-    businessDateJalali: current.dateJalali,
+    businessDateJalali,
     state: 'closed',
     snapshotVersion,
     totals,
@@ -362,13 +379,15 @@ async function closeCurrentWorkday({ client, actor, payload }, clock) {
 
 async function reopenCurrentWorkday({ client, actor, payload }, clock) {
   requireManager(actor);
-  exactObject(payload, ['reason'], 'INVALID_WORKDAY_REOPEN_PAYLOAD');
+  exactObject(payload, ['dateJalali', 'reason'], 'INVALID_WORKDAY_REOPEN_PAYLOAD');
   const reason = normalizeReason(payload.reason);
-  const current = await currentClinicDay(client, clock);
+  let requestedDate;
+  try { requestedDate = normalizeJalaliDateInput(payload.dateJalali); } catch { fail('INVALID_WORKDAY_DATE'); }
+  const { current, businessDateJalali } = await lockCurrentWorkday(client, clock, 'UPDATE', requestedDate);
   const dayResult = await client.query(
     'SELECT id::text AS id, state FROM dr.work_days ' +
     'WHERE business_date_jalali = $1::dr.jalali_date FOR UPDATE',
-    [current.dateJalali],
+    [businessDateJalali],
   );
   if (dayResult.rowCount !== 1 || dayResult.rows[0].state !== 'closed') fail('WORKDAY_NOT_CLOSED', 409);
   const day = dayResult.rows[0];
@@ -387,12 +406,12 @@ async function reopenCurrentWorkday({ client, actor, payload }, clock) {
   );
   await appendWorkdayEvent(client, {
     workdayId: day.id, kind: 'reopened', previousState: 'closed', newState: 'open',
-    actor, actorLabel: actor.displayName, dateJalali: current.dateJalali,
+    actor, actorLabel: actor.displayName, dateJalali: businessDateJalali,
     localTime: current.localTime, reason, snapshotVersion,
   });
   return {
     entityId: day.id,
-    businessDateJalali: current.dateJalali,
+    businessDateJalali,
     state: 'open',
     snapshotVersion,
     reason,

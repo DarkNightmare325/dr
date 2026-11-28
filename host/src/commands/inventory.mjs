@@ -115,7 +115,7 @@ async function createInventoryItem({client,actor,payload,assertWorkdayOpen=asser
   if(!hasOpening&&(payload.openingDateJalali!=null||payload.openingReason!=null||payload.openingLocalTime!=null)){
     fail('INVENTORY_OPENING_DETAILS_WITHOUT_QUANTITY');
   }
-  if(hasOpening) await assertWorkdayOpen(client);
+  if(hasOpening) await assertWorkdayOpen(client,{dateJalali:openingDate});
   const id=randomUUID();
   try{
     await client.query(
@@ -200,7 +200,7 @@ async function recordInventoryMovement({client,actor,payload,assertWorkdayOpen=a
   const date=jalali(payload.movementDateJalali,'INVALID_INVENTORY_MOVEMENT_DATE');
   const time=localTime(payload.localTime);
   const reason=text(payload.reason,'INVALID_INVENTORY_MOVEMENT_REASON',1000,{min:3});
-  await assertWorkdayOpen(client);
+  await assertWorkdayOpen(client,{dateJalali:date});
   const item=await client.query('SELECT id FROM dr.inventory_items WHERE id=$1::uuid AND is_active=TRUE FOR UPDATE',[itemId]);
   if(item.rowCount!==1)fail('ACTIVE_INVENTORY_ITEM_NOT_FOUND',404);
   const balance=await client.query('SELECT current_quantity::text AS current_quantity FROM dr.inventory_balance_projections WHERE item_id=$1::uuid FOR UPDATE',[itemId]);
