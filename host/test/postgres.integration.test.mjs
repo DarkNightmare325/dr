@@ -2447,11 +2447,13 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         assertWorkdayOpen: async () => {},
         clock: () => new Date('2026-03-10T09:00:00.000Z'),
       });
+      // The HostIdentityClient keeps its access token private; direct executor checks
+      // use the still-active setup Manager session, as the earlier command test does.
       const runInstallmentCommand = async (commandId, payload) => {
         const definition = installmentCommands.get(commandId);
         assert.ok(definition, 'missing installment command: ' + commandId);
         return executeAuthorizedCommand(runtimeIdentityPool, {
-          accessToken: installmentSession.accessToken,
+          accessToken: firstLoginSession.accessToken,
           deviceId: initialDeviceId,
           commandId,
           permissionId: commandId,
@@ -2892,7 +2894,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       const patientPaymentDefinition = financeCommands.get('finance.patient_payment.record');
       assert.ok(patientPaymentDefinition);
       const ordinaryReceipt = await executeAuthorizedCommand(runtimeIdentityPool, {
-        accessToken: installmentSession.accessToken,
+        accessToken: firstLoginSession.accessToken,
         deviceId: initialDeviceId,
         commandId: 'finance.patient_payment.record',
         permissionId: 'finance.patient_payment.record',
