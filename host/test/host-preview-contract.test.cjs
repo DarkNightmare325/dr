@@ -170,7 +170,7 @@ test('Host Preview validates strict workday close and reopen command payloads', 
   assert.equal(close.idempotencyKey, KEY);
   assert.deepEqual(close.payload, { dateJalali: '1405/01/01' });
   assert.throws(() => validateWorkdayRequest('workday.close', KEY, { dateJalali: '1405/01/01', totals: [] }),
-    (error) => error.code === 'UNEXPECTED_WORKDAY_FIELD');
+    (error) => error.code === 'INVALID_WORKDAY_PAYLOAD');
   const reopen = validateWorkdayRequest('workday.reopen', KEY, { dateJalali: '1405-01-01', reason: '  اصلاح ثبت  ' });
   assert.deepEqual(reopen.payload, { dateJalali: '1405-01-01', reason: 'اصلاح ثبت' });
   assert.throws(() => validateWorkdayRequest('workday.reopen', KEY, { dateJalali: '1405-01-01', reason: 'نه' }),
