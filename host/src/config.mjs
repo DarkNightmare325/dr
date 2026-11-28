@@ -53,8 +53,14 @@ export function loadConfig(env = process.env) {
     throw new Error('DR_HOST_TLS_SERVER_NAME is required when the Host listens on the clinic LAN.');
   }
   const serverName = normalizeServerName(serverNameInput || '127.0.0.1');
-  if (!isLoopback && LOOPBACK_HOSTS.has(serverName)) {
-    throw new Error('A LAN Host must use its LAN DNS name or private IP as DR_HOST_TLS_SERVER_NAME.');
+  const serverNameIpVersion = isIP(serverName);
+  if (!isLoopback && (
+    LOOPBACK_HOSTS.has(serverName)
+    || serverName.startsWith('localhost.')
+    || (serverNameIpVersion !== 0
+      && (serverNameIpVersion !== 4 || !isPrivateIpv4(serverName)))
+  )) {
+    throw new Error('A LAN Host must use a non-loopback DNS name or private IPv4 address as DR_HOST_TLS_SERVER_NAME.');
   }
 
   const postgresHost = env.PGHOST || '127.0.0.1';
