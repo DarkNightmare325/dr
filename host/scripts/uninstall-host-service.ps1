@@ -30,9 +30,30 @@ if ($service.Status -ne 'Stopped') {
   }
 }
 
+$service.Dispose()
+$service = $null
+[GC]::Collect()
+
 & $sc delete $serviceName | Out-Null
 if ($LASTEXITCODE -ne 0) {
   throw "Windows could not delete the service registration (exit code $LASTEXITCODE)."
+}
+
+# SCM deletion can be asynchronous. Query from a child process so this script's
+# ServiceController object does not keep a handle open on the deleted service.
+$deleteDeadline = [DateTime]::UtcNow.AddSeconds(30)
+$serviceRegistrationRemoved = $false
+do {
+  & $sc query $serviceName 2>$null | Out-Null
+  $queryExitCode = $LASTEXITCODE
+  if ($queryExitCode -eq 1060) { $serviceRegistrationRemoved = $true; break }
+  if ($queryExitCode -ne 0 -and $queryExitCode -ne 1072) {
+    throw "Windows could not verify service deletion (sc.exe exit code $queryExitCode)."
+  }
+  Start-Sleep -Milliseconds 500
+} while ([DateTime]::UtcNow -lt $deleteDeadline)
+if (-not $serviceRegistrationRemoved) {
+  throw 'Windows marked the service for deletion but has not released its registration yet. Data and installation files were preserved; close Service Control Manager consoles and retry verification.'
 }
 
 Write-Host 'HOST_SERVICE_REMOVED'

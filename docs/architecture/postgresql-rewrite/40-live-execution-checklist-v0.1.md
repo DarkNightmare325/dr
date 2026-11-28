@@ -17,11 +17,11 @@ A check mark is never awarded for a document alone where the item requires worki
 ## Current progress snapshot — 2026-11-28
 
 - Implementation branch: `implementation/postgresql-host-poc-20261127`
-- Last owner-verified test baseline: `17527e9b100d9b1520595ec516a389bde9aaf9e6` (Windows + PostgreSQL 18 owner run PASSED on 2026-11-27)
-- Current implementation increment: append-only Manager-only expense reversals with PostgreSQL balance caps and daily net-reconciliation metrics; unit and PostgreSQL test coverage has been added but the latest GitHub Actions jobs terminate before their first step, so test execution remains unverified. Inventory also gains a database-derived balance projection and Runtime write restrictions; the new PostgreSQL regression is authored but not yet executed.
+- Last owner-verified test baseline: `492768da23ee1a6a4899cf37d22e36914dc3f53c` (Windows + PostgreSQL 18 owner run PASSED on 2026-11-28)
+- Current implementation increment: append-only Manager-only expense reversals with PostgreSQL balance caps and daily net-reconciliation metrics; inventory uses a database-derived balance projection and Runtime write restrictions. The full local Host validation and disposable PostgreSQL 18 integration suite were owner-run and passed on 2026-11-28 (`492768d`). GitHub Actions still terminates before its first step (`runner_id=0`), so CI remains unavailable; this does not negate the successful local evidence.
 - Local PostgreSQL test-launcher hardening (2026-11-28): the Windows runner now reads the separate migrator/runtime secrets from the ignored local `.env`, provisions only the named disposable container/database, and applies the integration connection as a temporary process-level override. It no longer requires the owner to rewrite the normal Host `.env`; test evidence and checklist closure are unchanged until the launcher is executed successfully.
-- Checklist closure: **23 / 60 items verified (38%)**
-- In progress: **14 items** (02, 09, 24, 25, 26, 31, 34, 35, 41, 42, 43, 44, 55, 57)
+- Checklist closure: **24 / 60 items verified (40%)**
+- In progress: **13 items** (09, 24, 25, 26, 31, 34, 35, 41, 42, 43, 44, 55, 57)
 - Not started: **23 items**
 - The latest payroll implementation increment moved items 41 and 42 from NOT STARTED to IN PROGRESS. Item 26 is now IN PROGRESS after adding the separate Host Preview enrollment/trust-transfer workflow; it remains unverified until Windows packaging and owner acceptance. Neither item is closed: staff directory/profile workflows remain incomplete; doctor commission now has source-basis accrual generation, cadence enforcement and append-only payment reversals; insurer settlement date reconciliation is implemented, while the commission UI and broader financial reconciliation remain incomplete.
 - Item 34 now includes owner-validated patient creation, server-generated Jalali registration date, atomic file numbering, duplicate-NID rejection, and transactional audit/idempotency. Patient editing, ordinary-user resource scopes and the remaining patient workflows are open.
@@ -31,14 +31,14 @@ A check mark is never awarded for a document alone where the item requires worki
 ## A. PostgreSQL and Host foundation
 
 - [x] **01.** Dedicated implementation branch and safe POC boundaries are in place; production branch, live SQLite data and clinic installation are excluded.
-- [~] **02.** Node `26.13.1`, npm `11.20.0`, PostgreSQL `18.7` and `pg` `8.23.1` are pinned. `host/package-lock.json` now commits the complete npm v3 dependency graph with registry URLs and SHA-512 integrity values; CI installs with `npm ci` and runs a manifest/runtime/lock consistency check. Remains IN PROGRESS until the exact local clean install and Host checks pass.
+- [x] **02.** Node `26.13.1`, npm `11.20.0`, PostgreSQL `18.7` and `pg` `8.23.1` are pinned. `host/package-lock.json` commits the complete npm v3 dependency graph with registry URLs and SHA-512 integrity values; CI uses `npm ci` and verifies manifest/runtime/lock consistency. Owner completed a clean `npm ci` (14 packages) and `npm run test:postgres:local` on Windows on 2026-11-28: toolchain/syntax checks PASS, Windows service source/compile checks PASS, unit tests 401/401 PASS (one expected integration skip in this phase), and the dedicated PostgreSQL 18 integration test 1/1 PASS. Final script result: `SUCCESS: all local Host checks and PostgreSQL integration tests passed.`
 - [x] **03.** Persistent PostgreSQL 18.7 POC environment is available on loopback.
 - [x] **04.** Local PostgreSQL test harness validates its target and uses the disposable `dr_host_integration_poc` database.
 - [x] **05.** Ordered, checksummed, transactional migration runner is implemented and tested.
 - [x] **06.** Separate migrator/runtime database roles and runtime least-privilege restrictions are tested.
 - [x] **07.** Initial relational Host foundation exists: clinic identity, accounts/permissions, audit, idempotency, guard and transactional number counters.
 - [x] **08.** Health/readiness endpoints, database readiness behavior and loopback-only defaults are tested.
-- [~] **09.** Windows Host service lifecycle is not fully accepted yet: wrapper source/temporary compile checks pass and owner has exercised service operation, but clean-machine install, boot, logout, process-crash recovery and upgrade/uninstall acceptance remain open.
+- [~] **09.** Windows Host service lifecycle implementation is expanded: first install now uses a private SHA-256-verified Node 24.22.3 runtime and no longer requires global Node/npm on the target PC; a release may bundle the official archive or pass `-NodeArchivePath` (otherwise the POC downloads it). Uninstall waits for SCM deletion without removing ProgramData or database data. A staged code/runtime upgrade now validates the protected DPAPI configuration, compiles the service wrapper, checks source syntax/CSPRNG/`pg`, swaps binaries only after staging, validates pinned HTTPS/PostgreSQL readiness and retains an automatic rollback path. PowerShell parser/compile checks and new source-contract tests are added but have not yet been rerun by the owner after these changes. **Still IN PROGRESS** pending owner Windows validation of the new installer, actual upgrade and rollback, clean-machine behavior, reboot/logoff, unexpected child-process crash recovery, and uninstall.
 
 ## B. Host identity and security
 
@@ -356,3 +356,21 @@ The shared daily snapshot now reports total appointments and the six stored stat
 ### Financial completeness gate before closing a workday — 2026-11-28
 
 The close command now refuses to persist a daily snapshot when any performed treatment on that date lacks its financial snapshot. It validates the required aggregate row and parses its count as an integer before writing any close totals or changing the day state. The Manager sees the pending count in the live preview and receives an explicit actionable error. The close remains atomic in the Host command transaction.
+
+
+## Owner-verified Host toolchain and PostgreSQL validation — 2026-11-28
+
+Commit tested: `492768da23ee1a6a4899cf37d22e36914dc3f53c`
+- Clean dependency install from the committed lockfile: `npm ci --ignore-scripts --no-audit --no-fund` — PASS (14 packages installed; lockfile itself had not changed in the follow-up test-only commits).
+- `npm run check`: PASS; verified Node 26.13.1, npm 11.20.0, PostgreSQL 18.7 and pg 8.23.1, plus the registered Host/Electron source syntax checks.
+- `npm run check:windows-service`: PASS; Windows service wrapper source checks and temporary compilation passed. This does not install or exercise the service.
+- `npm test`: 402 tests discovered, 401 passed, 0 failed, 1 expected PostgreSQL integration skip during the unit-only phase.
+- `npm run test:postgres`: 1 real PostgreSQL 18 disposable integration test passed, 0 failed, 0 skipped. The suite exercised the complete migration chain, Runtime privilege boundaries, inventory-ledger/projection constraints and concurrency, Manager bootstrap/login, financial ledger constraints, and signed Host/query workflows.
+- Only the dedicated `dr_host_integration_poc` database was reset and tested. The persistent POC database, production SQLite application/data and installed clinic service were not changed by this test run.
+- GitHub Actions remains unable to allocate a runner (`runner_id=0`, no steps); local owner-run evidence is the validation basis for item 02.
+- **Checklist effect:** item 02 is VERIFIED. Totals are 24/60 verified (40%), 13 in progress, 23 not started. Item 09 remains IN PROGRESS; its clean-machine install/boot/recovery/upgrade acceptance is not covered by this test.
+
+
+## Windows service lifecycle implementation update — 2026-11-28
+
+Implementation commit: `dc0635fb846d925db33bb45f22582a2d2da20c3e` (single consolidated change after the owner-verified item02 baseline `492768da23ee1a6a4899cf37d22e36914dc3f53c`). Static source-contract checks were inspected in the repository; the Windows PowerShell parser, .NET wrapper compile, full unit suite and actual SCM upgrade/rollback have not yet been rerun on the owner machine. No service installation, upgrade, uninstall or database migration was executed as part of this code change. The Node runtime archive is not committed in this POC branch; the installer can use a supplied/bundled archive or download the pinned official ZIP. Item09 remains open until the owner completes the Windows acceptance sequence.

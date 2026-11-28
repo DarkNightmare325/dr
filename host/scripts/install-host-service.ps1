@@ -2,6 +2,7 @@
 param(
   [ValidatePattern('^[a-z][a-z0-9_]{2,47}$')]
   [string]$DatabaseName = 'dr_host_poc',
+  [string]$NodeArchivePath,
   [switch]$Resume
 )
 
@@ -109,12 +110,6 @@ if (-not (Test-Path -LiteralPath $serviceInstallerSource -PathType Leaf)) {
   throw "Windows service installer helper source is missing: $serviceInstallerSource"
 }
 
-$nodeCommand = Get-Command node.exe -ErrorAction Stop
-$nodeSource = $nodeCommand.Source
-$nodeVersion = (& $nodeSource --version).Trim()
-if ($LASTEXITCODE -ne 0 -or $nodeVersion -ne 'v26.13.1') {
-  throw "The Host service runtime requires Node.js v26.13.1; found $nodeVersion. Install the pinned runtime first."
-}
 
 $dbPasswordSecure = Read-Host "PostgreSQL password for the restricted $pgUser role (will be DPAPI-protected for the service)" -AsSecureString
 $dbPassword = Convert-SecureStringToPlainText $dbPasswordSecure
@@ -134,28 +129,35 @@ try {
   }
 
   New-Item -ItemType Directory -Path $runtimeDirectory -Force | Out-Null
-  $nodeSourceDirectory = Split-Path -Parent $nodeSource
-  $runtimeFiles = Get-ChildItem -LiteralPath $nodeSourceDirectory -File |
-    Where-Object { $_.Name -ieq 'node.exe' -or $_.Extension -ieq '.dll' -or $_.Name -like 'icudt*.dat' }
-  if (-not ($runtimeFiles | Where-Object { $_.Name -ieq 'node.exe' })) {
-    throw 'Could not locate node.exe beside the active Node.js runtime.'
-  }
-  foreach ($file in $runtimeFiles) {
-    Copy-Item -LiteralPath $file.FullName -Destination $runtimeDirectory
-  }
-  $runtimeNode = Join-Path $runtimeDirectory 'node.exe'
-  if ((& $runtimeNode --version).Trim() -ne 'v26.13.1') {
-    throw 'The copied Node.js runtime does not match the pinned version.'
-  }
-
   $nodeRuntimeInstaller = Join-Path $repoHostDirectory 'scripts\install-host-node-runtime.ps1'
   if (-not (Test-Path -LiteralPath $nodeRuntimeInstaller -PathType Leaf)) {
     throw 'The pinned Windows-safe Node.js service runtime installer is missing.'
   }
-  & $nodeRuntimeInstaller -DestinationDirectory $runtimeDirectory
-  if ((& $runtimeNode --version).Trim() -ne 'v24.22.3') {
-    throw 'The Windows service runtime must be Node.js v24.22.3 after the verified runtime installation.'
+  $runtimeArguments = @('-DestinationDirectory', $runtimeDirectory)
+  if (-not [string]::IsNullOrWhiteSpace($NodeArchivePath)) {
+    $runtimeArguments += @('-ArchivePath', [IO.Path]::GetFullPath($NodeArchivePath))
   }
+  else {
+    $bundledArchive = Join-Path $repoHostDirectory 'vendor\node-v24.22.3-win-x64.zip'
+    if (Test-Path -LiteralPath $bundledArchive -PathType Leaf) {
+      $runtimeArguments += @('-ArchivePath', $bundledArchive)
+    }
+  }
+  & $nodeRuntimeInstaller @runtimeArguments
+  Assert-NativeSuccess 'Installing the private checksum-verified Node.js service runtime'
+  $runtimeNode = Join-Path $runtimeDirectory 'node.exe'
+  $runtimeVersion = (& $runtimeNode --version).Trim()
+  if ($LASTEXITCODE -ne 0 -or $runtimeVersion -ne 'v24.22.3') {
+    throw "The private Windows service runtime must be Node.js v24.22.3; found $runtimeVersion."
+  }
+  Push-Location $installRoot
+  try {
+    $runtimeProbe = & $runtimeNode -e "const c=require('node:crypto'); c.randomBytes(64); require('pg'); process.stdout.write('HOST_RUNTIME_OK');"
+    if ($LASTEXITCODE -ne 0 -or ($runtimeProbe -join '') -ne 'HOST_RUNTIME_OK') {
+      throw 'The private Node runtime failed its CSPRNG or PostgreSQL driver preflight.'
+    }
+  }
+  finally { Pop-Location }
 
   New-Item -ItemType Directory -Path $programDataRoot -Force | Out-Null
   New-Item -ItemType Directory -Path $serviceDataDirectory -Force | Out-Null

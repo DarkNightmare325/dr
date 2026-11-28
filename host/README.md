@@ -122,13 +122,14 @@ The branch now contains a Windows service wrapper and a first-install script. Th
 From an **elevated Windows PowerShell** terminal in the Host directory:
 
 ```powershell
-npm run service:install
+.\scripts\install-host-service.ps1
 ```
 
-The installer:
-- Uses the locally pinned Node.js 26.13.1 toolchain to prepare and check the POC source, but installs Node.js 24.22.3 as the private Windows service runtime. The system-wide Node version is not changed.
-- Downloads the official Node.js 24.22.3 x64 ZIP, verifies the pinned SHA-256 checksum, runs a `crypto.randomBytes(64)` preflight and preserves the previous private runtime executable before replacement.
-- Compiles the Host service wrapper and the native SCM registration helper.
+This direct PowerShell invocation does not require Node.js or npm on the target PC. `npm run service:install` is a convenience for development machines that already have the pinned toolchain.
+
+The service installer itself does not require globally installed Node.js or npm. It prepares its private Node.js 24.22.3 runtime from a checksum-pinned x64 ZIP, verifies the archive SHA-256 and runs CSPRNG plus PostgreSQL-driver preflights. A release package may bundle the ZIP at `host/vendor/node-v24.22.3-win-x64.zip`; the installer also accepts an explicit `-NodeArchivePath`. If neither is supplied/present, the POC script downloads the official archive. The system-wide Node version is never changed.
+- The separate development/test shell remains pinned to Node.js 26.13.1 and npm 11.20.0.
+- The installer compiles the Host service wrapper and the native SCM registration helper.
 
 If an earlier attempt created the Program Files directory but stopped before registering the service, do not delete the directory or TLS data. After confirming the service is not registered, use the guarded resume path from an elevated PowerShell terminal:
 
@@ -137,7 +138,7 @@ npm run service:resume
 ```
 
 Resume requires the expected copied Host files and runtime to be present, refuses to proceed if the service already exists, and refuses to overwrite any existing TLS identity or public trust bundle. It refreshes only the known Host source/runtime folders before continuing.
-- Requires Node.js 26.13.1 on the build machine and compiles a small .NET Framework 4.x Windows Service Control Manager wrapper.
+- Compiles a small .NET Framework 4.x Windows Service Control Manager wrapper; the target PC does not need a global Node.js installation.
 - Copies the Host runtime files and Node executable into `%ProgramFiles%\DR Clinic\Host POC`; it deliberately does not copy the developer `.env` file.
 - Creates service `DRClinicHostPoc` under the virtual service identity `NT SERVICE\DRClinicHostPoc`, enables its service SID, delayed automatic startup and SCM restart-on-failure actions.
 - Prompts for the dedicated `dr_host_runtime` PostgreSQL password without echoing it, protects the resulting service configuration using DPAPI LocalMachine and limits the config ACL to the service SID, SYSTEM and local Administrators.
@@ -154,11 +155,23 @@ npm run service:repair
 
 The repair script verifies the existing SCM binary path and virtual service account, requires the existing protected config and TLS identity, stops the service before updating its wrapper and checksum-pinned Node 24 runtime, and preserves PostgreSQL data and all TLS material.
 
+To upgrade the Host code/runtime without changing the existing DPAPI service config, Host TLS identity/trust, logs or PostgreSQL data:
+
+```powershell
+.\scripts\upgrade-host-service.ps1
+```
+
+The `npm run service:upgrade` command is a development-machine convenience; the direct PowerShell script does not require a global Node/npm installation.
+
+The upgrade prepares the new source/dependencies/runtime in a staging directory, stops the service, swaps the staged tree into place, then requires the pinned HTTPS/PostgreSQL readiness check to pass. If startup or readiness fails, it restores the prior Program Files tree and attempts to restart/check the previous version. The previous binary tree is retained for manual rollback. This code upgrade does not run schema migrations; migrations remain a separate approved operation.
+
 To unregister only the SCM service entry:
 
 ```powershell
-npm run service:uninstall
+.\scripts\uninstall-host-service.ps1
 ```
+
+The `npm run service:uninstall` command is an optional development-machine shortcut.
 
 Uninstall intentionally preserves the encrypted service configuration, TLS identity, public trust bundle, logs, Program Files copy and all PostgreSQL data. It does not delete data or restore any previous configuration. Inspect these paths before manual cleanup.
 

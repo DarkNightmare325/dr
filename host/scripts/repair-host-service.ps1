@@ -50,8 +50,9 @@ if ($service.Status -ne 'Stopped') {
   }
 }
 
-# Node.js 26 on Windows has a known OpenSSL CSPRNG initialization regression.
-# The service uses a checksum-pinned Node 24 LTS runtime; the system Node install is untouched.
+# The service uses its checksum-pinned private Node 24 LTS runtime.
+# The CSPRNG issue was the supervisor's incomplete Windows child environment;
+# the wrapper now supplies SystemRoot/WINDIR and preflights that exact environment.
 & $nodeRuntimeInstaller -DestinationDirectory (Join-Path $installRoot 'runtime')
 
 $frameworkCandidates = @(

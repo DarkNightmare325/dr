@@ -2,7 +2,8 @@
 param(
   [Parameter(Mandatory = $true)]
   [ValidateNotNullOrEmpty()]
-  [string]$DestinationDirectory
+  [string]$DestinationDirectory,
+  [string]$ArchivePath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -13,7 +14,7 @@ $downloadUrl = "https://nodejs.org/dist/v$version/$archiveName"
 $expectedSha256 = 'e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f'
 $destination = [IO.Path]::GetFullPath($DestinationDirectory)
 $tempRoot = Join-Path $env:TEMP ('DR-Clinic-Node-' + [guid]::NewGuid().ToString('N'))
-$archivePath = Join-Path $tempRoot $archiveName
+$downloadedArchivePath = Join-Path $tempRoot $archiveName
 $extractPath = Join-Path $tempRoot 'extract'
 $nodePathInArchive = Join-Path (Join-Path $extractPath "node-v$version-win-x64") 'node.exe'
 $installedNodePath = Join-Path $destination 'node.exe'
@@ -38,15 +39,32 @@ if (Test-Path -LiteralPath $installedNodePath -PathType Leaf) {
 
 New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
 try {
-  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-  Invoke-WebRequest -Uri $downloadUrl -OutFile $archivePath -UseBasicParsing
+  $resolvedArchivePath = $null
+  if (-not [string]::IsNullOrWhiteSpace($ArchivePath)) {
+    $resolvedArchivePath = [IO.Path]::GetFullPath($ArchivePath)
+    if (-not (Test-Path -LiteralPath $resolvedArchivePath -PathType Leaf)) {
+      throw "The supplied Node.js runtime archive does not exist: $resolvedArchivePath"
+    }
+  }
+  else {
+    $bundledArchive = Join-Path (Split-Path -Parent $PSScriptRoot) ("vendor\$archiveName")
+    if (Test-Path -LiteralPath $bundledArchive -PathType Leaf) {
+      $resolvedArchivePath = $bundledArchive
+      Write-Host 'Using the bundled, pinned Node.js service runtime archive.'
+    }
+    else {
+      [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+      Invoke-WebRequest -Uri $downloadUrl -OutFile $downloadedArchivePath -UseBasicParsing
+      $resolvedArchivePath = $downloadedArchivePath
+    }
+  }
 
-  $actualSha256 = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+  $actualSha256 = (Get-FileHash -LiteralPath $resolvedArchivePath -Algorithm SHA256).Hash.ToLowerInvariant()
   if ($actualSha256 -ne $expectedSha256) {
     throw "The official Node.js $version archive checksum did not match the pinned release digest."
   }
 
-  Expand-Archive -LiteralPath $archivePath -DestinationPath $extractPath -Force
+  Expand-Archive -LiteralPath $resolvedArchivePath -DestinationPath $extractPath -Force
   if (-not (Test-Path -LiteralPath $nodePathInArchive -PathType Leaf)) {
     throw "The verified Node.js $version archive did not contain the expected x64 node.exe."
   }

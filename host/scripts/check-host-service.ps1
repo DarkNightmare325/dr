@@ -6,11 +6,20 @@ $scriptFiles = @(
   (Join-Path $PSScriptRoot 'install-host-service.ps1'),
   (Join-Path $PSScriptRoot 'uninstall-host-service.ps1'),
   (Join-Path $PSScriptRoot 'repair-host-service.ps1'),
+  (Join-Path $PSScriptRoot 'upgrade-host-service.ps1'),
   (Join-Path $PSScriptRoot 'install-host-node-runtime.ps1'),
   (Join-Path $PSScriptRoot 'install-host-preview.ps1'),
   (Join-Path $PSScriptRoot 'uninstall-host-preview.ps1')
 )
 
+$installerText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'install-host-service.ps1') -Raw
+if ($installerText.Contains('Get-Command node.exe')) {
+  throw 'The Host service installer must not depend on globally installed Node.js.'
+}
+$upgradeText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'upgrade-host-service.ps1') -Raw
+foreach ($marker in @('Host POC.stage-', 'Host POC.previous-', 'HOST_SERVICE_UPGRADED_AND_READY', 'HOST_SERVICE_UPGRADE_ROLLED_BACK', 'host-preview-healthcheck.mjs', 'service-config.dpapi')) {
+  if (-not $upgradeText.Contains($marker)) { throw "The Host upgrade/rollback flow is missing a required safety marker: $marker" }
+}
 $wrapperText = Get-Content -LiteralPath $serviceSource -Raw
 $requiredWrapperMarkers = @(
   'Environment.SpecialFolder.Windows',
