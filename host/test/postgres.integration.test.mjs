@@ -576,7 +576,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       "WHERE acl.grantee = 0 AND acl.privilege_type = 'EXECUTE') AS public_execute " +
       "FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace " +
       "WHERE n.nspname = 'dr' AND p.proname = ANY($1::text[]) ORDER BY p.proname",
-      ['validate_finance_payment_allocation', 'validate_insurer_settlement_allocation', 'validate_installment_receipt_insert', 'validate_installment_payment_reversal_insert', 'validate_installment_ledger_links_deferred', 'validate_installment_plan_schedule'],
+      [['validate_finance_payment_allocation', 'validate_insurer_settlement_allocation', 'validate_installment_receipt_insert', 'validate_installment_payment_reversal_insert', 'validate_installment_ledger_links_deferred', 'validate_installment_plan_schedule']],
     );
     assert.equal(installmentFunctions.rowCount, 6);
     assert.equal(installmentObjects.rows[0].schedule_trigger_count, 2);
