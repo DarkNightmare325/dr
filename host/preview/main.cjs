@@ -382,7 +382,7 @@ ipcMain.handle('dr-host-preview:search-patients', reply(async (search, cursor = 
   const client = await requireSession();
   const term = normalizeSearch(search);
   if (cursor !== null && (typeof cursor !== 'string' || cursor.length > 1024
-    || /[\\u0000-\\u001f\\u007f]/.test(cursor))) {
+    || /[\u0000-\u001f\u007f]/.test(cursor))) {
     const error = new Error('INVALID_QUERY_CURSOR');
     error.code = 'INVALID_QUERY_CURSOR';
     throw error;

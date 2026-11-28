@@ -5,8 +5,9 @@ This is a separate, installable desktop preview for the PostgreSQL Host branch. 
 ## What the preview lets you test
 
 - Manager login over pinned HTTPS to the loopback Host.
-- Patient directory search with Host-side resource scoping and cursor-based paging.\n- Patient demographic profile viewing and editing through separately permission-checked Host query/command routes with patient resource-scope enforcement.
-- First-slice patient creation, including the server-generated file number and Jalali registration date.\n- Patient demographic profile viewing and editing through separately permission-checked Host query/command routes with patient resource-scope enforcement.
+- Patient directory search with Host-side resource scoping and cursor-based paging.
+- Patient demographic profile viewing and editing through separately permission-checked Host query/command routes with patient resource-scope enforcement.
+- First-slice patient creation, including the server-generated file number and Jalali registration date.
 - Appointment schedule search with bounded Jalali ranges, doctor/status filters and keyset paging.
 - Appointment create/edit/status/follow-up/cancel flows, prospect bookings and linking a prospect to a patient; Host-side scope, conflict and event-history checks remain authoritative.
 - Duplicate national-ID handling and transaction/audit/idempotency behavior already covered by the PostgreSQL integration suite.
