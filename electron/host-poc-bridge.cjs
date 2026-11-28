@@ -28,36 +28,40 @@ class HostPocBridgeError extends Error {
   }
 }
 
-function resolveConfiguration({ env = process.env, getUserDataPath, expectedHostUrl = DEFAULT_HOST_URL }) {
+function resolveConfiguration({ env = process.env, getUserDataPath, expectedHostUrl } = {}) {
   if (env.DR_HOST_POC_ENABLED !== '1') {
     return { enabled: false, error: null, baseUrl: null, trustBundleFilePath: null, deviceIdentityFilePath: null };
   }
 
   try {
-    // The expected origin is supplied only by trusted Main-process code. Production
-    // keeps the fixed port; integration tests may bind a random loopback port.
-    const expectedUrl = new URL(expectedHostUrl);
-    if (expectedUrl.protocol !== 'https:'
-      || expectedUrl.hostname !== '127.0.0.1'
-      || !expectedUrl.port
-      || (expectedUrl.pathname !== '' && expectedUrl.pathname !== '/')
-      || expectedUrl.username
-      || expectedUrl.password
-      || expectedUrl.search
-      || expectedUrl.hash) {
-      throw new Error('Expected Host URL is outside the loopback-only POC boundary.');
+    const allowRemote = env.DR_HOST_POC_ALLOW_REMOTE === '1';
+    const configuredUrl = env.DR_HOST_POC_URL || expectedHostUrl || DEFAULT_HOST_URL;
+    const baseUrl = new URL(configuredUrl);
+    const loopbackHosts = new Set(['127.0.0.1', '::1', 'localhost']);
+    const isLoopback = loopbackHosts.has(baseUrl.hostname.toLowerCase());
+    const validOrigin = (url) => url.protocol === 'https:'
+      && Boolean(url.hostname)
+      && Boolean(url.port)
+      && (url.pathname === '' || url.pathname === '/')
+      && !url.username
+      && !url.password
+      && !url.search
+      && !url.hash;
+
+    if (!validOrigin(baseUrl) || (!isLoopback && !allowRemote)) {
+      throw new Error('Remote Host connections require explicit opt-in and HTTPS.');
     }
 
-    const baseUrl = new URL(env.DR_HOST_POC_URL || expectedUrl.origin);
-    if (baseUrl.protocol !== 'https:'
-      || baseUrl.hostname !== '127.0.0.1'
-      || baseUrl.origin !== expectedUrl.origin
-      || (baseUrl.pathname !== '' && baseUrl.pathname !== '/')
-      || baseUrl.username
-      || baseUrl.password
-      || baseUrl.search
-      || baseUrl.hash) {
-      throw new Error('Host URL does not match the trusted loopback Host origin.');
+    // When Main supplies an expected origin, it must match exactly. Otherwise
+    // the out-of-band pinned trust bundle is the authority for the configured
+    // server name and certificate; the Client validates both before DPAPI key use.
+    if (expectedHostUrl !== undefined) {
+      const expectedUrl = new URL(expectedHostUrl);
+      if (!validOrigin(expectedUrl)
+        || (!loopbackHosts.has(expectedUrl.hostname.toLowerCase()) && !allowRemote)
+        || baseUrl.origin !== expectedUrl.origin) {
+        throw new Error('Host URL does not match the explicitly trusted Host origin.');
+      }
     }
 
     if (typeof getUserDataPath !== 'function') throw new Error('User data path resolver is required.');
@@ -96,7 +100,6 @@ function resolveConfiguration({ env = process.env, getUserDataPath, expectedHost
     };
   }
 }
-
 function serializeSession(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)
     || typeof value.sessionId !== 'string'
@@ -341,7 +344,7 @@ function registerHostPocIdentityBridge({
   env = process.env,
   getUserDataPath,
   loadClient,
-  expectedHostUrl = DEFAULT_HOST_URL,
+  expectedHostUrl,
   onError = () => {},
 } = {}) {
   if (!ipcMain || typeof ipcMain.handle !== 'function') throw new TypeError('Electron ipcMain.handle is required.');
