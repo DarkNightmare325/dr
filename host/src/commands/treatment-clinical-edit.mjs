@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
 import { hasPatientResourceScope, hasDoctorResourceScope } from '../security/resource-scope.mjs';
+import { assertWorkdaysOpen as assertOpenWorkdays } from './workdays.mjs';
 
 const COMMAND_ID = 'treatment.clinical.edit';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -50,7 +51,7 @@ function normalize(payload) {
   return { treatmentId: payload.treatmentId, changeReason: payload.changeReason.trim(), fields };
 }
 
-export async function editTreatmentClinical({ client, actor, payload }) {
+export async function editTreatmentClinical({ client, actor, payload, assertWorkdaysOpen = assertOpenWorkdays }) {
   const value = normalize(payload);
   const current = await client.query(
     'SELECT id, patient_id::text AS patient_id, doctor_staff_id, assistant_staff_id, performed_service_code, ' +
@@ -72,6 +73,7 @@ export async function editTreatmentClinical({ client, actor, payload }) {
     localTime: Object.hasOwn(value.fields, 'localTime') ? value.fields.localTime : old.local_time,
     clinicalNotes: Object.hasOwn(value.fields, 'clinicalNotes') ? value.fields.clinicalNotes : old.clinical_notes,
   };
+  await assertWorkdaysOpen(client, { datesJalali: [old.service_date_jalali, next.serviceDateJalali] });
   if (!(await hasDoctorResourceScope(client, actor, next.doctorStaffId))) fail('RESOURCE_SCOPE_DENIED', 403);
   const doctor = await client.query("SELECT id FROM dr.staff_members WHERE id = $1::uuid AND status = 'active'", [next.doctorStaffId]);
   if (doctor.rowCount !== 1) fail('ACTIVE_DOCTOR_NOT_FOUND', 404);
@@ -104,12 +106,12 @@ export async function editTreatmentClinical({ client, actor, payload }) {
   return { entityId: value.treatmentId, clinicalVersion: version };
 }
 
-export function registerTreatmentClinicalEditCommand(registry) {
+export function registerTreatmentClinicalEditCommand(registry, { assertWorkdaysOpen = assertOpenWorkdays } = {}) {
   if (!(registry instanceof Map) || registry.has(COMMAND_ID)) throw new TypeError('Treatment edit registry collision.');
   registry.set(COMMAND_ID, Object.freeze({
     permissionId: COMMAND_ID, entityType: 'treatment', resource: 'treatment',
     maxExecutionMs: 7000, assertScope: async () => true,
-    operation: editTreatmentClinical,
+    operation: (context) => editTreatmentClinical({ ...context, assertWorkdaysOpen }),
   }));
   return registry;
 }

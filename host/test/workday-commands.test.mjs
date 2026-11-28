@@ -114,6 +114,7 @@ test('reopening requires a reason and retains the prior snapshot version', async
       const statement = String(sql);
       calls.push({ statement, params });
       if (statement.includes('SELECT time_zone FROM dr.clinic_instance')) return { rowCount: 1, rows: [{ time_zone: 'Asia/Tehran' }] };
+      if (statement.includes('INSERT INTO dr.work_days')) return { rowCount: 0, rows: [] };
       if (statement.includes('FROM dr.work_days') && statement.includes('FOR UPDATE')) return { rowCount: 1, rows: [{ id: DAY, state: 'closed' }] };
       if (statement.includes('MAX(snapshot_version)')) return { rowCount: 1, rows: [{ latest_version: '2' }] };
       if (statement.includes('UPDATE dr.work_days SET state')) return { rowCount: 1, rows: [] };
@@ -185,4 +186,24 @@ test('multiple-date workday locks are acquired in canonical ascending order', as
   const dates = await assertWorkdaysOpen(client, { clock, datesJalali: ['1405-01-02', '1405-01-01', '1405-01-02'] });
   assert.deepEqual(dates, ['1405-01-01', '1405-01-02']);
   assert.deepEqual(seen, ['1405-01-01', '1405-01-02']);
+});
+
+
+test('future appointment dates are not eagerly materialized or locked as workdays', async () => {
+  const { assertWorkdaysOpenOrFuture } = await import('../src/commands/workdays.mjs');
+  const calls = [];
+  const client = {
+    async query(sql, params) {
+      const statement = String(sql);
+      calls.push({ statement, params });
+      if (statement.includes('SELECT time_zone FROM dr.clinic_instance')) {
+        return { rowCount: 1, rows: [{ time_zone: 'Asia/Tehran' }] };
+      }
+      throw new Error('Future date must not create/read a workday row: ' + statement);
+    },
+  };
+  const result = await assertWorkdaysOpenOrFuture(client, { clock, datesJalali: ['1405-01-02'] });
+  assert.deepEqual(result, ['1405-01-02']);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].statement.includes('SELECT time_zone'), true);
 });

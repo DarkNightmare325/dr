@@ -30,11 +30,14 @@ test('clinical edit appends a version and never updates financial columns', asyn
     if (sql.startsWith('SELECT id FROM dr.staff_members')) return { rowCount: 1, rows: [{ id: doctorId }] };
     return { rowCount: 1, rows: [] };
   } };
+  const workdayDates = [];
   const result = await editTreatmentClinical({
     client, actor: { userId: actorId, isManager: true },
+    assertWorkdaysOpen: async (_client, options) => { workdayDates.push(options.datesJalali); },
     payload: { treatmentId, serviceName: 'ترمیم جدید', changeReason: 'اصلاح عنوان خدمت' },
   });
   assert.equal(result.clinicalVersion, 2);
+  assert.deepEqual(workdayDates, [['1405-08-06', '1405-08-06']]);
   assert.ok(calls.some((x) => x.sql.includes('INSERT INTO dr.treatment_clinical_versions')));
   const update = calls.find((x) => x.sql.startsWith('UPDATE dr.treatment_events SET'));
   assert.ok(update);

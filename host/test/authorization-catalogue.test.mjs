@@ -203,7 +203,7 @@ test('appointment workday policy is a fixed Manager-only, non-assignable command
 test('workday lifecycle permissions are fixed Manager-only and Runtime history is append-only', async () => {
   const migrationUrl = new URL('../migrations/0067_workday_lifecycle.sql', import.meta.url);
   const migration = (await readFile(migrationUrl, 'utf8')).replace(/\r\n/g, '\n');
-  assert.match(migration, /'workday\.current\.view'[\s\S]*FALSE/);
+  assert.match(migration, /'workday\.date\.view'[\s\S]*FALSE/);
   assert.match(migration, /'workday\.close'[\s\S]*FALSE/);
   assert.match(migration, /'workday\.reopen'[\s\S]*FALSE/);
   assert.match(migration, /CREATE TABLE dr\.work_days/);

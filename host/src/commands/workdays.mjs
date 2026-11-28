@@ -441,3 +441,24 @@ export function registerWorkdayCommands(registry, { clock = () => new Date() } =
   }));
   return registry;
 }
+
+
+/**
+ * Appointment slots in the future are not tied to an already closable day.
+ * For today and historical dates, serialize every appointment mutation with
+ * that date's workday state so a closed snapshot cannot be altered afterward.
+ */
+export async function assertWorkdaysOpenOrFuture(client, { clock = () => new Date(), datesJalali = [] } = {}) {
+  if (!Array.isArray(datesJalali) || datesJalali.length > 8) fail('INVALID_WORKDAY_DATES');
+  const normalized = [...new Set(datesJalali.map((value) => {
+    try { return normalizeJalaliDateInput(value); } catch { fail('INVALID_WORKDAY_DATE'); }
+  }))].sort();
+  for (const dateJalali of normalized) {
+    try {
+      await assertCurrentWorkdayOpen(client, { clock, dateJalali });
+    } catch (error) {
+      if (error?.code !== 'WORKDAY_DATE_IN_FUTURE') throw error;
+    }
+  }
+  return normalized;
+}

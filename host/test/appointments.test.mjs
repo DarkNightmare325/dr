@@ -19,7 +19,7 @@ const manager = {
 };
 
 function appointmentCommand(id) {
-  const commands = registerAppointmentCommands(new Map());
+  const commands = registerAppointmentCommands(new Map(), { assertWorkdaysOpenOrFuture: async () => {} });
   const command = commands.get(id);
   assert.ok(command, 'expected registered appointment command');
   return command;
@@ -354,4 +354,30 @@ test('appointment edit rejects direct cancellation and empty changes', () => {
   assert.throws(() => normalizeAppointmentEditPayload({ appointmentId }), {
     code: 'EMPTY_APPOINTMENT_UPDATE',
   });
+});
+
+
+test('appointment create checks its Jalali business date before other writes', async () => {
+  const dates = [];
+  const guardError = new Error('GUARD_REACHED');
+  const command = registerAppointmentCommands(new Map(), {
+    assertWorkdaysOpenOrFuture: async (_client, options) => {
+      dates.push(options.datesJalali);
+      throw guardError;
+    },
+  }).get('appointment.create');
+  await assert.rejects(command.operation({
+    client: { query: async () => { throw new Error('No SQL should run after the guard rejects.'); } },
+    actor: manager,
+    payload: {
+      patientId: null,
+      prospectName: 'مراجع آزمایشی',
+      prospectPhone: '09120000000',
+      doctorStaffId: doctorId,
+      appointmentDateJalali: '1405-01-02',
+      startTimeLocal: '09:30',
+      durationMinutes: 30,
+    },
+  }), guardError);
+  assert.deepEqual(dates, [['1405-01-02']]);
 });

@@ -3,6 +3,7 @@ import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/
 import { hasPatientResourceScope, hasDoctorResourceScope, hasAppointmentResourceScope } from '../security/resource-scope.mjs';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 import { assertAppointmentWithinClinicSchedule } from './appointment-schedule-policy.mjs';
+import { assertWorkdaysOpenOrFuture as assertOpenWorkdayDates } from './workdays.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
@@ -198,8 +199,9 @@ async function appendEvent(client, {
   );
 }
 
-async function createAppointment({ client, actor, payload }) {
+async function createAppointment({ client, actor, payload, assertWorkdaysOpenOrFuture = assertOpenWorkdayDates }) {
   const value = normalizeAppointmentCreatePayload(payload);
+  await assertWorkdaysOpenOrFuture(client, { datesJalali: [value.appointmentDateJalali] });
   if (!(await hasDoctorResourceScope(client, actor, value.doctorStaffId))) fail('RESOURCE_SCOPE_DENIED', 403);
   if (value.patientId && !(await hasPatientResourceScope(client, actor, value.patientId))) fail('RESOURCE_SCOPE_DENIED', 403);
   if (value.patientId) {
@@ -238,7 +240,7 @@ async function createAppointment({ client, actor, payload }) {
   return { entityId: inserted.rows[0].id, status: 'scheduled', appointmentDateJalali: value.appointmentDateJalali };
 }
 
-async function editAppointment({ client, actor, payload }) {
+async function editAppointment({ client, actor, payload, assertWorkdaysOpenOrFuture = assertOpenWorkdayDates }) {
   const { appointmentId, changes } = normalizeAppointmentEditPayload(payload);
   const currentResult = await client.query(
     'SELECT id::text AS id, patient_id::text AS patient_id, doctor_staff_id::text AS doctor_staff_id, ' +
@@ -258,6 +260,7 @@ async function editAppointment({ client, actor, payload }) {
   const nextDoctor = changes.doctor_staff_id ?? current.doctor_staff_id;
   const nextDate = changes.appointment_date_jalali ?? current.date_jalali;
   const nextGregorian = changes.appointment_date_gregorian ?? current.date_gregorian;
+  await assertWorkdaysOpenOrFuture(client, { datesJalali: [current.date_jalali, nextDate] });
   const nextTime = changes.start_time_local ?? current.start_time;
   const nextDuration = changes.duration_minutes ?? current.duration_minutes;
   const nextStatus = changes.status ?? current.status;
@@ -332,7 +335,7 @@ async function editAppointment({ client, actor, payload }) {
   return { entityId: appointmentId, status: nextStatus, appointmentDateJalali: nextDate };
 }
 
-async function cancelAppointment({ client, actor, payload }) {
+async function cancelAppointment({ client, actor, payload, assertWorkdaysOpenOrFuture = assertOpenWorkdayDates }) {
   object(payload);
   if (Object.keys(payload).some((key) => !['appointmentId', 'reason'].includes(key))) fail('UNEXPECTED_APPOINTMENT_FIELD');
   const id = uuid(payload.appointmentId, 'INVALID_APPOINTMENT_ID');
@@ -346,6 +349,7 @@ async function cancelAppointment({ client, actor, payload }) {
   if (current.rowCount !== 1) fail('APPOINTMENT_NOT_FOUND', 404);
   if (!(await hasAppointmentResourceScope(client, actor, id))) fail('RESOURCE_SCOPE_DENIED', 403);
   if (current.rows[0].archived_at_utc || !CANCELLABLE_STATUSES.has(current.rows[0].status)) fail('APPOINTMENT_NOT_CANCELLABLE', 409);
+  await assertWorkdaysOpenOrFuture(client, { datesJalali: [current.rows[0].date_jalali] });
   await client.query("UPDATE dr.appointments SET status = 'cancelled', cancellation_reason = $2 WHERE id = $1::uuid", [id, reason]);
   await appendEvent(client, {
     appointmentId: id, kind: 'cancelled', actor, reason,
@@ -355,7 +359,7 @@ async function cancelAppointment({ client, actor, payload }) {
   return { entityId: id, status: 'cancelled' };
 }
 
-async function archiveAppointment({ client, actor, payload }) {
+async function archiveAppointment({ client, actor, payload, assertWorkdaysOpenOrFuture = assertOpenWorkdayDates }) {
   object(payload);
   if (Object.keys(payload).some((key) => !['appointmentId', 'reason'].includes(key))) fail('UNEXPECTED_APPOINTMENT_FIELD');
   const id = uuid(payload.appointmentId, 'INVALID_APPOINTMENT_ID');
@@ -369,6 +373,7 @@ async function archiveAppointment({ client, actor, payload }) {
   if (current.rowCount !== 1) fail('APPOINTMENT_NOT_FOUND', 404);
   if (!(await hasAppointmentResourceScope(client, actor, id))) fail('RESOURCE_SCOPE_DENIED', 403);
   if (current.rows[0].archived_at_utc) fail('APPOINTMENT_ALREADY_ARCHIVED', 409);
+  await assertWorkdaysOpenOrFuture(client, { datesJalali: [current.rows[0].date_jalali] });
   await client.query('UPDATE dr.appointments SET archived_at_utc = clock_timestamp(), archived_by_user_id = $2::uuid WHERE id = $1::uuid', [id, actor.userId]);
   await appendEvent(client, {
     appointmentId: id, kind: 'archived', actor, reason,
@@ -378,7 +383,7 @@ async function archiveAppointment({ client, actor, payload }) {
   return { entityId: id, status: 'archived' };
 }
 
-async function linkAppointmentPatient({ client, actor, payload }) {
+async function linkAppointmentPatient({ client, actor, payload, assertWorkdaysOpenOrFuture = assertOpenWorkdayDates }) {
   object(payload);
   if (Object.keys(payload).some((key) => !['appointmentId', 'patientId'].includes(key))) fail('UNEXPECTED_APPOINTMENT_FIELD');
   const id = uuid(payload.appointmentId, 'INVALID_APPOINTMENT_ID');
@@ -395,6 +400,7 @@ async function linkAppointmentPatient({ client, actor, payload }) {
   if (!(await hasPatientResourceScope(client, actor, patientId))) fail('RESOURCE_SCOPE_DENIED', 403);
   if (appointment.rows[0].archived_at_utc) fail('APPOINTMENT_ARCHIVED', 409);
   if (appointment.rows[0].patient_id) fail('APPOINTMENT_ALREADY_LINKED', 409);
+  await assertWorkdaysOpenOrFuture(client, { datesJalali: [appointment.rows[0].date_jalali] });
   const patient = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR SHARE', [patientId]);
   if (patient.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
   await lockAppointmentScheduleResources(client, {
@@ -416,7 +422,7 @@ async function linkAppointmentPatient({ client, actor, payload }) {
   return { entityId: id, patientId, status: 'linked' };
 }
 
-export function registerAppointmentCommands(registry) {
+export function registerAppointmentCommands(registry, { assertWorkdaysOpenOrFuture = assertOpenWorkdayDates } = {}) {
   const commands = [
     ['appointment.create', createAppointment, 5000],
     ['appointment.edit', editAppointment, 5000],
@@ -428,7 +434,8 @@ export function registerAppointmentCommands(registry) {
     if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Appointment command registry collision.');
     registry.set(id, Object.freeze({
       permissionId: id, entityType: 'appointment', resource: 'appointment_schedule',
-      maxExecutionMs, assertScope: async () => true, operation,
+      maxExecutionMs, assertScope: async () => true,
+      operation: (context) => operation({ ...context, assertWorkdaysOpenOrFuture }),
     }));
   }
   return registry;
