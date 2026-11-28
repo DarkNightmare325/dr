@@ -72,7 +72,15 @@ test('Host Preview NSIS config packages only its isolated Electron application',
     'style.css',
   ].sort());
 
-  assert.match(builder, /^win:\n\s+target:\n\s+- target: nsis\n\s+arch:\n\s+- x64$/m);
+  const winIndex = lines.findIndex((line) => line === 'win:');
+  assert.notEqual(winIndex, -1);
+  assert.deepEqual(lines.slice(winIndex, winIndex + 5), [
+    'win:',
+    '  target:',
+    '    - target: nsis',
+    '      arch:',
+    '        - x64',
+  ]);
   assert.match(builder, /^nsis:\n\s+oneClick: false$/m);
   assert.match(builder, /^\s+allowToChangeInstallationDirectory: true$/m);
   assert.match(builder, /^\s+createDesktopShortcut: true$/m);
