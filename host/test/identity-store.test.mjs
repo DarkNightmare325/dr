@@ -113,6 +113,137 @@ test('session authentication fails closed for malformed tokens and device identi
   }), null);
 });
 
+function createAuthenticatedSessionPool({ isManager = false, permissionIds = [], grantSetVersion = '3', scopeSetVersion = '5' } = {}) {
+  const calls = [];
+  const userId = '00000000-0000-4000-8000-000000000101';
+  const sessionId = '00000000-0000-4000-8000-000000000102';
+  const deviceId = '00000000-0000-4000-8000-000000000103';
+  const client = {
+    async query(sql) {
+      const normalized = sql.replace(/\\s+/g, ' ').trim();
+      calls.push(normalized);
+      if (normalized === 'BEGIN' || normalized === 'COMMIT' || normalized === 'ROLLBACK') {
+        return { rowCount: 0, rows: [] };
+      }
+      if (normalized.startsWith('SELECT session_id, user_id FROM dr.user_sessions WHERE access_token_hash')) {
+        return { rowCount: 1, rows: [{ session_id: sessionId, user_id: userId }] };
+      }
+      if (normalized.startsWith('SELECT user_id, username, display_name, is_manager, auth_version FROM dr.users')) {
+        return {
+          rowCount: 1,
+          rows: [{
+            user_id: userId,
+            username: 'clinic-user',
+            display_name: 'Clinic User',
+            is_manager: isManager,
+            auth_version: 1,
+          }],
+        };
+      }
+      if (normalized.startsWith('SELECT device_id FROM dr.devices')) {
+        return { rowCount: 1, rows: [{ device_id: deviceId }] };
+      }
+      if (normalized.startsWith('SELECT session_id, user_id, device_id, auth_version_snapshot FROM dr.user_sessions')) {
+        return {
+          rowCount: 1,
+          rows: [{
+            session_id: sessionId,
+            user_id: userId,
+            device_id: deviceId,
+            auth_version_snapshot: 1,
+          }],
+        };
+      }
+      if (normalized.startsWith('SELECT pg_advisory_xact_lock_shared')) {
+        return { rowCount: 1, rows: [{ pg_advisory_xact_lock_shared: null }] };
+      }
+      if (normalized.startsWith('SELECT grant_set_version::text AS grant_version')) {
+        return grantSetVersion === null
+          ? { rowCount: 0, rows: [] }
+          : { rowCount: 1, rows: [{ grant_version: grantSetVersion }] };
+      }
+      if (normalized.startsWith('SELECT scope_set_version::text AS scope_version')) {
+        return scopeSetVersion === null
+          ? { rowCount: 0, rows: [] }
+          : { rowCount: 1, rows: [{ scope_version: scopeSetVersion }] };
+      }
+      if (normalized.startsWith('SELECT g.permission_id FROM dr.user_permission_grants')) {
+        return { rowCount: permissionIds.length, rows: permissionIds.map((permission_id) => ({ permission_id })) };
+      }
+      if (normalized.startsWith('UPDATE dr.user_sessions SET last_seen_at')) return { rowCount: 1, rows: [] };
+      if (normalized.startsWith('UPDATE dr.devices SET last_seen_at')) return { rowCount: 1, rows: [] };
+      throw new Error('Unexpected identity-store SQL: ' + normalized);
+    },
+    release() {},
+  };
+  return {
+    calls,
+    pool: { async connect() { return client; } },
+    userId,
+    sessionId,
+    deviceId,
+  };
+}
+
+test('ordinary Host sessions return a locked authoritative permission snapshot without resource identifiers', async () => {
+  const fixture = createAuthenticatedSessionPool({
+    permissionIds: ['appointment.schedule.view', 'patient.directory.search', 'treatment.create'],
+    grantSetVersion: '12',
+    scopeSetVersion: '7',
+  });
+  const session = await authenticateUserSession(fixture.pool, {
+    accessToken: 'A'.repeat(43),
+    deviceId: fixture.deviceId,
+  });
+
+  assert.deepEqual(session, {
+    sessionId: fixture.sessionId,
+    userId: fixture.userId,
+    deviceId: fixture.deviceId,
+    username: 'clinic-user',
+    displayName: 'Clinic User',
+    isManager: false,
+    effectivePermissions: {
+      mode: 'explicit',
+      permissionIds: ['appointment.schedule.view', 'patient.directory.search', 'treatment.create'],
+      grantSetVersion: '12',
+      resourceScopeSetVersion: '7',
+    },
+  });
+  const lockIndex = fixture.calls.findIndex((sql) => sql.startsWith('SELECT pg_advisory_xact_lock_shared'));
+  const grantsIndex = fixture.calls.findIndex((sql) => sql.startsWith('SELECT g.permission_id FROM dr.user_permission_grants'));
+  assert.ok(lockIndex >= 0 && grantsIndex > lockIndex, 'permission grants must be read while the shared permission-set lock is held');
+  assert.equal(Object.hasOwn(session.effectivePermissions, 'patientIds'), false);
+  assert.equal(Object.hasOwn(session.effectivePermissions, 'staffIds'), false);
+});
+
+test('Manager Host sessions use implicit authority and do not load explicit grants', async () => {
+  const fixture = createAuthenticatedSessionPool({ isManager: true });
+  const session = await authenticateUserSession(fixture.pool, {
+    accessToken: 'A'.repeat(43),
+    deviceId: fixture.deviceId,
+  });
+
+  assert.deepEqual(session.effectivePermissions, {
+    mode: 'manager',
+    permissionIds: [],
+    grantSetVersion: null,
+    resourceScopeSetVersion: null,
+  });
+  assert.equal(fixture.calls.some((sql) => sql.startsWith('SELECT g.permission_id FROM dr.user_permission_grants')), false);
+});
+
+test('ordinary Host session fails closed when permission version state is missing', async () => {
+  const fixture = createAuthenticatedSessionPool({ grantSetVersion: null });
+  await assert.rejects(
+    authenticateUserSession(fixture.pool, {
+      accessToken: 'A'.repeat(43),
+      deviceId: fixture.deviceId,
+    }),
+    /SESSION_AUTHORIZATION_STATE_INVALID/,
+  );
+});
+
 test('logout rejects malformed credentials before touching PostgreSQL', async () => {
   await assert.rejects(
     () => revokeUserSession(noDatabase, {
