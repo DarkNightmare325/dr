@@ -172,6 +172,8 @@ const WORKDAY_TOTAL_LABELS = Object.freeze({
   expense_card_rial: 'هزینه کارت‌خوان (ریال)',
   expense_transfer_rial: 'هزینه انتقالی (ریال)',
   expense_other_rial: 'سایر هزینه‌ها (ریال)',
+  expense_reversal_count: 'تعداد برگشت هزینه‌ها',
+  expense_reversal_amount_rial: 'مبلغ برگشت هزینه‌ها (ریال)',
   inventory_movement_count: 'تعداد گردش‌های موجودی',
   inventory_opening_quantity: 'موجودی اولیه ثبت‌شده',
   inventory_inbound_quantity: 'مقدار ورود کالا',

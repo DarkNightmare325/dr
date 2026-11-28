@@ -205,6 +205,17 @@ FROM dr.expenses
 WHERE expense_date_jalali = $1::dr.jalali_date
 
 UNION ALL
+SELECT 'expense_reversal_count', NULL::bigint, COUNT(*)::bigint, NULL::numeric(24,3)
+FROM dr.expense_reversals
+WHERE reversal_date_jalali = $1::dr.jalali_date
+
+UNION ALL
+SELECT 'expense_reversal_amount_rial', COALESCE(SUM(amount_rial),0)::bigint,
+  COUNT(*)::bigint, NULL::numeric(24,3)
+FROM dr.expense_reversals
+WHERE reversal_date_jalali = $1::dr.jalali_date
+
+UNION ALL
 SELECT 'inventory_movement_count', NULL::bigint, COUNT(*)::bigint, NULL::numeric(24,3)
 FROM dr.inventory_movements
 WHERE movement_date_jalali = $1::dr.jalali_date

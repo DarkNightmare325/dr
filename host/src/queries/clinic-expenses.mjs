@@ -37,16 +37,51 @@ export function registerClinicExpenseQuery(registry) {
     permissionId:id,resource:'clinic_finance',maxExecutionMs:5000,assertScope:async()=>true,
     query:async ({client,criteria,page})=>{
       const f=criteriaOf(criteria), cursor=decodeCursor(page.cursor);
+      const filters = '($1::date IS NULL OR e.expense_date_gregorian >= $1::date) ' +
+        'AND ($2::date IS NULL OR e.expense_date_gregorian <= $2::date) ' +
+        'AND ($3::text IS NULL OR e.category_label=$3) AND ($4::text IS NULL OR e.method_code=$4)';
       const result=await client.query(
-        'SELECT id::text AS id,expense_date_jalali::text AS expense_date_jalali,expense_date_gregorian::text AS expense_date_gregorian,category_label,payee_label,description,amount_rial::text AS amount_rial,method_code,payment_reference,creator_label_snapshot,created_at_utc FROM dr.expenses WHERE ($1::date IS NULL OR expense_date_gregorian >= $1::date) AND ($2::date IS NULL OR expense_date_gregorian <= $2::date) AND ($3::text IS NULL OR category_label=$3) AND ($4::text IS NULL OR method_code=$4) AND ($5::date IS NULL OR expense_date_gregorian<$5::date OR (expense_date_gregorian=$5::date AND id<$6::uuid)) ORDER BY expense_date_gregorian DESC,id DESC LIMIT $7',
-        [f.from?toGregorian(f.from):null,f.to?toGregorian(f.to):null,f.category,f.method,cursor?.date ?? null,cursor?.id ?? null,page.limit+1],
+        'SELECT e.id::text AS id,e.expense_date_jalali::text AS expense_date_jalali,'+
+        'e.expense_date_gregorian::text AS expense_date_gregorian,e.category_label,e.payee_label,e.description,'+
+        'e.amount_rial::text AS amount_rial,e.method_code,e.payment_reference,e.creator_label_snapshot,e.created_at_utc,'+
+        'COALESCE(r.reversed_amount_rial,0)::text AS reversed_amount_rial,'+
+        '(e.amount_rial-COALESCE(r.reversed_amount_rial,0))::text AS net_amount_rial,'+
+        "COALESCE(r.reversals,'[]'::jsonb) AS reversals "+
+        'FROM dr.expenses e LEFT JOIN LATERAL ('+
+        'SELECT SUM(er.amount_rial) AS reversed_amount_rial,'+
+        "jsonb_agg(jsonb_build_object('reversalId',er.id::text,'reversalDateJalali',er.reversal_date_jalali::text,"+
+        "'amountRial',er.amount_rial::text,'reason',er.reason,'recordedBy',er.creator_label_snapshot,"+
+        "'createdAtUtc',er.created_at_utc) ORDER BY er.reversal_date_gregorian,er.id) AS reversals "+
+        'FROM dr.expense_reversals er WHERE er.expense_id=e.id) r ON TRUE '+
+        'WHERE '+filters+' AND ($5::date IS NULL OR e.expense_date_gregorian<$5::date '+
+        'OR (e.expense_date_gregorian=$5::date AND e.id<$6::uuid)) '+
+        'ORDER BY e.expense_date_gregorian DESC,e.id DESC LIMIT $7',
+        [f.from?toGregorian(f.from):null,f.to?toGregorian(f.to):null,f.category,f.method,
+          cursor?.date ?? null,cursor?.id ?? null,page.limit+1],
       );
       const visible=result.rows.slice(0,page.limit);
       const totals=await client.query(
-        'SELECT COALESCE(sum(amount_rial),0)::text AS total_rial,count(*)::integer AS entry_count FROM dr.expenses WHERE ($1::date IS NULL OR expense_date_gregorian >= $1::date) AND ($2::date IS NULL OR expense_date_gregorian <= $2::date) AND ($3::text IS NULL OR category_label=$3) AND ($4::text IS NULL OR method_code=$4)',
+        'SELECT COALESCE(SUM(e.amount_rial),0)::text AS gross_total_rial,'+
+        'COALESCE(SUM(COALESCE(r.reversed_amount_rial,0)),0)::text AS reversed_total_rial,'+
+        'COALESCE(SUM(e.amount_rial-COALESCE(r.reversed_amount_rial,0)),0)::text AS net_total_rial,'+
+        'COUNT(e.id)::integer AS entry_count FROM dr.expenses e LEFT JOIN LATERAL ('+
+        'SELECT SUM(er.amount_rial) AS reversed_amount_rial FROM dr.expense_reversals er WHERE er.expense_id=e.id) r ON TRUE '+
+        'WHERE '+filters,
         [f.from?toGregorian(f.from):null,f.to?toGregorian(f.to):null,f.category,f.method],
       );
-      return {items:[{entries:visible.map(r=>({expenseId:r.id,expenseDateJalali:r.expense_date_jalali,category:r.category_label,payee:r.payee_label,description:r.description,amountRial:r.amount_rial,method:r.method_code,reference:r.payment_reference,recordedBy:r.creator_label_snapshot,createdAtUtc:r.created_at_utc})),totalFilteredRial:totals.rows[0].total_rial,filteredEntryCount:totals.rows[0].entry_count}],nextCursor:result.rows.length>page.limit&&visible.length?encodeCursor(visible[visible.length-1]):null};
+      const summary=totals.rows[0] ?? {};
+      return {items:[{
+        entries:visible.map(r=>({
+          expenseId:r.id,expenseDateJalali:r.expense_date_jalali,category:r.category_label,payee:r.payee_label,
+          description:r.description,amountRial:r.amount_rial,reversedAmountRial:r.reversed_amount_rial,
+          netAmountRial:r.net_amount_rial,reversals:Array.isArray(r.reversals)?r.reversals:[],
+          method:r.method_code,reference:r.payment_reference,recordedBy:r.creator_label_snapshot,createdAtUtc:r.created_at_utc,
+        })),
+        grossFilteredRial:summary.gross_total_rial ?? '0',
+        reversedFilteredRial:summary.reversed_total_rial ?? '0',
+        totalFilteredRial:summary.net_total_rial ?? '0',
+        filteredEntryCount:summary.entry_count ?? 0,
+      }],nextCursor:result.rows.length>page.limit&&visible.length?encodeCursor(visible[visible.length-1]):null};
     },
   }));
   return registry;

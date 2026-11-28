@@ -15,7 +15,7 @@ import { registerPayrollCommands } from './payroll.mjs';
 import { registerDoctorCommissionCommands } from './doctor-commission.mjs';
 import { registerDoctorCommissionAccrualCommand } from './doctor-commission-accruals.mjs';
 import { registerStaffDirectoryCommand } from './staff-directory.mjs';
-import { registerClinicExpenseCommand } from './clinic-expenses.mjs';
+import { registerClinicExpenseCommand, registerClinicExpenseReversalCommand } from './clinic-expenses.mjs';
 import { registerInventoryCommands } from './inventory.mjs';
 import { registerWorkdayCommands } from './workdays.mjs';
 import { registerUserPermissionEditCommand } from './user-permissions.mjs';
@@ -43,6 +43,7 @@ export function createCoreCommandRegistry() {
   registerDoctorCommissionAccrualCommand(registry);
   registerStaffDirectoryCommand(registry);
   registerClinicExpenseCommand(registry);
+  registerClinicExpenseReversalCommand(registry);
   registerInventoryCommands(registry);
   registerWorkdayCommands(registry);
   registerUserPermissionEditCommand(registry);
