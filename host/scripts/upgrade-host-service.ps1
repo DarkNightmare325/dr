@@ -93,7 +93,12 @@ function Start-HostServiceAndCheck([string]$NodePath, [switch]$InjectReadinessFa
     throw 'Injected readiness failure after the staged swap for the disposable POC rollback acceptance test.'
   }
   $healthScript = Join-Path $installRoot 'scripts\host-preview-healthcheck.mjs'
-  if (-not (Test-Path -LiteralPath $healthScript -PathType Leaf)) { throw 'The pinned HTTPS Host readiness check is missing from the installed version.' }
+  if (-not (Test-Path -LiteralPath $healthScript -PathType Leaf)) {
+    $healthScript = Join-Path $hostDirectory 'scripts\host-preview-healthcheck.mjs'
+  }
+  if (-not (Test-Path -LiteralPath $healthScript -PathType Leaf)) {
+    throw 'The pinned HTTPS Host readiness check is missing from both the installed version and the current source tree.'
+  }
   $previousTrust = $env:DR_HOST_POC_TRUST_BUNDLE_FILE
   try {
     $env:DR_HOST_POC_TRUST_BUNDLE_FILE = $trustBundlePath
@@ -172,9 +177,12 @@ try {
   $stageRuntime = Join-Path $stageRoot 'runtime'
   New-Item -ItemType Directory -Path $stageRuntime -Force | Out-Null
   Copy-Item -LiteralPath $runtimeSource -Destination (Join-Path $stageRuntime 'node.exe')
-  $runtimeArguments = @('-DestinationDirectory', $stageRuntime)
-  if (-not [string]::IsNullOrWhiteSpace($NodeArchivePath)) { $runtimeArguments += @('-ArchivePath', [IO.Path]::GetFullPath($NodeArchivePath)) }
-  & $nodeRuntimeInstaller @runtimeArguments
+  if (-not [string]::IsNullOrWhiteSpace($NodeArchivePath)) {
+    & $nodeRuntimeInstaller -DestinationDirectory $stageRuntime -ArchivePath ([IO.Path]::GetFullPath($NodeArchivePath))
+  }
+  else {
+    & $nodeRuntimeInstaller -DestinationDirectory $stageRuntime
+  }
   Assert-NativeSuccess 'Preparing the private Host Node runtime'
 
   $stageNode = Join-Path $stageRuntime 'node.exe'

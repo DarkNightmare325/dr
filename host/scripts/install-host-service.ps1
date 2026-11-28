@@ -133,17 +133,18 @@ try {
   if (-not (Test-Path -LiteralPath $nodeRuntimeInstaller -PathType Leaf)) {
     throw 'The pinned Windows-safe Node.js service runtime installer is missing.'
   }
-  $runtimeArguments = @('-DestinationDirectory', $runtimeDirectory)
   if (-not [string]::IsNullOrWhiteSpace($NodeArchivePath)) {
-    $runtimeArguments += @('-ArchivePath', [IO.Path]::GetFullPath($NodeArchivePath))
+    & $nodeRuntimeInstaller -DestinationDirectory $runtimeDirectory -ArchivePath ([IO.Path]::GetFullPath($NodeArchivePath))
   }
   else {
     $bundledArchive = Join-Path $repoHostDirectory 'vendor\node-v24.22.3-win-x64.zip'
     if (Test-Path -LiteralPath $bundledArchive -PathType Leaf) {
-      $runtimeArguments += @('-ArchivePath', $bundledArchive)
+      & $nodeRuntimeInstaller -DestinationDirectory $runtimeDirectory -ArchivePath $bundledArchive
+    }
+    else {
+      & $nodeRuntimeInstaller -DestinationDirectory $runtimeDirectory
     }
   }
-  & $nodeRuntimeInstaller @runtimeArguments
   Assert-NativeSuccess 'Installing the private checksum-verified Node.js service runtime'
   $runtimeNode = Join-Path $runtimeDirectory 'node.exe'
   $runtimeVersion = (& $runtimeNode --version).Trim()

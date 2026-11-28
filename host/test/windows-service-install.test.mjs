@@ -17,6 +17,10 @@ test('Host service installation does not depend on globally installed Node or np
   assert.ok(runtimeInstaller.includes('ArchivePath'));
   assert.ok(runtimeInstaller.includes('vendor\\$archiveName'));
   assert.ok(runtimeInstaller.includes('https://nodejs.org/dist/'));
+  const serviceInstaller = await read('scripts/install-host-service.ps1');
+  assert.ok(serviceInstaller.includes('& $nodeRuntimeInstaller -DestinationDirectory $runtimeDirectory'));
+  assert.ok(serviceInstaller.includes('-ArchivePath $bundledArchive'));
+  assert.equal(serviceInstaller.includes('& $nodeRuntimeInstaller @runtimeArguments'), false);
 });
 
 test('Host service upgrade stages a complete version and retains rollback material', async () => {
@@ -31,6 +35,9 @@ test('Host service upgrade stages a complete version and retains rollback materi
   assert.ok(upgrade.includes('-InjectReadinessFailure:$TestForceReadinessFailureAfterSwap'));
   assert.ok(upgrade.includes('HOST_SERVICE_ROLLBACK_TEST_PASSED'));
   assert.ok(upgrade.includes('host-preview-healthcheck.mjs'));
+  assert.ok(upgrade.includes('& $nodeRuntimeInstaller -DestinationDirectory $stageRuntime'));
+  assert.equal(upgrade.includes('& $nodeRuntimeInstaller @runtimeArguments'), false);
+  assert.ok(upgrade.includes('$healthScript = Join-Path $hostDirectory'));
   assert.ok(upgrade.includes('service-config.dpapi'));
   assert.equal(upgrade.includes('npm run migrate'), false);
   assert.equal(upgrade.includes('DROP SCHEMA'), false);
