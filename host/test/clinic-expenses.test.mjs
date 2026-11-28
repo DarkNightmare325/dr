@@ -80,7 +80,7 @@ test('expense reversal checks reason, remaining balance and stores the separate 
  assert.equal(result.expenseId,expenseId);
  assert.equal(result.amountRial,'7500');
  assert.equal(result.remainingReversibleRial,'0');
- assert.deepEqual(guardedDates,['1405-08-06','1405-08-06']);
+ assert.deepEqual(guardedDates,['1405-08-06']);
  const lock=calls.find(c=>c.statement.includes('pg_advisory_xact_lock'));
  assert.equal(lock.params[0],'expense-reversal:'+expenseId);
  const insert=calls.find(c=>c.statement.includes('INSERT INTO dr.expense_reversals'));

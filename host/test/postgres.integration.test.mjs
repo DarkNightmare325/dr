@@ -1140,12 +1140,12 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       assert.equal(runtimePatientProjection.rowCount, 0);
       const runtimeExpenseReversalPrivileges = await runtimePool.query(
         "SELECT has_table_privilege(current_user, 'dr.expense_reversals', 'SELECT') AS can_read, " +
-        "has_table_privilege(current_user, 'dr.expense_reversals', 'INSERT') AS can_insert, " +
+        "has_column_privilege(current_user, 'dr.expense_reversals', 'amount_rial', 'INSERT') AS can_insert_amount, " +
         "has_table_privilege(current_user, 'dr.expense_reversals', 'UPDATE') AS can_update, " +
         "has_column_privilege(current_user, 'dr.expense_reversals', 'created_at_utc', 'INSERT') AS can_forge_timestamp",
       );
       assert.deepEqual(runtimeExpenseReversalPrivileges.rows[0], {
-        can_read: true, can_insert: true, can_update: false, can_forge_timestamp: false,
+        can_read: true, can_insert_amount: true, can_update: false, can_forge_timestamp: false,
       });
       await assert.rejects(
         () => runtimePool.query('UPDATE dr.expense_reversals SET reason = $2 WHERE expense_id = $1::uuid',

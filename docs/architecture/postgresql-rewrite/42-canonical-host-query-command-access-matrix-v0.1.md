@@ -269,7 +269,7 @@ Table lists are the minimum relations read for preflight/query and the intended 
 
 ## 7. Status and implementation mapping
 
-- The 180 rows above define the complete target contract; not every operation is implemented as a Host handler yet.
+- The 181 rows above define the complete target contract; not every operation is implemented as a Host handler yet.
 - Current implementation/owner-tested scope is migrations 0001–0010 and the first patient directory/create slice. Every other table/operation remains pending executable migration, handler, SQL least-privilege grant, tests and UI integration.
 - Do not create permission IDs for internal counters, audit insertion, projection refreshes, linked receipts, inventory movements or generated expenses. They are atomic side effects of the operation listed above.
 - Role presets are starting grants. Manager can customize every assignable command per account; role label does not become a security ceiling.
@@ -294,7 +294,7 @@ The Manager-only `user.permissions.edit` command locks the target account row an
 
 The Manager-only `user.permissions.view` query returns the canonical permission catalogue in bounded pages, including assignability, current grant state, grant actor/time and monotonic grant-set version. Role labels/presets do not override exact grants and are not security ceilings.
 
-Focused unit tests are authored. PostgreSQL lock interleavings and the complete 180-operation allow/deny matrix remain open.
+Focused unit tests are authored. PostgreSQL lock interleavings and the complete 181-operation allow/deny matrix remain open.
 Audit implementation detail: the permission-edit handler returns a private typed command-output envelope containing the public result and bounded audit metadata. The common command transaction writes exactly one audit event with the reason, before/after grant-set versions and exact granted/revoked IDs; audit metadata is not returned to the Renderer or stored in the idempotency response snapshot. Grant rows are immutable: only append/revoke operations are permitted, and the Runtime role has no UPDATE privilege.
 
 ### User account lifecycle
@@ -326,7 +326,7 @@ The Host exposes six conservative ordinary-account presets: receptionist, doctor
 - The six role presets still assign operations only; they do not silently create resource scopes. Manager must explicitly assign resource scope after reviewing each account.
 - **Validation:** unit tests were authored/updated; no unit tests, source checks, migrations or PostgreSQL integration were executed in this increment. R-07's broader workflow defaults and the Manager UI remain open. Item 55 remains IN PROGRESS.
 
-- Initial write-side guards are also present in patient profile edit (including primary-doctor reassignment), medical-history and dental-chart edits, treatment creation/clinical edits, appointment create/edit/cancel/archive/link, treatment posting and patient/insurer payments, and insurer contract/tariff/referral changes. These are handler-level checks inside the authorized Host transaction; the 180-operation scope audit remains incomplete.
+- Initial write-side guards are also present in patient profile edit (including primary-doctor reassignment), medical-history and dental-chart edits, treatment creation/clinical edits, appointment create/edit/cancel/archive/link, treatment posting and patient/insurer payments, and insurer contract/tariff/referral changes. These are handler-level checks inside the authorized Host transaction; the 181-operation scope audit remains incomplete.
 
 
 ## 8. Additional Host operations implemented after the initial 162-row model
@@ -356,7 +356,7 @@ The Host exposes six conservative ordinary-account presets: receptionist, doctor
 
 ## 9. Legacy permission alias retirement
 
-Migration `0058_retire_legacy_permission_aliases.sql` marks old permission names non-assignable while retaining their catalogue rows and existing grant history for Manager review. The retired aliases include the old referral-query ID, dotted doctor-report and doctor-commission IDs, monolithic staff-directory command, and pre-canonical payroll command names. Current Host registries expose only the canonical IDs listed in rows 1–180. This prevents a stale alias from being re-granted after a screen/command moved to its exact canonical permission.
+Migration `0058_retire_legacy_permission_aliases.sql` marks old permission names non-assignable while retaining their catalogue rows and existing grant history for Manager review. The retired aliases include the old referral-query ID, dotted doctor-report and doctor-commission IDs, monolithic staff-directory command, and pre-canonical payroll command names. Current Host registries expose only the canonical IDs listed in rows 1–181. This prevents a stale alias from being re-granted after a screen/command moved to its exact canonical permission.
 
 - HR write safety: `staff.profile.create`, `staff.profile.edit` and `staff.profile.deactivate` are temporarily fixed Manager-only (non-assignable by migration 0059). The generic staff directory projection remains separately grantable. These write permissions can be reopened only after per-staff scope grants and Manager assignment/review UI exist.
 
