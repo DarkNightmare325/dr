@@ -185,7 +185,8 @@ Uninstall intentionally preserves the encrypted service configuration, TLS ident
 
 **Verification status (owner Windows machine, 2026-11-28):**
 - **Passed:** initial service installation and startup under the virtual service identity (previously recorded); controlled binary-swap rollback with an injected readiness failure; migration of the dedicated `dr_host_poc` database from version 10 through version 69, followed by a read-only check confirming all required dual-calendar columns exist; normal binary upgrade completed with `HOST_SERVICE_UPGRADED_AND_READY`, including the private Node CSPRNG preflight and pinned HTTPS/PostgreSQL readiness check. The upgrade retained the DPAPI config, TLS identity/trust, logs and PostgreSQL data; the upgrade script ran no migrations.
-- **Still open:** logoff/reboot recovery, effective service/TLS/ProgramData ACL verification, and an owner-triggered unexpected-child-exit/SCM recovery test. Full Windows service-lifecycle acceptance therefore remains open. Keep all listeners loopback-only.
+- **Passed (additional owner test):** an unexpected forced exit of the Node Host child was detected by the service wrapper; Windows SCM restarted the wrapper under the configured virtual service identity, a new Host child was spawned under the same identity, and the recovered instance passed the pinned HTTPS readiness check (`HOST_SCM_CRASH_RECOVERY_TEST_PASSED`). The first manual health-check invocation used the interactive user's default trust path and failed to locate it; the test was rerun with the existing ProgramData trust bundle path explicitly supplied and passed.
+- **Still open:** logoff/reboot recovery and validation of effective access (not just ACL listings) for service, TLS and ProgramData paths. Full Windows service-lifecycle acceptance therefore remains open. Keep all listeners loopback-only.
 
 ## Production boundary
 
