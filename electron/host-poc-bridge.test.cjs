@@ -476,6 +476,41 @@ test('Host POC bridge serializes login, blocks account switching and closes an i
   }
 });
 
+test('Host POC bridge preserves a valid explicit permission snapshot for ordinary users', async () => {
+  const employeeSession = {
+    ...safeSession,
+    username: 'reception',
+    displayName: 'Reception',
+    isManager: false,
+    effectivePermissions: {
+      mode: 'explicit',
+      permissionIds: ['appointment.schedule.view', 'patient.directory.search'],
+      grantSetVersion: '12',
+      resourceScopeSetVersion: '8',
+    },
+  };
+  const fakeClient = {
+    async login() { return employeeSession; },
+    async getSession() { return employeeSession; },
+    async query() { return { version: 1, queryId: 'patient.directory.search', requestId: 'd9428888-1223-4b93-8b85-3e9e6a71caa8', items: [], page: { limit: 50, nextCursor: null } }; },
+    async command(commandId) { return { version: 1, commandId, result: {} }; },
+    async logout() { return true; },
+    close() {},
+  };
+  const { ipcMain, bridge } = makeBridge({ loadClient: async () => fakeClient });
+  try {
+    const session = await ipcMain.invoke('clinic-host-poc:login', trustedEvent, {
+      username: 'reception',
+      password: 'secret',
+    });
+    assert.deepEqual(session, employeeSession);
+    assert.equal(Object.isFrozen(session.effectivePermissions), true);
+    assert.equal(Object.isFrozen(session.effectivePermissions.permissionIds), true);
+  } finally {
+    bridge.dispose();
+  }
+});
+
 test('Host POC bridge rejects inconsistent or malformed effective-permission snapshots', async () => {
   const malformedSession = {
     ...safeSession,
