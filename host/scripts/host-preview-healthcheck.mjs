@@ -7,11 +7,16 @@ import { createPinnedHttpsAgent } from '../src/security/host-trust.mjs';
 const trustPath = process.env.DR_HOST_POC_TRUST_BUNDLE_FILE
   || path.join(path.dirname(defaultDeviceKeyFilePath()), 'host-trust.json');
 const trustBundle = JSON.parse(await readFile(trustPath, 'utf8'));
-const agent = createPinnedHttpsAgent(trustBundle, { expectedServerName: '127.0.0.1' });
+const expectedServerName = trustBundle?.serverName;
+if (typeof expectedServerName !== 'string' || expectedServerName.length < 1 || expectedServerName.length > 253) {
+  throw new Error('The Host trust bundle does not contain a valid server name.');
+}
+const agent = createPinnedHttpsAgent(trustBundle, { expectedServerName });
+const healthUrl = new URL(`https://${expectedServerName}:48321/health/ready`);
 
 try {
   const result = await new Promise((resolve, reject) => {
-    const request = https.get('https://127.0.0.1:48321/health/ready', {
+    const request = https.get(healthUrl, {
       agent,
       timeout: 5000,
     }, (response) => {

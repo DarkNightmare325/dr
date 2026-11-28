@@ -110,7 +110,7 @@ try {
   Write-Host 'HOST_SERVICE_RUNNING'
   Write-Host "Service account: $serviceAccount"
   Write-Host "Service Node runtime: $((& (Join-Path (Join-Path $installRoot 'runtime') 'node.exe') --version).Trim())"
-  Write-Host 'Host listener: https://127.0.0.1:48321'
+  Write-Host 'Host listener: see the configured bind address and port in host-service.log (the endpoint may be loopback or the explicitly enabled clinic LAN name).'
   if (Test-Path -LiteralPath $hostLog) {
     Get-Content -LiteralPath $hostLog -Tail 20
   }

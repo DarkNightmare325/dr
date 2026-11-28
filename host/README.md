@@ -56,6 +56,14 @@ $env:DR_HOST_TLS_DNS_NAMES = 'localhost,127.0.0.1,::1,clinic-host.lan'
 npm run setup:host-tls
 ```
 
+For the Windows service POC, a separate explicit opt-in installer mode can bind the Host to the private clinic LAN. It is still limited to disposable \`_poc\`/\`_test\` databases and synthetic data; it is not approved for live patient records. From an elevated PowerShell terminal in \`host/\`, provide the actual Host DNS name and the canonical private subnet used by Client PCs:
+
+\`\`\`powershell
+.\scripts\install-host-service.ps1 -EnableLan -HostServerName 'clinic-host.lan' -AllowedClientSubnet '192.168.10.0/24'
+\`\`\`
+
+The installer validates the DNS/IP identity and subnet, provisions that name into the TLS certificate SAN, persists the bind/name/LAN flag in a versioned DPAPI LocalMachine-protected service config, and creates one Defender Firewall rule for the Host Node executable on TCP 48321. The rule is scoped to the supplied RFC1918 subnet and Domain/Private profiles only; Public profile access is never enabled. The default installation remains loopback-only and creates no firewall rule. Existing v1 protected service configurations continue to load as loopback-only.
+
 A remote Electron Client must be explicitly enabled and given the matching trust bundle:
 
 ```powershell
@@ -164,7 +172,7 @@ Resume requires the expected copied Host files and runtime to be present, refuse
 - Creates a loopback-only Host certificate and public trust bundle under `%ProgramData%\DR Clinic\Host\Tls` when they do not already exist, then grants the service SID read access to the protected TLS identity.
 - Writes service logs under `%ProgramData%\DR Clinic\Host\Logs`. The service wrapper supervises the Node Host child, waits for its HTTPS listener before reporting service startup success, sends a private stdin shutdown command on SCM stop, and lets SCM recovery restart the wrapper after an unexpected Host exit.
 
-The default database target is `dr_host_poc`; only a disposable `_poc` or `_test` database is permitted, and the integration-test database is explicitly rejected. The service is bound to `127.0.0.1:48321` and PostgreSQL remains on loopback. No firewall rule or LAN listener is created.
+The default database target is `dr_host_poc`; only a disposable `_poc` or `_test` database is permitted, and the integration-test database is explicitly rejected. By default the service is bound to `127.0.0.1:48321` and PostgreSQL remains on loopback; no firewall rule or LAN listener is created. The explicit `-EnableLan` option described above is only for isolated POC networking tests and does not change the PostgreSQL loopback boundary.
 
 If the service has been registered but exits during startup, the wrapper writes a sanitized bootstrap diagnostic to `%ProgramData%\DR Clinic\Host\Logs\service-bootstrap.log`. To update only the wrapper and retry startup without changing the protected DPAPI configuration or Host TLS identity, use the guarded repair command from an elevated terminal:
 
@@ -209,4 +217,4 @@ Uninstall intentionally preserves the encrypted service configuration, TLS ident
 
 ## Production boundary
 
-This remains a local disposable POC. The current HTTPS certificate is self-signed and suitable only for the local pinned-client test. The Host must not bind to the LAN. Clean-machine Windows service installation, a dedicated service account, certificate renewal/rotation, Electron Client wiring, authorization for business commands, synthetic SQLite migration/reconciliation, performance tests and the three deployment profiles remain open.
+This remains a disposable POC. The self-signed HTTPS certificate and the guarded LAN service option are suitable only for isolated synthetic-data tests, not live clinic use. Clean-machine Windows service lifecycle, certificate renewal/rotation, secure trust distribution and revocation, production Electron Client wiring, authorization parity for all business workflows, synthetic SQLite migration/reconciliation, performance tests and the three supported deployment profiles remain open.

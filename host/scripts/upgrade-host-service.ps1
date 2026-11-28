@@ -57,18 +57,31 @@ function Read-ProtectedServiceConfiguration([string]$Path) {
   try {
     $plainText = [Text.Encoding]::UTF8.GetString($plainBytes)
     $lines = $plainText -split '\r?\n' | Where-Object { $_ -ne '' }
-    if ($lines.Count -ne 11 -or $lines[0] -ne 'version=1') { throw 'The protected Host service configuration has an unsupported shape.' }
+    $versionTwo = $lines.Count -gt 0 -and $lines[0] -eq 'version=2'
+    $baseRequired = @('nodeExePath','hostDirectory','hostTlsIdentityFile','logDirectory','pgHost','pgPort','pgDatabase','pgUser','pgPassword','hostPort')
+    $lanRequired = @('hostBindAddress','hostTlsServerName','hostLanEnabled')
+    $required = if ($versionTwo) { $baseRequired + $lanRequired } else { $baseRequired }
+    $expectedVersion = if ($versionTwo) { 'version=2' } else { 'version=1' }
+    if ($lines.Count -ne ($required.Count + 1) -or $lines[0] -ne $expectedVersion) {
+      throw 'The protected Host service configuration has an unsupported shape.'
+    }
     $values = @{}
     foreach ($line in $lines | Select-Object -Skip 1) {
       $separator = $line.IndexOf('=')
       if ($separator -lt 1) { throw 'The protected Host service configuration is malformed.' }
       $key = $line.Substring(0, $separator)
-      if ($values.ContainsKey($key)) { throw 'The protected Host service configuration contains duplicate keys.' }
+      if (($required -notcontains $key) -or $values.ContainsKey($key)) {
+        throw 'The protected Host service configuration contains an unknown or duplicate field.'
+      }
       $values[$key] = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring($separator + 1)))
     }
-    $required = @('nodeExePath','hostDirectory','hostTlsIdentityFile','logDirectory','pgHost','pgPort','pgDatabase','pgUser','pgPassword','hostPort')
     if ($values.Count -ne $required.Count -or @($required | Where-Object { -not $values.ContainsKey($_) }).Count -ne 0) {
       throw 'The protected Host service configuration does not contain the exact required fields.'
+    }
+    if (-not $versionTwo) {
+      $values['hostBindAddress'] = '127.0.0.1'
+      $values['hostTlsServerName'] = '127.0.0.1'
+      $values['hostLanEnabled'] = '0'
     }
     return $values
   }
@@ -167,7 +180,10 @@ if ([IO.Path]::GetFullPath($config.hostDirectory).TrimEnd('\') -ne [IO.Path]::Ge
     $config.hostTlsIdentityFile -ne $hostTlsPath -or $config.logDirectory -ne $logDirectory -or
     $config.pgHost -ne '127.0.0.1' -or $config.pgPort -ne '5432' -or $config.pgUser -ne 'dr_host_runtime' -or
     $config.hostPort -ne '48321' -or $config.pgDatabase -eq 'dr_host_integration_poc' -or
-    ($config.pgDatabase -notlike '*_poc' -and $config.pgDatabase -notlike '*_test')) {
+    ($config.pgDatabase -notlike '*_poc' -and $config.pgDatabase -notlike '*_test') -or
+    ($config.hostLanEnabled -notin @('0','1')) -or
+    ($config.hostLanEnabled -eq '0' -and ($config.hostBindAddress -ne '127.0.0.1' -or $config.hostTlsServerName -ne '127.0.0.1')) -or
+    ($config.hostLanEnabled -eq '1' -and $config.hostBindAddress -ne '0.0.0.0')) {
   $config['pgPassword'] = $null
   $config = $null
   throw 'Protected service config does not match the approved loopback _poc/_test target. No files were changed.'

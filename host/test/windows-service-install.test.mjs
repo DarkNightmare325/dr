@@ -102,6 +102,14 @@ test('Windows service keeps loopback legacy configs safe and scopes opt-in LAN t
   assert.ok(service.includes('_configuration.HostBindAddress'));
   assert.ok(service.includes('Loopback-only Host service configuration contains inconsistent LAN settings.'));
   assert.ok(checker.includes('Host LAN firewall rule must never allow the Public firewall profile.'));
+
+  const upgrade = await read('scripts/upgrade-host-service.ps1');
+  const healthcheck = await read('scripts/host-preview-healthcheck.mjs');
+  assert.ok(upgrade.includes("$versionTwo = $lines.Count -gt 0 -and $lines[0] -eq 'version=2'"));
+  assert.ok(upgrade.includes("$values['hostLanEnabled'] = '0'"));
+  assert.ok(upgrade.includes("$config.hostLanEnabled -eq '1' -and $config.hostBindAddress -ne '0.0.0.0'"));
+  assert.ok(healthcheck.includes('expectedServerName = trustBundle?.serverName'));
+  assert.ok(healthcheck.includes('https://\${expectedServerName}:48321/health/ready'));
 });
 
 test('Host service upgrade stages a complete version and retains rollback material', async () => {
