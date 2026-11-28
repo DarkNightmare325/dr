@@ -11,39 +11,62 @@ function queryDefinition() {
   return registry.get('appointment.schedule.view');
 }
 
+const weeklyPolicyRows = Array.from({ length: 7 }, (_, weekday) => ({
+  weekday,
+  is_open: true,
+  opens_at: '09:00:00',
+  closes_at: '17:00:00',
+}));
+
+function managerQueryClient({ appointmentRows = [], onAppointmentQuery = () => {} } = {}) {
+  return {
+    async query(sql, params) {
+      const statement = String(sql);
+      if (statement.includes('FROM dr.appointments a')) {
+        onAppointmentQuery(params);
+        return { rows: appointmentRows };
+      }
+      if (statement.includes('FROM dr.appointment_schedule_policy p')) {
+        return { rows: weeklyPolicyRows };
+      }
+      if (statement.includes('FROM (SELECT id, exception_date_jalali')) {
+        return { rows: [] };
+      }
+      throw new Error('Unexpected appointment query test SQL: ' + statement);
+    },
+  };
+}
+
+
 test('appointment schedule accepts Jalali date filters and returns only Jalali dates', async () => {
   const definition = queryDefinition();
   let parameters;
   const result = await definition.query({
-    client: {
-      async query(_sql, params) {
-        parameters = params;
-        return {
-          rows: [{
-            appointment_id: appointmentId,
-            patient_id: null,
-            prospect_name_snapshot: 'مراجع',
-            prospect_phone_snapshot: null,
-            doctor_staff_id: doctorId,
-            doctor_name: 'دکتر',
-            appointment_date_jalali: '1405-01-01',
-            appointment_date_gregorian: '2026-03-21',
-            cursor_time: '09:30:00',
-            start_time_local: '09:30:00',
-            duration_minutes: 30,
-            status: 'scheduled',
-            follow_up_text: null,
-            reason: null,
-            estimated_amount_rial: null,
-            cancellation_reason: null,
-            archived_at_utc: null,
-            creator_label_snapshot: 'پذیرش',
-            patient_name: null,
-            patient_file_number: null,
-          }],
-        };
-      },
-    },
+    client: managerQueryClient({
+      onAppointmentQuery: (params) => { parameters = params; },
+      appointmentRows: [{
+        appointment_id: appointmentId,
+        patient_id: null,
+        prospect_name_snapshot: 'مراجع',
+        prospect_phone_snapshot: null,
+        doctor_staff_id: doctorId,
+        doctor_name: 'دکتر',
+        appointment_date_jalali: '1405-01-01',
+        appointment_date_gregorian: '2026-03-21',
+        cursor_time: '09:30:00',
+        start_time_local: '09:30:00',
+        duration_minutes: 30,
+        status: 'scheduled',
+        follow_up_text: null,
+        reason: null,
+        estimated_amount_rial: null,
+        cancellation_reason: null,
+        archived_at_utc: null,
+        creator_label_snapshot: 'پذیرش',
+        patient_name: null,
+        patient_file_number: null,
+      }],
+    }),
     criteria: { fromDateJalali: '۱۴۰۵/۰۱/۰۱', toDateJalali: '1405-01-01' },
     actor: { isManager: true, userId: doctorId },
     page: { limit: 20, cursor: null },
@@ -53,6 +76,8 @@ test('appointment schedule accepts Jalali date filters and returns only Jalali d
   assert.equal(result.items[0].appointmentDateJalali, '1405-01-01');
   assert.equal(Object.hasOwn(result.items[0], 'appointmentDateGregorian'), false);
   assert.equal(result.nextCursor, null);
+  assert.equal(result.meta.schedulePolicy.configured, true);
+  assert.equal(result.meta.schedulePolicy.days.length, 7);
 });
 
 test('appointment schedule rejects inverted and excessively wide Jalali ranges', async () => {
@@ -95,7 +120,9 @@ test('appointment schedule emits a stable keyset cursor', async () => {
     creator_label_snapshot: 'پذیرش',
   };
   const first = await definition.query({
-    client: { query: async () => ({ rows: [row, { ...row, appointment_id: '33333333-3333-4333-8333-333333333333' }] }) },
+    client: managerQueryClient({
+      appointmentRows: [row, { ...row, appointment_id: '33333333-3333-4333-8333-333333333333' }],
+    }),
     criteria: { fromDateJalali: '1405-01-01' },
     actor: { isManager: true, userId: doctorId },
     page: { limit: 1, cursor: null },
@@ -103,7 +130,7 @@ test('appointment schedule emits a stable keyset cursor', async () => {
   assert.equal(typeof first.nextCursor, 'string');
   let cursorParams;
   const second = await definition.query({
-    client: { query: async (_sql, params) => { cursorParams = params; return { rows: [] }; } },
+    client: managerQueryClient({ onAppointmentQuery: (params) => { cursorParams = params; } }),
     criteria: { fromDateJalali: '1405-01-01' },
     actor: { isManager: true, userId: doctorId },
     page: { limit: 1, cursor: first.nextCursor },
