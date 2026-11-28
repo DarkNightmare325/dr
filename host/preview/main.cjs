@@ -82,8 +82,8 @@ async function readTrustBundle(trustPath) {
     error.code = 'HOST_TRUST_NOT_CONFIGURED';
     throw error;
   }
-  const stat = await fs.promises.stat(trustPath);
-  if (!stat.isFile() || stat.size < 1 || stat.size > 96 * 1024) {
+  const stat = await fs.promises.lstat(trustPath);
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size < 1 || stat.size > 96 * 1024) {
     const error = new Error('HOST_TRUST_INVALID');
     error.code = 'HOST_TRUST_INVALID';
     throw error;
@@ -115,6 +115,12 @@ async function writeTrustBundleSafely(filePath, value) {
   let originalMoved = false;
   try {
     if (fs.existsSync(filePath)) {
+      const currentStat = await fs.promises.lstat(filePath);
+      if (!currentStat.isFile() || currentStat.isSymbolicLink()) {
+        const error = new Error('HOST_TRUST_INVALID');
+        error.code = 'HOST_TRUST_INVALID';
+        throw error;
+      }
       await fs.promises.rename(filePath, invalidBackup);
       originalMoved = true;
     }

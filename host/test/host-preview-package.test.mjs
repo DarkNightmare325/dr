@@ -179,4 +179,10 @@ test('Host Preview trust import can repair an invalid bundle without silently di
   assert.ok(writer.includes('invalidBackup'));
   assert.ok(writer.includes('fs.promises.rename(filePath, invalidBackup)'));
   assert.ok(writer.includes('fs.promises.rename(invalidBackup, filePath)'));
+  assert.ok(writer.includes('fs.promises.lstat(filePath)'));
+  const trustReaderStart = main.indexOf('async function readTrustBundle');
+  const trustReaderEnd = main.indexOf('async function writeTrustBundleSafely', trustReaderStart);
+  const trustReader = main.slice(trustReaderStart, trustReaderEnd);
+  assert.ok(trustReader.includes('fs.promises.lstat(trustPath)'));
+  assert.ok(trustReader.includes('stat.isSymbolicLink()'));
 });
