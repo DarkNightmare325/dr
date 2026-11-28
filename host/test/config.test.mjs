@@ -71,11 +71,17 @@ test('LAN mode requires a non-loopback TLS server name and only accepts private 
 });
 
 test('LAN TLS identity rejects loopback, public, IPv6 and localhost-subdomain names', () => {
+  const rejectsLanName = (serverName) => loadConfig({
+    ...validEnv,
+    DR_HOST_LAN_ENABLED: '1',
+    DR_HOST_BIND_ADDRESS: '0.0.0.0',
+    DR_HOST_TLS_SERVER_NAME: serverName,
+  });
+
   for (const serverName of [
     'localhost',
     'localhost.clinic',
     '127.0.0.1',
-    '::1',
     '8.8.8.8',
     '192.0.2.10',
     '2001:4860:4860::8888',
@@ -84,16 +90,19 @@ test('LAN TLS identity rejects loopback, public, IPv6 and localhost-subdomain na
     '3232235786',
   ]) {
     assert.throws(
-      () => loadConfig({
-        ...validEnv,
-        DR_HOST_LAN_ENABLED: '1',
-        DR_HOST_BIND_ADDRESS: '0.0.0.0',
-        DR_HOST_TLS_SERVER_NAME: serverName,
-      }),
+      () => rejectsLanName(serverName),
       /must use a non-loopback DNS name or private IPv4 address/,
       serverName,
     );
   }
+
+  // IPv6 loopback is rejected earlier by the DNS/IP input normalizer;
+  // it must still be denied as a LAN identity without requiring a later error.
+  assert.throws(
+    () => rejectsLanName('::1'),
+    /must be a DNS name or IP address without a port/,
+    '::1',
+  );
 });
 
 test('explicit LAN mode accepts private IPv4 binding while keeping PostgreSQL on loopback', () => {
