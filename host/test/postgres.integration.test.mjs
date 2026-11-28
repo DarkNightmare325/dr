@@ -573,9 +573,9 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       "WHERE acl.grantee = 0 AND acl.privilege_type = 'EXECUTE') AS public_execute " +
       "FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace " +
       "WHERE n.nspname = 'dr' AND p.proname = ANY($1::text[]) ORDER BY p.proname",
-      ['validate_finance_payment_allocation', 'validate_insurer_settlement_allocation', 'validate_installment_receipt_insert', 'validate_installment_payment_reversal_insert'],
+      ['validate_finance_payment_allocation', 'validate_insurer_settlement_allocation', 'validate_installment_receipt_insert', 'validate_installment_payment_reversal_insert', 'validate_installment_ledger_links_deferred'],
     );
-    assert.equal(installmentFunctions.rowCount, 4);
+    assert.equal(installmentFunctions.rowCount, 5);
     for (const fn of installmentFunctions.rows) {
       assert.equal(fn.prosecdef, true, fn.proname + ' must execute with its restricted owner');
       assert.equal(fn.owner, 'dr_host_migrator', fn.proname + ' owner must be the migration role');
@@ -2420,6 +2420,68 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       assert.equal(createInstallmentPlan.downpaymentAmountRial, '2000');
       assert.equal(createInstallmentPlan.installmentAmountRial, '6000');
       assert.equal(createInstallmentPlan.installmentCount, 3);
+
+      // Runtime cannot commit a standalone installment payment ledger entry
+      // unless its append-only receipt record is created in the same transaction.
+      const orphanPaymentClient = await runtimeIdentityPool.connect();
+      try {
+        await orphanPaymentClient.query('BEGIN');
+        const orphanPaymentId = randomUUID();
+        await orphanPaymentClient.query(
+          "INSERT INTO dr.finance_ledger_entries " +
+          "(id, patient_id, account_type, entry_type, direction, amount_rial, source_key, description_snapshot, created_by_user_id, payment_method) " +
+          "VALUES ($1::uuid, $2::uuid, 'patient_installment_receivable', 'installment_payment', 'credit', 100, $3, 'Orphan payment fixture', $4::uuid, 'cash')",
+          [orphanPaymentId, firstPatientId, 'orphan-installment-payment:' + orphanPaymentId, firstRun.managerUserId],
+        );
+        await assert.rejects(
+          () => orphanPaymentClient.query('COMMIT'),
+          (error) => error.code === '23514',
+        );
+        try { await orphanPaymentClient.query('ROLLBACK'); } catch { /* deferred constraint failure already rolled back */ }
+      } finally {
+        orphanPaymentClient.release();
+      }
+
+      // Reversal ledger entries also require their immutable reversal record.
+      const orphanReversalClient = await runtimeIdentityPool.connect();
+      try {
+        await orphanReversalClient.query('BEGIN');
+        const orphanReversalId = randomUUID();
+        await orphanReversalClient.query(
+          "INSERT INTO dr.finance_ledger_entries " +
+          "(id, patient_id, account_type, entry_type, direction, amount_rial, source_key, description_snapshot, created_by_user_id) " +
+          "VALUES ($1::uuid, $2::uuid, 'patient_installment_receivable', 'installment_payment_reversal', 'debit', 100, $3, 'Orphan reversal fixture', $4::uuid)",
+          [orphanReversalId, firstPatientId, 'orphan-installment-reversal:' + orphanReversalId, firstRun.managerUserId],
+        );
+        await assert.rejects(
+          () => orphanReversalClient.query('COMMIT'),
+          (error) => error.code === '23514',
+        );
+        try { await orphanReversalClient.query('ROLLBACK'); } catch { /* deferred constraint failure already rolled back */ }
+      } finally {
+        orphanReversalClient.release();
+      }
+
+      // A standalone plan transfer cannot commit without its opposite-account
+      // installment receivable row, even when both source and amount are valid.
+      const orphanTransferClient = await runtimeIdentityPool.connect();
+      try {
+        await orphanTransferClient.query('BEGIN');
+        const orphanTransferId = randomUUID();
+        await orphanTransferClient.query(
+          "INSERT INTO dr.finance_ledger_entries " +
+          "(id, patient_id, account_type, entry_type, direction, amount_rial, source_key, description_snapshot, created_by_user_id) " +
+          "VALUES ($1::uuid, $2::uuid, 'patient_receivable', 'installment_plan_transfer', 'credit', 100, $3, 'Orphan transfer fixture', $4::uuid)",
+          [orphanTransferId, firstPatientId, 'orphan-installment-transfer:' + orphanTransferId, firstRun.managerUserId],
+        );
+        await assert.rejects(
+          () => orphanTransferClient.query('COMMIT'),
+          (error) => error.code === '23514',
+        );
+        try { await orphanTransferClient.query('ROLLBACK'); } catch { /* deferred constraint failure already rolled back */ }
+      } finally {
+        orphanTransferClient.release();
+      }
 
       const installmentSchedule = await pool.query(
         'SELECT id::text AS id, amount_rial::text AS amount_rial ' +
