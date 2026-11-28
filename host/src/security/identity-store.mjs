@@ -309,7 +309,7 @@ export async function registerManagerRecoveryDevice(pool, input) {
     );
     const manager = selected.rows[0];
     const supportedHash = typeof manager?.password_hash === 'string'
-      && /^scrypt\\$1\\$32768\\$8\\$1\\$[A-Za-z0-9_-]{22}\\$[A-Za-z0-9_-]{86}$/.test(manager.password_hash);
+      && /^scrypt\$1\$32768\$8\$1\$[A-Za-z0-9_-]{22}\$[A-Za-z0-9_-]{86}$/.test(manager.password_hash);
     const passwordMatches = await verifyPassword(
       password,
       supportedHash ? manager.password_hash : await DUMMY_LOGIN_HASH_PROMISE,

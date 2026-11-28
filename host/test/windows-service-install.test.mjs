@@ -59,34 +59,16 @@ test('service repair documents the actual SystemRoot/CSPRNG fix, not an incorrec
   assert.equal(repair.includes('Node.js 26 on Windows has a known OpenSSL CSPRNG initialization regression'), false);
 });
 
-test('Host Preview installer supports enrollment on a new Windows profile without manufacturing a device identity', async () => {
+test('Host Preview installer automatically provisions a local device for both fresh and existing Manager databases', async () => {
   const installer = await read('scripts/install-host-preview.ps1');
-  const enrollmentBranchStart = installer.indexOf(
-    'elseif (-not (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf)) {',
-  );
-  const enrollmentBranchEnd = installer.indexOf(
-    "Write-Host 'مدیر قبلی و کلید محافظت‌شدهٔ همین دستگاه موجود است.'",
-    enrollmentBranchStart,
-  );
-  assert.ok(enrollmentBranchStart >= 0, 'existing Manager / missing device-key branch must exist');
-  assert.ok(enrollmentBranchEnd > enrollmentBranchStart, 'enrollment branch must be bounded before the trusted-device branch');
-  const enrollmentBranch = installer.slice(enrollmentBranchStart, enrollmentBranchEnd);
-  assert.ok(enrollmentBranch.includes('$enrollmentRequired = $true'));
-  assert.equal(enrollmentBranch.includes('npm run bootstrap:poc'), false);
-  assert.equal(enrollmentBranch.includes('throw '), false);
-
-  const trustCopy = installer.indexOf('Copy-Item -LiteralPath $programDataTrust -Destination $userTrust');
-  const enrollmentAwareKeyGuard = installer.indexOf(
-    'if (-not (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf) -and -not $enrollmentRequired)',
-  );
-  const pinnedHealthCheck = installer.indexOf("scripts\\host-preview-healthcheck.mjs");
-  const NSISInstall = installer.indexOf('Start-Process -FilePath $setup.FullName -Wait -PassThru');
-  assert.ok(trustCopy >= 0 && enrollmentAwareKeyGuard > trustCopy);
-  assert.ok(pinnedHealthCheck > enrollmentAwareKeyGuard);
-  assert.ok(NSISInstall > pinnedHealthCheck);
-  assert.ok(installer.includes("Write-Host 'HOST_PREVIEW_ENROLLMENT_REQUIRED'"));
-  assert.ok(installer.includes('No device private key was generated or imported by the installer.'));
-  assert.ok(installer.includes('HOST_PREVIEW_DEVICE_IDENTITY_READY'));
+  const packageJson = JSON.parse(await read('package.json'));
+  assert.ok(installer.includes('npm run bootstrap:poc'));
+  assert.ok(installer.includes('npm run recover:poc:device'));
+  assert.ok(installer.includes('$state.bootstrapRequired'));
+  assert.ok(installer.includes('$state.managerReady'));
+  assert.ok(installer.includes("Write-Host 'HOST_PREVIEW_DEVICE_IDENTITY_READY'"));
+  assert.equal(installer.includes('HOST_PREVIEW_ENROLLMENT_REQUIRED'), false);
+  assert.equal(typeof packageJson.scripts['recover:poc:device'], 'string');
 });
 
 test('single Host Preview installer bootstraps a fresh database and recovers a known Manager device without manual enrollment exchange', async () => {
