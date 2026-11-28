@@ -243,7 +243,12 @@ export function assertHostTlsCertificateName(certificate, serverName) {
     throw new TypeError('A parsed Host certificate and a valid server name are required.');
   }
   const normalized = serverName.toLowerCase();
-  const matches = isIP(normalized) !== 0
+  const validDnsName = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/.test(normalized);
+  const isIpAddress = isIP(normalized) !== 0;
+  if (!isIpAddress && !validDnsName) {
+    throw new TypeError('A parsed Host certificate and a valid server name are required.');
+  }
+  const matches = isIpAddress
     ? certificate.checkIP(normalized)
     : certificate.checkHost(normalized);
   if (!matches) throw new Error('Host TLS certificate does not cover the configured server name.');

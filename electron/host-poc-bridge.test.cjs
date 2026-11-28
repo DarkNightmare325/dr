@@ -102,7 +102,13 @@ test('Host POC configuration cannot target LAN, plain HTTP or another port', asy
     'https://127.0.0.1:5432',
     'https://127.0.0.1:48321/api',
   ]) {
-    const { ipcMain, bridge } = makeBridge({ env: { DR_HOST_POC_URL: baseUrl } });
+    const { ipcMain, bridge } = makeBridge({
+      expectedHostUrl: 'https://127.0.0.1:48321',
+      env: {
+        DR_HOST_POC_URL: baseUrl,
+        DR_HOST_POC_ALLOW_REMOTE: '0',
+      },
+    });
     try {
       assert.deepEqual(await ipcMain.invoke('clinic-host-poc:status', trustedEvent), {
         enabled: true,
