@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
 import { hasPatientResourceScope, hasDoctorResourceScope, hasInsurerResourceScope } from '../security/resource-scope.mjs';
+import { assertCurrentWorkdayOpen } from './workdays.mjs';
 
 const COMMAND_ID = 'treatment.create';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -66,7 +67,7 @@ function normalize(payload) {
   };
 }
 
-async function persistTreatment({ client, actor, payload, insuranceOnly = false }) {
+async function persistTreatment({ client, actor, payload, insuranceOnly = false, assertWorkdayOpen = assertCurrentWorkdayOpen }) {
   const value = normalize(payload);
   if (insuranceOnly) {
     if (value.mode !== 'D') fail('INSURANCE_ONLY_MODE_REQUIRED');
@@ -74,6 +75,7 @@ async function persistTreatment({ client, actor, payload, insuranceOnly = false 
     if (value.referralExpirySnapshot !== undefined && value.referralExpirySnapshot !== null
       && (typeof value.referralExpirySnapshot !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.referralExpirySnapshot))) fail('INVALID_REFERRAL_EXPIRY');
   } else if (value.mode === 'D') fail('MODE_D_REQUIRES_DEDICATED_COMMAND');
+  await assertWorkdayOpen(client);
   if (!(await hasPatientResourceScope(client, actor, value.patientId))
     || !(await hasDoctorResourceScope(client, actor, value.doctorStaffId))) fail('RESOURCE_SCOPE_DENIED', 403);
   if (value.insurerId && !(await hasInsurerResourceScope(client, actor, value.insurerId))) fail('RESOURCE_SCOPE_DENIED', 403);
@@ -154,14 +156,14 @@ async function persistTreatment({ client, actor, payload, insuranceOnly = false 
 }
 export async function createTreatment(context) { return persistTreatment(context); }
 export async function createInsuranceOnlyTreatment(context) { return persistTreatment({ ...context, insuranceOnly: true }); }
-export function registerTreatmentCreateCommand(registry) {
+export function registerTreatmentCreateCommand(registry, { assertWorkdayOpen = assertCurrentWorkdayOpen } = {}) {
   if (!(registry instanceof Map) || registry.has(COMMAND_ID)) throw new TypeError('Treatment command registry collision.');
-  registry.set(COMMAND_ID, Object.freeze({ permissionId: COMMAND_ID, entityType: 'treatment', resource: 'treatment', maxExecutionMs: 7000, assertScope: async () => true, operation: createTreatment }));
+  registry.set(COMMAND_ID, Object.freeze({ permissionId: COMMAND_ID, entityType: 'treatment', resource: 'treatment', maxExecutionMs: 7000, assertScope: async () => true, operation: (context) => createTreatment({ ...context, assertWorkdayOpen }) }));
   return registry;
 }
-export function registerInsuranceOnlyTreatmentCommand(registry) {
+export function registerInsuranceOnlyTreatmentCommand(registry, { assertWorkdayOpen = assertCurrentWorkdayOpen } = {}) {
   const commandId = 'treatment.insurance_only.create';
   if (!(registry instanceof Map) || registry.has(commandId)) throw new TypeError('Insurance-only treatment registry collision.');
-  registry.set(commandId, Object.freeze({ permissionId: commandId, entityType: 'treatment', resource: 'treatment', maxExecutionMs: 7000, assertScope: async () => true, operation: createInsuranceOnlyTreatment }));
+  registry.set(commandId, Object.freeze({ permissionId: commandId, entityType: 'treatment', resource: 'treatment', maxExecutionMs: 7000, assertScope: async () => true, operation: (context) => createInsuranceOnlyTreatment({ ...context, assertWorkdayOpen }) }));
   return registry;
 }

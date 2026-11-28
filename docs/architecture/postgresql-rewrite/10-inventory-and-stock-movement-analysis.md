@@ -148,3 +148,8 @@ The Host uses PostgreSQL row locks for item/projection writes and performs arith
 - UI wiring, export-file serialization, and manual-owner acceptance remain open.
 
 No tests, source checks, migrations or PostgreSQL integration tests were executed for this increment.
+
+
+## 2026-11-28 — Workday guard added to the Host stock-movement command
+
+The Host now checks the authoritative clinic-local workday inside the stock-movement command transaction. Inbound/outbound movement holds a shared lock on the current day's row; if it is closed, no ledger or quantity-projection write occurs. The Manager close command takes the conflicting exclusive lock. This closes the former renderer-only restriction gap for Host stock movements. Initial catalogue creation/opening balance remains an explicitly separate setup operation. Correction/reversal policy, projection rebuild tooling, PostgreSQL concurrency validation and UI remain open.

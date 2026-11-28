@@ -67,7 +67,7 @@
 | `recovery_operations` | `id UUID PK`; `operation_kind TEXT NOT NULL`; `bundle_version INTEGER NOT NULL`; `bundle_sha256 CHAR(64) NOT NULL`; `actor_user_id UUID FK NULL`; `device_id UUID FK NULL`; `result TEXT NOT NULL`; `reason TEXT NULL`; `occurred_at_utc TIMESTAMPTZ NOT NULL`. Event metadata only; no secret content. |
 | `work_days` | `id UUID PK`; `business_date_jalali jalali_date NOT NULL UNIQUE`; `state TEXT NOT NULL`; `opened_local_time TIME NULL`; `closed_local_time TIME NULL`; `opened_at_utc TIMESTAMPTZ NULL`; `closed_at_utc TIMESTAMPTZ NULL`; `opened_by_user_id UUID FK NULL`; `closed_by_user_id UUID FK NULL`; `reopened_by_user_id UUID FK NULL`; `closed_by_label_snapshot TEXT NULL`; `reopen_reason TEXT NULL`; `updated_at_utc TIMESTAMPTZ NOT NULL`. |
 | `workday_events` | `id UUID PK`; `work_day_id UUID FK NOT NULL`; `event_kind TEXT NOT NULL`; `previous_state TEXT NULL`; `new_state TEXT NOT NULL`; `actor_user_id UUID FK NULL`; `actor_label_snapshot TEXT NULL`; `occurred_at_utc TIMESTAMPTZ NULL`; `business_date_jalali jalali_date NOT NULL`; `local_time TIME NULL`; `reason TEXT NULL`. Append-only. |
-| `workday_close_totals` | `id UUID PK`; `work_day_id UUID FK NOT NULL`; `snapshot_version INTEGER NOT NULL`; `total_code TEXT NOT NULL`; `amount_rial BIGINT NULL`; `record_count BIGINT NULL`; `captured_at_utc TIMESTAMPTZ NOT NULL`. UNIQUE(workday, version, total_code); typed totals, not opaque snapshot. |
+| `workday_close_totals` | `work_day_id UUID FK NOT NULL`; `snapshot_version INTEGER NOT NULL`; `total_code TEXT NOT NULL`; `amount_rial BIGINT NULL`; `record_count BIGINT NULL`; `quantity_value NUMERIC(24,3) NULL`; `captured_at_utc TIMESTAMPTZ NOT NULL`. PRIMARY KEY(workday, version, total_code); typed totals, not opaque snapshot. Append-only. |
 
 ## 3. Accounts, staff identity, authorization and trusted devices
 
@@ -220,3 +220,8 @@ The final installer creates a fixed database automatically and generates unique 
 ### Insurer settlement date reconciliation (migration 0053)
 
 `dr.insurer_settlement_date_reconciliations` is an append-only event history. A Manager records or corrects the actual Jalali/Gregorian business date with a reason and actor snapshot. Commission accrual generation uses the latest event for a settlement and falls back to the original settlement date; settlements with neither remain excluded from collected-only commission until reconciled.
+
+
+### Workday lifecycle implementation note — 2026-11-28
+
+The live Host schema is migration `0067_workday_lifecycle.sql`. Runtime can insert/update only the lifecycle columns on `work_days`; `workday_events` and `workday_close_totals` are append-only. Close totals carry an amount (Rial), a count, or an exact three-decimal quantity as separate typed fields.

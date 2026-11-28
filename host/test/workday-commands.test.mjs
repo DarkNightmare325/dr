@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { registerWorkdayCommands, assertCurrentWorkdayOpen } from '../src/commands/workdays.mjs';
+
+const USER = '11111111-1111-4111-8111-111111111111';
+const DAY = '22222222-2222-4222-8222-222222222222';
+const actor = { userId: USER, displayName: 'مدیر', isManager: true };
+const NOW = new Date('2026-03-21T06:00:00.000Z'); // 09:30 Asia/Tehran, 1405-01-01
+const clock = () => new Date(NOW);
+const fixedRegistry = () => registerWorkdayCommands(new Map(), { clock });
+
+test('workday commands are fixed Manager-only operations', async () => {
+  const commands = fixedRegistry();
+  for (const id of ['workday.close', 'workday.reopen']) {
+    assert.equal(commands.get(id)?.permissionId, id);
+    assert.equal(await commands.get(id).assertScope({ actor }), true);
+    assert.equal(await commands.get(id).assertScope({ actor: { isManager: false } }), false);
+  }
+});
+
+test('first use creates the clinic-local date and records a system rollover event', async () => {
+  const calls = [];
+  const client = {
+    async query(sql, params) {
+      const statement = String(sql);
+      calls.push({ statement, params });
+      if (statement.includes('SELECT time_zone FROM dr.clinic_instance')) {
+        return { rowCount: 1, rows: [{ time_zone: 'Asia/Tehran' }] };
+      }
+      if (statement.includes('INSERT INTO dr.work_days')) return { rowCount: 1, rows: [{ id: DAY }] };
+      if (statement.includes('INSERT INTO dr.workday_events')) return { rowCount: 1, rows: [] };
+      if (statement.includes('FROM dr.work_days') && statement.includes('FOR SHARE')) {
+        return { rowCount: 1, rows: [{ id: DAY, business_date_jalali: '1405-01-01', state: 'open' }] };
+      }
+      throw new Error('Unexpected SQL: ' + statement);
+    },
+  };
+  const result = await assertCurrentWorkdayOpen(client, { clock });
+  assert.equal(result.workdayId, DAY);
+  assert.equal(result.businessDateJalali, '1405-01-01');
+  assert.equal(result.localTime, '09:30:00');
+  const insert = calls.find((call) => call.statement.includes('INSERT INTO dr.work_days'));
+  assert.equal(insert.params[1], '1405-01-01');
+  assert.equal(insert.params[2], '09:30:00');
+  const event = calls.find((call) => call.statement.includes('INSERT INTO dr.workday_events'));
+  assert.equal(event.params[2], 'system_opened');
+  assert.equal(event.params[5], null);
+  assert.equal(calls.some((call) => call.statement.includes('FOR SHARE')), true);
+});
+
+test('closed day refuses operational writes while retaining the shared lock contract', async () => {
+  let lockSql = '';
+  const client = {
+    async query(sql) {
+      const statement = String(sql);
+      if (statement.includes('SELECT time_zone FROM dr.clinic_instance')) return { rowCount: 1, rows: [{ time_zone: 'Asia/Tehran' }] };
+      if (statement.includes('INSERT INTO dr.work_days')) return { rowCount: 0, rows: [] };
+      if (statement.includes('FROM dr.work_days')) {
+        lockSql = statement;
+        return { rowCount: 1, rows: [{ id: DAY, business_date_jalali: '1405-01-01', state: 'closed' }] };
+      }
+      throw new Error('Unexpected SQL: ' + statement);
+    },
+  };
+  await assert.rejects(assertCurrentWorkdayOpen(client, { clock }), { code: 'WORKDAY_CLOSED', status: 409 });
+  assert.match(lockSql, /FOR SHARE$/);
+});
+
+test('closing creates a versioned database-derived snapshot and changes the state', async () => {
+  const calls = [];
+  const snapshotRows = [
+    { total_code: 'appointment_count', amount_rial: null, record_count: '4', quantity_value: null },
+    { total_code: 'patient_payment_amount_rial', amount_rial: '2500000', record_count: '2', quantity_value: null },
+    { total_code: 'inventory_outbound_quantity', amount_rial: null, record_count: null, quantity_value: '1.250' },
+  ];
+  const client = {
+    async query(sql, params) {
+      const statement = String(sql);
+      calls.push({ statement, params });
+      if (statement.includes('SELECT time_zone FROM dr.clinic_instance')) return { rowCount: 1, rows: [{ time_zone: 'Asia/Tehran' }] };
+      if (statement.includes('INSERT INTO dr.work_days')) return { rowCount: 1, rows: [{ id: DAY }] };
+      if (statement.includes('INSERT INTO dr.workday_events')) return { rowCount: 1, rows: [] };
+      if (statement.includes('FROM dr.work_days') && statement.includes('FOR UPDATE')) return { rowCount: 1, rows: [{ id: DAY, state: 'open' }] };
+      if (statement.includes('MAX(snapshot_version)')) return { rowCount: 1, rows: [{ latest_version: '0' }] };
+      if (statement.includes('FROM dr.appointments') && statement.includes('inventory_correction_out_quantity')) {
+        return { rowCount: snapshotRows.length, rows: snapshotRows };
+      }
+      if (statement.includes('INSERT INTO dr.workday_close_totals')) return { rowCount: snapshotRows.length, rows: [] };
+      if (statement.includes('UPDATE dr.work_days SET state')) return { rowCount: 1, rows: [] };
+      throw new Error('Unexpected SQL: ' + statement);
+    },
+  };
+  const close = fixedRegistry().get('workday.close');
+  const result = await close.operation({ client, actor, payload: {} });
+  assert.equal(result.businessDateJalali, '1405-01-01');
+  assert.equal(result.state, 'closed');
+  assert.equal(result.snapshotVersion, 1);
+  assert.equal(result.totals[1].amountRial, '2500000');
+  assert.equal(result.totals[2].quantity, '1.250');
+  const snapshotQuery = calls.find((call) => call.statement.includes('FROM dr.appointments') && call.statement.includes('inventory_correction_out_quantity'));
+  assert.match(snapshotQuery.statement, /dr\.finance_ledger_entries/);
+  assert.match(snapshotQuery.statement, /dr\.insurer_settlements/);
+  assert.match(snapshotQuery.statement, /dr\.expenses/);
+  assert.match(snapshotQuery.statement, /dr\.inventory_movements/);
+  const write = calls.find((call) => call.statement.includes('INSERT INTO dr.workday_close_totals'));
+  assert.equal(write.params[1], 1);
+  assert.match(calls.find((call) => call.statement.includes('UPDATE dr.work_days SET state')).statement, /state = 'closed'/);
+});
+
+test('reopening requires a reason and retains the prior snapshot version', async () => {
+  const calls = [];
+  const client = {
+    async query(sql, params) {
+      const statement = String(sql);
+      calls.push({ statement, params });
+      if (statement.includes('SELECT time_zone FROM dr.clinic_instance')) return { rowCount: 1, rows: [{ time_zone: 'Asia/Tehran' }] };
+      if (statement.includes('FROM dr.work_days') && statement.includes('FOR UPDATE')) return { rowCount: 1, rows: [{ id: DAY, state: 'closed' }] };
+      if (statement.includes('MAX(snapshot_version)')) return { rowCount: 1, rows: [{ latest_version: '2' }] };
+      if (statement.includes('UPDATE dr.work_days SET state')) return { rowCount: 1, rows: [] };
+      if (statement.includes('INSERT INTO dr.workday_events')) return { rowCount: 1, rows: [] };
+      throw new Error('Unexpected SQL: ' + statement);
+    },
+  };
+  const reopen = fixedRegistry().get('workday.reopen');
+  await assert.rejects(reopen.operation({ client, actor, payload: { reason: '  x  ' } }), { code: 'INVALID_WORKDAY_REOPEN_REASON' });
+  const result = await reopen.operation({ client, actor, payload: { reason: 'اصلاح ثبت دریافت وجه' } });
+  assert.equal(result.state, 'open');
+  assert.equal(result.snapshotVersion, 2);
+  assert.equal(result.reason, 'اصلاح ثبت دریافت وجه');
+  const event = calls.find((call) => call.statement.includes('INSERT INTO dr.workday_events'));
+  assert.equal(event.params[2], 'reopened');
+  assert.equal(event.params[9], 'اصلاح ثبت دریافت وجه');
+  assert.equal(event.params[10], 2);
+  assert.equal(calls.some((call) => call.statement.includes('DELETE FROM dr.workday_close_totals')), false);
+});
+
+test('workday handlers reject a caller that bypasses the Manager scope guard', async () => {
+  const close = fixedRegistry().get('workday.close');
+  await assert.rejects(
+    close.operation({ client: { query: async () => { throw new Error('No SQL expected'); } }, actor: { isManager: false }, payload: {} }),
+    { code: 'MANAGER_REQUIRED', status: 403 },
+  );
+});

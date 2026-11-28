@@ -48,6 +48,8 @@ test('canonical access matrix has 179 ordered, unique operation IDs with exact p
   const commands = createCoreCommandRegistry();
   const queries = createCoreQueryRegistry();
   assert.equal(commands.get('appointment.schedule_policy.update')?.permissionId, 'appointment.schedule_policy.update');
+  assert.equal(commands.get('workday.close')?.permissionId, 'workday.close');
+  assert.equal(commands.get('workday.reopen')?.permissionId, 'workday.reopen');
   assert.equal(typeof commands.get('appointment.schedule_policy.update')?.assertScope, 'function');
   for (const [operationId, definition] of commands) {
     assert.ok(canonicalIds.has(operationId), 'command must exist in the canonical matrix: ' + operationId);
@@ -191,4 +193,17 @@ test('appointment workday policy is a fixed Manager-only, non-assignable command
   assert.ok(command);
   assert.equal(await command.assertScope({ actor: { isManager: false } }), false);
   assert.equal(await command.assertScope({ actor: { isManager: true } }), true);
+});
+
+test('workday lifecycle permissions are fixed Manager-only and Runtime history is append-only', async () => {
+  const migrationUrl = new URL('../migrations/0067_workday_lifecycle.sql', import.meta.url);
+  const migration = (await readFile(migrationUrl, 'utf8')).replace(/\r\n/g, '\n');
+  assert.match(migration, /'workday\.close'[\s\S]*FALSE/);
+  assert.match(migration, /'workday\.reopen'[\s\S]*FALSE/);
+  assert.match(migration, /CREATE TABLE dr\.work_days/);
+  assert.match(migration, /CREATE TABLE dr\.workday_events/);
+  assert.match(migration, /CREATE TABLE dr\.workday_close_totals/);
+  assert.match(migration, /workday_events_append_only/);
+  assert.match(migration, /workday_close_totals_append_only/);
+  assert.match(migration, /GRANT UPDATE \([\s\S]*closed_by_label_snapshot/);
 });

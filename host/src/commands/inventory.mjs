@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 import { normalizeJalaliDateInput } from '../calendar/jalali-date.mjs';
+import { assertCurrentWorkdayOpen } from './workdays.mjs';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MOVEMENT_KINDS=Object.freeze(['inbound','outbound']);
@@ -188,7 +189,7 @@ async function deactivateInventoryItem({client,payload}){
   return {entityId:id,status:'deactivated'};
 }
 
-async function recordInventoryMovement({client,actor,payload}){
+async function recordInventoryMovement({client,actor,payload,assertWorkdayOpen=assertCurrentWorkdayOpen}){
   object(payload);
   const allowed=['itemId','movementKind','quantity','movementDateJalali','localTime','reason'];
   if(Object.keys(payload).some(k=>!allowed.includes(k)))fail('UNEXPECTED_INVENTORY_MOVEMENT_FIELD');
@@ -198,6 +199,7 @@ async function recordInventoryMovement({client,actor,payload}){
   const date=jalali(payload.movementDateJalali,'INVALID_INVENTORY_MOVEMENT_DATE');
   const time=localTime(payload.localTime);
   const reason=text(payload.reason,'INVALID_INVENTORY_MOVEMENT_REASON',1000,{min:3});
+  await assertWorkdayOpen(client);
   const item=await client.query('SELECT id FROM dr.inventory_items WHERE id=$1::uuid AND is_active=TRUE FOR UPDATE',[itemId]);
   if(item.rowCount!==1)fail('ACTIVE_INVENTORY_ITEM_NOT_FOUND',404);
   const balance=await client.query('SELECT current_quantity::text AS current_quantity FROM dr.inventory_balance_projections WHERE item_id=$1::uuid FOR UPDATE',[itemId]);
@@ -261,11 +263,11 @@ async function exportInventoryMovements({client,payload}){
     rows:movementRows(result.rows),rowCount:result.rows.length};
 }
 
-export function registerInventoryCommands(registry){
+export function registerInventoryCommands(registry,{assertWorkdayOpen=assertCurrentWorkdayOpen}={}){
   register(registry,'inventory.item.create',createInventoryItem);
   register(registry,'inventory.item.edit',editInventoryItem);
   register(registry,'inventory.item.deactivate',deactivateInventoryItem);
-  register(registry,'inventory.stock.movement.record',recordInventoryMovement);
+  register(registry,'inventory.stock.movement.record',(context)=>recordInventoryMovement({...context,assertWorkdayOpen}));
   register(registry,'inventory.catalog.export',exportInventoryCatalog,12000);
   register(registry,'inventory.movement.export',exportInventoryMovements,12000);
   return registry;

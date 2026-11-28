@@ -169,3 +169,10 @@ These are review items for the final owner requirements pass, not blockers for c
 ## Explicit non-scope
 
 No code, permission grants, accounts, database, or recovery key material were changed.
+
+
+## 2026-11-28 — Host lifecycle implementation contract
+
+The Host uses one fixed Manager-only command permission for closing the workday. The trusted close handler may read only the aggregate source fields needed for its internal snapshot; it does not grant the actor general accounting-read permission or expose ledger details. Reopening remains a separate fixed Manager-only permission and requires a reason. The database stores each close as a new immutable snapshot version and each open/close/reopen transition as an append-only event.
+
+The current clinic-local workday row is the serialization boundary. Routine daily writes hold a transaction-scoped shared row lock; close and reopen hold the exclusive row lock. Closing therefore waits for in-flight daily mutations, and later mutations observe the committed closed state. The Host creates a new date record on first use after clinic-local midnight and records a system rollover event; it does not silently close the previous day's record or fabricate a zero-value financial close.

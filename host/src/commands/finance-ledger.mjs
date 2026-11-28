@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
 import { hasPatientResourceScope, hasInsurerResourceScope } from '../security/resource-scope.mjs';
+import { assertCurrentWorkdayOpen } from './workdays.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_RIAL = 9223372036854775807n;
@@ -55,8 +56,9 @@ function resolveModeDAmounts(treatment) {
   if (patient === null || insurer === null || patient < 0n || insurer < 0n || patient + insurer !== contract) fail('MODE_D_SHARE_SPLIT_INCOMPLETE_OR_MISMATCHED');
   return { patient: patient.toString(), insurer: insurer.toString() };
 }
-async function postTreatment({ client, actor, payload }) {
+async function postTreatment({ client, actor, payload, assertWorkdayOpen = assertCurrentWorkdayOpen }) {
   const value = parseTreatmentPayload(payload);
+  await assertWorkdayOpen(client);
   const treatmentIdentity = await client.query(
     'SELECT patient_id::text AS patient_id FROM dr.treatment_events WHERE id = $1::uuid',
     [value.treatmentId],
@@ -143,7 +145,7 @@ async function postTreatment({ client, actor, payload }) {
   if (!createdIds.length && !financial.fullDiscount) fail('ZERO_VALUE_TREATMENT_NOT_POSTABLE');
   return { entityId: createdIds[0] ?? financialSnapshotId, financialSnapshotId, treatmentId: value.treatmentId, grossAmountRial: financial.gross, patientAmountRial: amounts.patient, insurerAmountRial: amounts.insurer, treatmentDiscountRial: financial.discount, isFullDiscount: financial.fullDiscount, status: 'posted' };
 }
-async function recordPatientPayment({ client, actor, payload }) {
+async function recordPatientPayment({ client, actor, payload, assertWorkdayOpen = assertCurrentWorkdayOpen }) {
   object(payload);
   if (Object.keys(payload).some((k) => !['patientId','amountRial','method','reference'].includes(k))) fail('UNEXPECTED_PAYMENT_FIELD');
   if (typeof payload.patientId !== 'string' || !UUID.test(payload.patientId)) fail('INVALID_PATIENT_ID');
@@ -153,6 +155,7 @@ async function recordPatientPayment({ client, actor, payload }) {
   if (payload.reference !== undefined && payload.reference !== null
     && (typeof payload.reference !== 'string' || payload.reference.trim().length < 1 || payload.reference.trim().length > 120 || /[\u0000-\u001f\u007f]/.test(payload.reference))) fail('INVALID_PAYMENT_REFERENCE');
   const reference = payload.reference == null ? null : payload.reference.trim();
+  await assertWorkdayOpen(client);
   const patientLock = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR UPDATE', [payload.patientId]);
   if (patientLock.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
   if (reference !== null) {
@@ -185,7 +188,7 @@ async function recordPatientPayment({ client, actor, payload }) {
   return { entityId: id, patientId: payload.patientId, amountRial: amount, allocatedRial: allocatedTotal.toString(), creditRial: remaining.toString(), status: 'recorded' };
 }
 
-async function recordInsurerSettlement({ client, actor, payload }) {
+async function recordInsurerSettlement({ client, actor, payload, assertWorkdayOpen = assertCurrentWorkdayOpen }) {
   object(payload);
   if (Object.keys(payload).some((k) => !['insurerId','amountRial','method','reference','paymentDateJalali'].includes(k))) fail('UNEXPECTED_INSURER_PAYMENT_FIELD');
   if (typeof payload.insurerId !== 'string' || !UUID.test(payload.insurerId)) fail('INVALID_INSURER_ID');
@@ -198,6 +201,7 @@ async function recordInsurerSettlement({ client, actor, payload }) {
   if (payload.reference !== undefined && payload.reference !== null
     && (typeof payload.reference !== 'string' || payload.reference.trim().length < 1 || payload.reference.trim().length > 120 || /[\u0000-\u001f\u007f]/.test(payload.reference))) fail('INVALID_PAYMENT_REFERENCE');
   const reference = payload.reference == null ? null : payload.reference.trim();
+  await assertWorkdayOpen(client);
   const insurer = await client.query("SELECT id FROM dr.insurers WHERE id = $1::uuid AND status = 'active' FOR UPDATE", [payload.insurerId]);
   if (insurer.rowCount !== 1) fail('ACTIVE_INSURER_NOT_FOUND', 404);
   if (reference !== null) {
@@ -272,10 +276,10 @@ function reconcileInsurerSettlementBusinessDate(registry) {
   return registry;
 }
 
-export function registerFinanceCommands(registry) {
-  register(registry, 'finance.treatment.post', postTreatment);
-  register(registry, 'finance.patient_payment.record', recordPatientPayment);
-  register(registry, 'finance.insurer_payment.record', recordInsurerSettlement);
+export function registerFinanceCommands(registry, { assertWorkdayOpen = assertCurrentWorkdayOpen } = {}) {
+  register(registry, 'finance.treatment.post', (context) => postTreatment({ ...context, assertWorkdayOpen }));
+  register(registry, 'finance.patient_payment.record', (context) => recordPatientPayment({ ...context, assertWorkdayOpen }));
+  register(registry, 'finance.insurer_payment.record', (context) => recordInsurerSettlement({ ...context, assertWorkdayOpen }));
   reconcileInsurerSettlementBusinessDate(registry);
   return registry;
 }

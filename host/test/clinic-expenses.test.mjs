@@ -4,8 +4,9 @@ import { registerClinicExpenseCommand } from '../src/commands/clinic-expenses.mj
 import { registerClinicExpenseQuery } from '../src/queries/clinic-expenses.mjs';
 
 const actor={userId:'323e4567-e89b-12d3-a456-426614174000',displayName:'مدیر'};
+const expenseRegistry = () => registerClinicExpenseCommand(new Map(), { assertWorkdayOpen: async () => {} });
 test('expense command is individually permissioned and supports staff with grant',async()=>{
- const h=registerClinicExpenseCommand(new Map()).get('expense.create');
+ const h=expenseRegistry().get('expense.create');
  assert.equal(await h.assertScope({actor:{isManager:false}}),true);
  const calls=[];
  const result=await h.operation({client:{query:async(sql,params)=>{calls.push({sql,params});return sql.includes('SELECT id FROM dr.expenses')?{rowCount:0,rows:[]}:{rowCount:1,rows:[]};}},actor,payload:{expenseDateJalali:'1405/08/06',category:'اجاره',payee:'مالک',description:'اجاره ماهانه',amountRial:'12500000',method:'transfer',reference:'RENT-1405-08'}});
@@ -13,7 +14,7 @@ test('expense command is individually permissioned and supports staff with grant
  assert.equal(calls.at(-1).params[2],'2026-10-28');
 });
 test('expense command rejects invalid money, method and unexpected fields',async()=>{
- const h=registerClinicExpenseCommand(new Map()).get('expense.create');
+ const h=expenseRegistry().get('expense.create');
  const invoke=payload=>h.operation({client:{query:async()=>({rowCount:0,rows:[]})},actor,payload});
  await assert.rejects(()=>invoke({expenseDateJalali:'1405/08/06',category:'اجاره',description:'اجاره',amountRial:'1.5',method:'cash'}),e=>e.code==='INVALID_EXPENSE_AMOUNT');
  await assert.rejects(()=>invoke({expenseDateJalali:'1405/08/06',category:'اجاره',description:'اجاره',amountRial:'1',method:'crypto'}),e=>e.code==='INVALID_EXPENSE_PAYMENT_METHOD');

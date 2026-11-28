@@ -6,9 +6,10 @@ import { registerPatientFinanceQuery, registerInsurerReceivablesQuery } from '..
 const patientId = '123e4567-e89b-12d3-a456-426614174000';
 const treatmentId = '223e4567-e89b-12d3-a456-426614174000';
 const actorId = '323e4567-e89b-12d3-a456-426614174000';
+const financeRegistry = () => registerFinanceCommands(new Map(), { assertWorkdayOpen: async () => {} });
 
 test('finance commands register exact per-user permissions without manager-only scope', async () => {
-  const registry = registerFinanceCommands(new Map());
+  const registry = financeRegistry();
   for (const id of ['finance.treatment.post','finance.patient_payment.record','finance.insurer_payment.record']) {
     assert.equal(registry.get(id).permissionId, id);
     assert.equal(await registry.get(id).assertScope({ actor: { isManager: false } }), true);
@@ -20,7 +21,7 @@ test('finance commands register exact per-user permissions without manager-only 
 });
 
 test('treatment posting derives Mode D split from immutable tariff snapshots', async () => {
-  const registry = registerFinanceCommands(new Map());
+  const registry = financeRegistry();
   const calls = [];
   const result = await registry.get('finance.treatment.post').operation({
     actor: { userId: actorId, isManager: true },
@@ -42,7 +43,7 @@ test('treatment posting derives Mode D split from immutable tariff snapshots', a
 });
 
 test('Mode D refuses an incomplete split rather than inventing a price', async () => {
-  const registry = registerFinanceCommands(new Map());
+  const registry = financeRegistry();
   await assert.rejects(() => registry.get('finance.treatment.post').operation({
     actor: { userId: actorId, isManager: true }, payload: { treatmentId },
     client: { query: async (sql) => sql.includes('FROM dr.treatment_events')
@@ -52,7 +53,7 @@ test('Mode D refuses an incomplete split rather than inventing a price', async (
 });
 
 test('non-insurance treatment requires immutable financial inputs before posting', async () => {
-  const registry = registerFinanceCommands(new Map());
+  const registry = financeRegistry();
   await assert.rejects(() => registry.get('finance.treatment.post').operation({
     actor: { userId: actorId, isManager: true }, payload: { treatmentId },
     client: { query: async (sql) => sql.includes('FROM dr.treatment_events') ? ({ rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'A', status: 'performed', performed_service_name_snapshot: 'درمان' }] }) : sql.includes('FROM dr.patients') ? ({ rowCount: 1, rows: [{ id: patientId }] }) : ({ rowCount: 0, rows: [] }) },
@@ -60,7 +61,7 @@ test('non-insurance treatment requires immutable financial inputs before posting
 });
 
 test('patient payment allocates FIFO and preserves excess as advance credit', async () => {
-  const registry = registerFinanceCommands(new Map());
+  const registry = financeRegistry();
   const inserts = [];
   const result = await registry.get('finance.patient_payment.record').operation({
     actor: { userId: actorId, isManager: true },
@@ -93,7 +94,7 @@ test('patient finance query returns balances as exact integer Rial strings', asy
 });
 
 test('pre-existing advance credit is allocated automatically when a treatment is posted', async () => {
-  const registry = registerFinanceCommands(new Map());
+  const registry = financeRegistry();
   const allocations = [];
   const result = await registry.get('finance.treatment.post').operation({
     actor: { userId: actorId, isManager: true }, payload: { treatmentId, grossAmountRial: '500', patientShareBeforeDiscountRial: '500' },
@@ -145,7 +146,7 @@ test('insurer receivables are grouped by insurer and returned as IRR strings', a
 });
 
 test('payment metadata is normalized before being persisted', async () => {
-  const registry = registerFinanceCommands(new Map());
+  const registry = financeRegistry();
   const calls = [];
   const result = await registry.get('finance.patient_payment.record').operation({
     actor: { userId: actorId, isManager: true },
@@ -164,7 +165,7 @@ test('payment metadata is normalized before being persisted', async () => {
 });
 
 test('duplicate external payment reference is rejected for the same patient', async () => {
-  const registry = registerFinanceCommands(new Map());
+  const registry = financeRegistry();
   await assert.rejects(() => registry.get('finance.patient_payment.record').operation({
     actor: { userId: actorId, isManager: true }, payload: { patientId, amountRial: '100', method: 'card', reference: 'POS-22' },
     client: { query: async (sql) => {
@@ -177,7 +178,7 @@ test('duplicate external payment reference is rejected for the same patient', as
 
 test('insurer settlement allocates FIFO against only that insurer receivables', async () => {
   let callsForSettlementDate = null;
-  const registry = registerFinanceCommands(new Map());
+  const registry = financeRegistry();
   const allocations = [];
   const result = await registry.get('finance.insurer_payment.record').operation({
     actor: { userId: actorId, isManager: true },
@@ -202,7 +203,7 @@ test('insurer settlement allocates FIFO against only that insurer receivables', 
 
 
 test('insurer settlement requires a valid Jalali business date', async () => {
-  const command = registerFinanceCommands(new Map()).get('finance.insurer_payment.record');
+  const command = financeRegistry().get('finance.insurer_payment.record');
   await assert.rejects(command.operation({
     actor: { userId: actorId, isManager: true },
     payload: { insurerId: patientId, amountRial: '100', method: 'transfer', paymentDateJalali: '1405-13-01' },
@@ -212,7 +213,7 @@ test('insurer settlement requires a valid Jalali business date', async () => {
 
 
 test('ordinary treatment stores gross, patient discount and net patient receivable separately', async () => {
-  const registry = registerFinanceCommands(new Map());
+  const registry = financeRegistry();
   const inserts = [];
   const result = await registry.get('finance.treatment.post').operation({
     actor: { userId: actorId, isManager: true },
@@ -234,7 +235,7 @@ test('ordinary treatment stores gross, patient discount and net patient receivab
 });
 
 test('full-discount treatment records gross basis without creating a patient receivable', async () => {
-  const registry = registerFinanceCommands(new Map());
+  const registry = financeRegistry();
   const inserts = [];
   const result = await registry.get('finance.treatment.post').operation({
     actor: { userId: actorId, isManager: true },
@@ -255,7 +256,7 @@ test('full-discount treatment records gross basis without creating a patient rec
 });
 
 test('treatment financial posting rejects a discount larger than patient share', async () => {
-  const registry = registerFinanceCommands(new Map());
+  const registry = financeRegistry();
   await assert.rejects(registry.get('finance.treatment.post').operation({
     actor: { userId: actorId, isManager: true },
     payload: { treatmentId, grossAmountRial: '100', patientShareBeforeDiscountRial: '100', treatmentDiscountRial: '101', discountReason: 'invalid' },
@@ -266,7 +267,7 @@ test('treatment financial posting rejects a discount larger than patient share',
 });
 
 test('insurer settlement business date reconciliation is manager-only and append-only',async()=>{
-  const registry=registerFinanceCommands(new Map());
+  const registry=financeRegistry();
   const command=registry.get('finance.insurer_payment.date.reconcile');
   const settlementId='423e4567-e89b-12d3-a456-426614174000';
   assert.equal(await command.assertScope({actor:{isManager:true}}),true);
@@ -292,7 +293,7 @@ test('insurer settlement business date reconciliation is manager-only and append
 });
 
 test('insurer settlement date reconciliation rejects unchanged dates and malformed reasons',async()=>{
-  const registry=registerFinanceCommands(new Map());
+  const registry=financeRegistry();
   const command=registry.get('finance.insurer_payment.date.reconcile');
   const settlementId='423e4567-e89b-12d3-a456-426614174000';
   const client={query:async(sql)=>sql.includes('FROM dr.insurer_settlements')
@@ -307,7 +308,7 @@ test('insurer settlement date reconciliation rejects unchanged dates and malform
 });
 
 test('insurer settlement date cannot be changed after commission accrual has been generated',async()=>{
-  const registry=registerFinanceCommands(new Map());
+  const registry=financeRegistry();
   const command=registry.get('finance.insurer_payment.date.reconcile');
   const settlementId='423e4567-e89b-12d3-a456-426614174000';
   const client={query:async(sql)=> {
@@ -322,7 +323,7 @@ test('insurer settlement date cannot be changed after commission accrual has bee
 });
 
 test('ordinary insurer operator may reconcile only an assigned insurer settlement', async () => {
-  const registry = registerFinanceCommands(new Map());
+  const registry = financeRegistry();
   const command = registry.get('finance.insurer_payment.date.reconcile');
   const settlementId = '423e4567-e89b-12d3-a456-426614174000';
   const insurerId = '523e4567-e89b-12d3-8222-526614174000';

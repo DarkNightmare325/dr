@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
+import { assertCurrentWorkdayOpen } from './workdays.mjs';
 
 const METHODS = ['cash','card','transfer','other'];
 const MAX_RIAL = 9223372036854775807n;
@@ -18,7 +19,7 @@ function date(value) {
   if (typeof value !== 'string' || value.length > 24) fail('INVALID_EXPENSE_DATE');
   try { return normalizeJalaliDateInput(value); } catch { fail('INVALID_EXPENSE_DATE'); }
 }
-export function registerClinicExpenseCommand(registry) {
+export function registerClinicExpenseCommand(registry, { assertWorkdayOpen = assertCurrentWorkdayOpen } = {}) {
   const id = 'expense.create';
   if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Clinic expense command registry collision.');
   registry.set(id, Object.freeze({
@@ -34,6 +35,7 @@ export function registerClinicExpenseCommand(registry) {
       const amountRial=amount(payload.amountRial);
       if (!METHODS.includes(payload.method)) fail('INVALID_EXPENSE_PAYMENT_METHOD');
       const reference=payload.reference == null || payload.reference === '' ? null : text(payload.reference,1,120,'INVALID_EXPENSE_REFERENCE');
+      await assertWorkdayOpen(client);
       if (reference) {
         await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',[`expense-reference:${reference}`]);
         const duplicate=await client.query('SELECT id FROM dr.expenses WHERE payment_reference=$1 FOR UPDATE',[reference]);

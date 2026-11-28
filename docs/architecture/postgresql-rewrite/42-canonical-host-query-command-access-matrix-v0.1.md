@@ -422,3 +422,10 @@ Migration `0064_insurance_contract_and_tariff_edit_privileges.sql` adds exact ru
 - A dated exception explicitly overrides the weekly policy for one Jalali/Gregorian paired date: `closed` blocks the full day; `open` supplies its own intervals. Both changes and removal require a reason and are audited in the same Host transaction.
 - Booking and rescheduling acquire a shared transaction lock on the clinic schedule policy before reading it; a policy update takes the matching exclusive transaction lock. This prevents a booking from being validated against a stale policy while it changes.
 - Until all seven weekdays are configured, active appointment creation/rescheduling fails closed. Official calendar holidays remain informational warnings and never silently define clinic closure.
+
+
+## Authoritative workday lifecycle implementation boundary
+
+Migration `0067_workday_lifecycle.sql` implements the existing fixed Manager-only `workday.close` and `workday.reopen` operation IDs. Closing uses database-derived totals from appointments, performed treatments and their financial snapshots, patient payment entries by clinic-local creation date, insurer receipts by their explicit Jalali business date, expenses and inventory movements. The API accepts no client-supplied totals.
+
+The Host creates a date row idempotently when a new clinic-local Jalali day is first used. Daily operational writes use a shared row lock; close/reopen use an exclusive row lock. The guarded daily mutations are treatment creation, financial posting, patient payment, insurer remittance, expense creation and inbound/outbound stock movement. Appointment management, catalogue metadata, payroll and retrospective settlement-date corrections are not globally blocked by this policy. Close snapshots and state events cannot be updated/deleted by Runtime.
