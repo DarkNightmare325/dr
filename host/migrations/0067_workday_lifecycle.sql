@@ -1,7 +1,7 @@
 -- Authoritative clinic-local workday state, append-only transition history and typed close snapshots.
 INSERT INTO dr.permission_catalogue (permission_id, description, assignable, catalogue_version)
 VALUES
-  ('workday.current.view', 'مشاهدهٔ وضعیت روز کاری و آخرین جمع‌بندی — View current clinic-local workday state and latest close snapshot.', FALSE, 'v1.0'),
+  ('workday.date.view', 'مشاهدهٔ وضعیت روز کاری و آخرین جمع‌بندی — View current clinic-local workday state and latest close snapshot.', FALSE, 'v1.0'),
   ('workday.close', 'بستن روز کاری و ثبت جمع‌بندی قطعی — Close the current clinic-local workday and capture authoritative totals.', FALSE, 'v1.0'),
   ('workday.reopen', 'بازگشایی روز کاری بسته‌شده با علت — Reopen the current clinic-local workday with a mandatory reason.', FALSE, 'v1.0')
 ON CONFLICT (permission_id) DO UPDATE SET assignable = FALSE;

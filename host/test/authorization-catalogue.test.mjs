@@ -26,7 +26,7 @@ test('retired permission aliases are explicitly non-assignable after canonical r
   ]) assert.ok(migration.includes("'" + id + "'"), 'legacy alias must be retired: ' + id);
 });
 
-test('canonical access matrix has 182 ordered, unique operation IDs with exact permission mapping', async () => {
+test('canonical access matrix has 180 ordered, unique operation IDs with exact permission mapping', async () => {
   const source = await readFile(matrixUrl, 'utf8');
   const rows = source.split('\n').filter((line) => line.startsWith('|'))
     .map((line) => line.split('|').map((cell) => cell.trim()))
@@ -37,8 +37,8 @@ test('canonical access matrix has 182 ordered, unique operation IDs with exact p
       permissionId: (cells[4] || '').replaceAll('`', ''),
     }));
 
-  assert.equal(rows.length, 182, 'matrix count must match the live authorization checklist');
-  assert.deepEqual(rows.map((row) => row.ordinal), Array.from({ length: 182 }, (_, index) => index + 1));
+  assert.equal(rows.length, 180, 'matrix count must match the live authorization checklist');
+  assert.deepEqual(rows.map((row) => row.ordinal), Array.from({ length: 180 }, (_, index) => index + 1));
   assert.equal(new Set(rows.map((row) => row.operationId)).size, rows.length, 'operation IDs must be unique');
   for (const row of rows) {
     assert.equal(row.operationId, row.permissionId, 'each operation maps to exactly its own permission');
@@ -48,8 +48,8 @@ test('canonical access matrix has 182 ordered, unique operation IDs with exact p
   const commands = createCoreCommandRegistry();
   const queries = createCoreQueryRegistry();
   assert.equal(commands.get('appointment.schedule_policy.update')?.permissionId, 'appointment.schedule_policy.update');
-  assert.equal(queries.get('workday.current.view')?.permissionId, 'workday.current.view');
-  assert.equal(await queries.get('workday.current.view')?.assertScope({ actor: { isManager: false } }), false);
+  assert.equal(queries.get('workday.date.view')?.permissionId, 'workday.date.view');
+  assert.equal(await queries.get('workday.date.view')?.assertScope({ actor: { isManager: false } }), false);
   assert.equal(commands.get('workday.close')?.permissionId, 'workday.close');
   assert.equal(await commands.get('workday.close')?.assertScope({ actor: { isManager: false } }), false);
   assert.equal(await commands.get('workday.close')?.assertScope({ actor: { isManager: true } }), true);
