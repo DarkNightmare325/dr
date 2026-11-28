@@ -49,7 +49,7 @@ test('provisions separate migrator, runtime and read-only backup roles', async (
 test('updates existing roles without elevating Runtime or granting backup role membership', async () => {
   const fake = fakeAdminPool(new Set(['dr_host_migrator', 'dr_host_runtime', 'dr_host_backup']));
   await provisionDisposableRoles(fake.pool, 'dr_host_test', passwords);
-  assert.equal(fake.statements.filter((item) => item.sql.startsWith('ALTER ROLE')).length, 3);
+  assert.equal(fake.statements.filter((item) => /^ALTER ROLE dr_host_(?:migrator|runtime|backup) WITH LOGIN PASSWORD/.test(item.sql)).length, 3);
   assert.equal(fake.statements.some((item) => item.sql.startsWith('REVOKE ') && item.sql.includes(' FROM dr_host_backup')), true);
   assert.equal(fake.statements.some((item) => /SUPERUSER|CREATEDB|CREATEROLE/.test(item.sql) && !item.sql.includes('NOSUPERUSER NOCREATEDB NOCREATEROLE')), false);
 });
