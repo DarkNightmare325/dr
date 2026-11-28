@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatRialInputPreservingInvalid, generateJalaliMonthDays, getOfficialHoliday, getJalaliDayOfWeek, jalaliToGregorian, maskIranianNationalId, parseRialInput, toEnglishDigits } from './jalali';
+import { formatRialInputPreservingInvalid, generateJalaliMonthDays, getOfficialHoliday, getJalaliDayOfWeek, jalaliToGregorian, maskIranianNationalId, millisecondsUntilNextCalendarDay, parseRialInput, toEnglishDigits } from './jalali';
 
 test('20 Aban 1405 is Wednesday and maps to 11 November 2026', () => {
   assert.deepEqual(jalaliToGregorian(1405, 8, 20), [2026, 11, 11]);
@@ -13,6 +13,27 @@ test('Jalali conversion round-trips known Nowruz and year-end dates', () => {
   assert.deepEqual(jalaliToGregorian(1405, 11, 1), [2027, 1, 21]);
   assert.deepEqual(jalaliToGregorian(1405, 12, 1), [2027, 2, 20]);
   assert.deepEqual(jalaliToGregorian(1405, 12, 29), [2027, 3, 20]);
+});
+
+
+test('daily workday rollover is scheduled for Tehran midnight, not by minute polling', () => {
+  assert.equal(millisecondsUntilNextCalendarDay(new Date('2026-11-12T20:29:00.000Z')), 60_000);
+  assert.equal(millisecondsUntilNextCalendarDay(new Date('2026-11-12T20:30:01.000Z')), 86_399_000);
+});
+
+test('calendar boundary calculation follows daylight-saving offset transitions', () => {
+  assert.equal(
+    millisecondsUntilNextCalendarDay(new Date('2026-03-08T06:59:30.000Z'), 'America/New_York'),
+    21 * 60 * 60 * 1000 + 30 * 1000,
+  );
+});
+
+test('calendar boundary calculation rejects invalid dates and timezones', () => {
+  assert.throws(() => millisecondsUntilNextCalendarDay(new Date(Number.NaN)), /valid current Date/);
+  assert.throws(
+    () => millisecondsUntilNextCalendarDay(new Date('2026-11-12T20:29:00.000Z'), 'Invalid/Timezone'),
+    /time zone|timezone/i,
+  );
 });
 
 test('normalizes Persian and Arabic-Indic digits', () => {

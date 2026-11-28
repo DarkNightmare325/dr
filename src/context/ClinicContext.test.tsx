@@ -99,6 +99,42 @@ test('organization installment dues query patients after the clinic recovery gat
   assert.equal(result[0].patientCount, 1);
 });
 
+
+test('organization installment dues resolve each unique patient once across multiple plans', () => {
+  let patientLookups = 0;
+  const plans = ['plan-a', 'plan-b', 'plan-c'].map((id, index) => ({
+    id,
+    fileNumber: 44,
+    status: 'active',
+    installments: [{
+      id: 'installment-' + index,
+      status: 'pending',
+      amount: 1000 + index,
+      paidAmount: 0,
+      dueDateJalali: '1405/09/05',
+      installmentIndex: index + 1,
+    }],
+  })) as any;
+  const rows = buildOrganizationInstallmentDues(plans, (fileNumber) => {
+    patientLookups += 1;
+    assert.equal(fileNumber, 44);
+    return {
+      id: 'patient-44',
+      fileNumber: 44,
+      firstName: 'Test',
+      lastName: 'Patient',
+      nationalId: '1234567891',
+      mobile: '',
+      phone: '',
+      organizationName: 'Organization',
+    } as any;
+  }, true);
+  assert.equal(patientLookups, 1);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].installmentCount, 3);
+  assert.equal(rows[0].patientCount, 1);
+});
+
 test('SQLite-derived referral usage takes precedence over the truncated renderer cache', () => {
   assert.equal(resolveReferralInsuranceUsage(125000, 450000), 125000);
   assert.equal(resolveReferralInsuranceUsage(0, 450000), 0);

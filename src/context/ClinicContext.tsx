@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import permissionRegistry from '../../shared/permission-registry.json';
 import permissionPolicy from '../../shared/permission-policy.json';
 import {
@@ -34,7 +34,7 @@ import {
   WorkDay,
   ToothNumberDisplay,
 } from '../types';
-import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword, needsPasswordRehash, jalaliToGregorian } from '../utils/jalali';
+import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCurrentJalaliDate, getCurrentTehranTime, millisecondsUntilNextCalendarDay, hashPassword, verifyPassword, needsPasswordRehash, jalaliToGregorian } from '../utils/jalali';
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { getNextPatientFileNumber } from '../utils/financialValidation';
 import { getWorkDayForCurrentDate, isWorkDayOpenForDate } from '../utils/workDay';
@@ -513,9 +513,17 @@ export function buildOrganizationInstallmentDues(
   // renderer has passed the mandatory clinic-recovery enrollment gate.
   if (!canRead) return [];
 
+  const patientByFileNumber = new Map<number, Patient | null>();
+  const getCachedPatient = (fileNumber: number): Patient | null => {
+    if (!patientByFileNumber.has(fileNumber)) {
+      patientByFileNumber.set(fileNumber, getPatientByFileNumber(fileNumber));
+    }
+    return patientByFileNumber.get(fileNumber) ?? null;
+  };
+
   const rows = installmentPlans.flatMap((plan) => {
     if (plan.status === 'voided') return [];
-    const patient = getPatientByFileNumber(plan.fileNumber);
+    const patient = getCachedPatient(plan.fileNumber);
     if (!patient?.organizationName?.trim()) return [];
     return plan.installments
       .filter((item) => item.status !== 'paid' && item.amount > item.paidAmount)
@@ -1126,28 +1134,49 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage<WorkDay>('workday', { dateJalali: getCurrentJalaliDate(), isOpen: true, openedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`, snapshot: { appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } }));
   const currentDate = getCurrentJalaliDate();
   const isCurrentWorkDayOpen = isWorkDayOpenForDate(workDay, currentDate);
-  const organizationInstallmentDues = buildOrganizationInstallmentDues(
-    installmentPlans,
-    getPatientByFileNumber,
-    canExposeClinicData && canViewAllInstallments(currentUser),
+  const canReadOrganizationInstallmentDues = canExposeClinicData && canViewAllInstallments(currentUser);
+  const organizationInstallmentDues = useMemo(
+    () => buildOrganizationInstallmentDues(
+      installmentPlans,
+      getPatientByFileNumber,
+      canReadOrganizationInstallmentDues,
+    ),
+    [installmentPlans, getPatientByFileNumber, canReadOrganizationInstallmentDues],
   );
 
   // A closed workday must never block operations on a later Jalali date.
-  // Reconcile after login, on focus/visibility changes, and periodically while the app stays open.
+  // Reconcile on focus/visibility changes and once at Tehran midnight; avoid
+  // waking the renderer every minute while the clinic application is idle.
   useEffect(() => {
     if (!canExposeClinicData) return;
+    let midnightTimer: number | null = null;
     const reconcileWorkDay = () => {
       const today = getCurrentJalaliDate();
       setWorkDay((previous) => getWorkDayForCurrentDate(previous, today, getCurrentTehranTime()));
     };
+    const scheduleNextMidnight = () => {
+      if (midnightTimer !== null) window.clearTimeout(midnightTimer);
+      const delay = millisecondsUntilNextCalendarDay(new Date(), 'Asia/Tehran');
+      midnightTimer = window.setTimeout(() => {
+        midnightTimer = null;
+        reconcileWorkDay();
+        scheduleNextMidnight();
+      }, delay);
+    };
+    const reconcileAndReschedule = () => {
+      reconcileWorkDay();
+      scheduleNextMidnight();
+    };
+
     reconcileWorkDay();
-    const intervalId = window.setInterval(reconcileWorkDay, 60_000);
-    window.addEventListener('focus', reconcileWorkDay);
-    document.addEventListener('visibilitychange', reconcileWorkDay);
+    scheduleNextMidnight();
+    window.addEventListener('focus', reconcileAndReschedule);
+    document.addEventListener('visibilitychange', reconcileAndReschedule);
     return () => {
-      window.clearInterval(intervalId);
-      window.removeEventListener('focus', reconcileWorkDay);
-      document.removeEventListener('visibilitychange', reconcileWorkDay);
+      if (midnightTimer !== null) window.clearTimeout(midnightTimer);
+      midnightTimer = null;
+      window.removeEventListener('focus', reconcileAndReschedule);
+      document.removeEventListener('visibilitychange', reconcileAndReschedule);
     };
   }, [canExposeClinicData]);
 

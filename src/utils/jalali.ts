@@ -341,6 +341,81 @@ export function getCurrentJalaliDate(): string {
   return toPersianDigits(`${values.year}/${values.month.padStart(2, '0')}/${values.day.padStart(2, '0')}`);
 }
 
+const CALENDAR_BOUNDARY_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+
+function getCalendarBoundaryParts(date: Date, timeZone: string): Record<string, number> {
+  let formatter = CALENDAR_BOUNDARY_FORMATTERS.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    });
+    CALENDAR_BOUNDARY_FORMATTERS.set(timeZone, formatter);
+  }
+  return Object.fromEntries(
+    formatter.formatToParts(date)
+      .filter((part) => part.type !== 'literal')
+      .map((part) => [part.type, Number(part.value)] as [string, number]),
+  );
+}
+
+/**
+ * Milliseconds until the next midnight in an IANA timezone.
+ * Resolve the target UTC offset iteratively so DST transitions do not cause
+ * early/late maintenance runs or a fixed-24-hour drift.
+ */
+export function millisecondsUntilNextCalendarDay(
+  now: Date = new Date(),
+  timeZone = 'Asia/Tehran',
+): number {
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
+    throw new TypeError('A valid current Date is required.');
+  }
+  if (typeof timeZone !== 'string' || timeZone.trim() === '') {
+    throw new TypeError('An IANA timezone is required.');
+  }
+
+  const current = getCalendarBoundaryParts(now, timeZone);
+  const nextLocalMidnightAsUtc = Date.UTC(
+    current.year,
+    current.month - 1,
+    current.day + 1,
+  );
+
+  const offsetAt = (instantMs: number): number => {
+    const instant = new Date(instantMs);
+    const parts = getCalendarBoundaryParts(instant, timeZone);
+    const localAsUtc = Date.UTC(
+      parts.year,
+      parts.month - 1,
+      parts.day,
+      parts.hour,
+      parts.minute,
+      parts.second,
+    );
+    return localAsUtc - Math.floor(instantMs / 1000) * 1000;
+  };
+
+  let targetInstant = nextLocalMidnightAsUtc - offsetAt(now.getTime());
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const adjusted = nextLocalMidnightAsUtc - offsetAt(targetInstant);
+    if (adjusted === targetInstant) break;
+    targetInstant = adjusted;
+  }
+
+  const delay = targetInstant - now.getTime();
+  if (!Number.isFinite(delay) || delay <= 0) {
+    throw new RangeError('Could not resolve the next calendar-day boundary.');
+  }
+  return Math.ceil(delay);
+}
+
 /** Current Tehran-local time in Persian digits (HH:mm). */
 export function getCurrentTehranTime(): string {
   return new Intl.DateTimeFormat('fa-IR', {
