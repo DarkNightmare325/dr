@@ -381,3 +381,32 @@ test('appointment create checks its Jalali business date before other writes', a
   }), guardError);
   assert.deepEqual(dates, [['1405-01-02']]);
 });
+
+
+test('appointment rescheduling guards both the original and selected Jalali dates', async () => {
+  const dates = [];
+  const guardError = new Error('GUARD_REACHED');
+  const command = registerAppointmentCommands(new Map(), {
+    assertWorkdaysOpenOrFuture: async (_client, options) => {
+      dates.push(options.datesJalali);
+      throw guardError;
+    },
+  }).get('appointment.edit');
+  await assert.rejects(command.operation({
+    client: { query: async (sql) => {
+      if (String(sql).includes('FROM dr.appointments WHERE id')) {
+        return { rowCount: 1, rows: [{
+          id: appointmentId, patient_id: null, doctor_staff_id: doctorId,
+          date_jalali: '1405-01-01', date_gregorian: '2026-03-21',
+          start_time: '09:30:00', duration_minutes: 30, status: 'scheduled',
+          archived_at_utc: null, prospect_name_snapshot: 'مراجع', prospect_phone_snapshot: '09120000000',
+          follow_up_text: null, reason: null, estimated_amount_rial: null,
+        }] };
+      }
+      throw new Error('Unexpected SQL before workday guard: ' + sql);
+    } },
+    actor: manager,
+    payload: { appointmentId, appointmentDateJalali: '1405-01-02' },
+  }), guardError);
+  assert.deepEqual(dates, [['1405-01-01', '1405-01-02']]);
+});
