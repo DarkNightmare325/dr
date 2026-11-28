@@ -231,5 +231,5 @@ test('explicit full-register permission returns clinic-wide rows without inferri
   });
   assert.equal(result.items.length, 1);
   assert.equal(params[2], true);
-  assert.ok(sql.includes('WHERE ($3::boolean OR EXISTS'));
+  assert.ok(sql.includes('AND ($3::boolean OR EXISTS'));
 });
