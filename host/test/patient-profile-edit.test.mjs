@@ -60,6 +60,28 @@ test('edit rejects malformed target and maps duplicate national identity to conf
   );
 });
 
+test('patient edit preserves unchanged inactive historical choices and rejects a new inactive choice', async () => {
+  const calls = [];
+  const client = { query: async (sql, params = []) => {
+    const query = String(sql);
+    calls.push({ query, params });
+    if (query.startsWith('SELECT education, marital_status, acquaintance')) {
+      return { rowCount: 1, rows: [{ education: 'تحصیلات قدیمی', marital_status: 'وضعیت قدیمی', acquaintance: null }] };
+    }
+    if (query.includes('patient_profile_options')) return { rowCount: 0, rows: [] };
+    if (query.startsWith('UPDATE dr.patients')) return { rowCount: 1, rows: [{
+      patient_id: patientId, file_number: '8', first_name: 'آزاده', last_name: 'نمونه', national_id: '0012345678',
+    }] };
+    throw new Error('Unexpected SQL: ' + query);
+  } };
+  await editPatientProfile({ client, actor: { isManager: true }, payload: { patientId, education: 'تحصیلات قدیمی' } });
+  assert.equal(calls.some((call) => call.query.includes('patient_profile_options')), false);
+  calls.length = 0;
+  await assert.rejects(editPatientProfile({ client, actor: { isManager: true },
+    payload: { patientId, education: 'گزینهٔ غیرفعال جدید' } }), (error) => error.code === 'INVALID_EDUCATION');
+  assert.equal(calls.some((call) => call.query.startsWith('UPDATE dr.patients')), false);
+});
+
 test('missing patient produces a not-found response', async () => {
   await assert.rejects(
     editPatientProfile({

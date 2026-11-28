@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { normalizeSearch, validateCreateRequest, validatePatientIdentifier, validatePatientEditRequest, validateEnrollmentRequest, validateEnrollmentChallenge, validateAppointmentRequest, validateAppointmentSchedulePolicyRequest, validateWorkdayRequest } = require('./host-preview-contract.cjs');
+const { normalizeSearch, validateCreateRequest, validatePatientIdentifier, validatePatientEditRequest, validateEnrollmentRequest, validateEnrollmentChallenge, validateAppointmentRequest, validateAppointmentSchedulePolicyRequest, validateWorkdayRequest, validatePatientFormOptionAddRequest, validatePatientFormOptionsEditRequest } = require('./host-preview-contract.cjs');
 
 const HOST_URL = 'https://127.0.0.1:48321';
 let mainWindow = null;
@@ -419,6 +419,47 @@ ipcMain.handle('dr-host-preview:edit-patient', reply(async (idempotencyKey, pati
   return client.command('patient.profile.edit', request);
 }));
 
+
+ipcMain.handle('dr-host-preview:patient-form-options-view', reply(async () => {
+  const client = await requireSession();
+  const result = await client.query('patient.form_options.view', {
+    criteria: {}, page: { limit: 10, cursor: null },
+  });
+  const expected = ['education', 'maritalStatus', 'acquaintance'];
+  if (!Array.isArray(result.items) || result.items.length !== 3
+    || expected.some((set, index) => result.items[index]?.optionSet !== set
+      || !Array.isArray(result.items[index]?.options)
+      || result.items[index].options.length > 30
+      || result.items[index].options.some((option) =>
+        !option || typeof option.value !== 'string' || !Number.isInteger(option.sortOrder)))) {
+    const error = new Error('INVALID_HOST_RESPONSE');
+    error.code = 'INVALID_HOST_RESPONSE';
+    throw error;
+  }
+  return { items: result.items };
+}));
+
+ipcMain.handle('dr-host-preview:patient-form-option-add', reply(async (idempotencyKey, payload) => {
+  const request = validatePatientFormOptionAddRequest(idempotencyKey, payload);
+  const client = await requireSession();
+  if (activeSession?.isManager !== true) {
+    const error = new Error('MANAGER_REQUIRED');
+    error.code = 'MANAGER_REQUIRED';
+    throw error;
+  }
+  return client.command('clinic.options.add', request);
+}));
+
+ipcMain.handle('dr-host-preview:patient-form-options-edit', reply(async (idempotencyKey, payload) => {
+  const request = validatePatientFormOptionsEditRequest(idempotencyKey, payload);
+  const client = await requireSession();
+  if (activeSession?.isManager !== true) {
+    const error = new Error('MANAGER_REQUIRED');
+    error.code = 'MANAGER_REQUIRED';
+    throw error;
+  }
+  return client.command('clinic.options.edit', request);
+}));
 
 ipcMain.handle('dr-host-preview:appointment-doctors', reply(async () => {
   const client = await requireSession();

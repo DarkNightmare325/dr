@@ -350,6 +350,58 @@ function validatePatientEditRequest(idempotencyKey, patientId, payload) {
   });
 }
 
+function validatePatientFormOptionAddRequest(idempotencyKey, payload) {
+  if (typeof idempotencyKey !== 'string' || !UUID_PATTERN.test(idempotencyKey)) {
+    throw errorWithCode('INVALID_IDEMPOTENCY_KEY');
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)
+    || Object.getPrototypeOf(payload) !== Object.prototype
+    || Object.keys(payload).sort().join(',') !== 'optionSet,value') {
+    throw errorWithCode('INVALID_PATIENT_FORM_OPTION_PAYLOAD');
+  }
+  const limits = { education: 120, maritalStatus: 80, acquaintance: 200 };
+  if (!Object.hasOwn(limits, payload.optionSet)) throw errorWithCode('INVALID_PATIENT_OPTION_SET');
+  if (typeof payload.value !== 'string') throw errorWithCode('INVALID_PATIENT_FORM_OPTION_VALUE');
+  const value = payload.value.normalize('NFC').trim();
+  if (value.length < 1 || value.length > limits[payload.optionSet] || /[\u0000-\u001f\u007f]/.test(value)) {
+    throw errorWithCode('INVALID_' + payload.optionSet.replace(/[A-Z]/g, (letter) => '_' + letter).toUpperCase());
+  }
+  return Object.freeze({ idempotencyKey, payload: Object.freeze({ optionSet: payload.optionSet, value }) });
+}
+
+function validatePatientFormOptionsEditRequest(idempotencyKey, payload) {
+  if (typeof idempotencyKey !== 'string' || !UUID_PATTERN.test(idempotencyKey)) {
+    throw errorWithCode('INVALID_IDEMPOTENCY_KEY');
+  }
+  const keys = ['education', 'maritalStatus', 'acquaintance'];
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)
+    || Object.getPrototypeOf(payload) !== Object.prototype
+    || Object.keys(payload).sort().join(',') !== [...keys].sort().join(',')) {
+    throw errorWithCode('INVALID_PATIENT_FORM_OPTIONS_PAYLOAD');
+  }
+  const limits = { education: 120, maritalStatus: 80, acquaintance: 200 };
+  const normalized = {};
+  for (const key of keys) {
+    if (!Array.isArray(payload[key]) || payload[key].length > 30) {
+      throw errorWithCode('INVALID_PATIENT_FORM_OPTIONS_LIST');
+    }
+    const seen = new Set();
+    normalized[key] = payload[key].map((raw) => {
+      if (typeof raw !== 'string') throw errorWithCode('INVALID_PATIENT_FORM_OPTION_VALUE');
+      const value = raw.normalize('NFC').trim();
+      if (value.length < 1 || value.length > limits[key] || /[\u0000-\u001f\u007f]/.test(value)) {
+        throw errorWithCode('INVALID_' + key.replace(/[A-Z]/g, (letter) => '_' + letter).toUpperCase());
+      }
+      const duplicateKey = value.toLowerCase();
+      if (seen.has(duplicateKey)) throw errorWithCode('DUPLICATE_PATIENT_FORM_OPTION');
+      seen.add(duplicateKey);
+      return value;
+    });
+    Object.freeze(normalized[key]);
+  }
+  return Object.freeze({ idempotencyKey, payload: Object.freeze(normalized) });
+}
+
 function validateWorkdayRequest(commandId, idempotencyKey, payload) {
   if (!['workday.close', 'workday.reopen'].includes(commandId)) throw errorWithCode('INVALID_WORKDAY_COMMAND');
   if (typeof idempotencyKey !== 'string' || !UUID_PATTERN.test(idempotencyKey)) {
@@ -370,4 +422,4 @@ function validateWorkdayRequest(commandId, idempotencyKey, payload) {
   return Object.freeze({ idempotencyKey, payload: Object.freeze({ dateJalali, reason }) });
 }
 
-module.exports={normalizeSearch,validateCreateRequest,validatePatientIdentifier,validatePatientEditRequest,validateEnrollmentRequest,validateEnrollmentChallenge,validateAppointmentRequest,validateAppointmentSchedulePolicyRequest,validateWorkdayRequest};
+module.exports={normalizeSearch,validateCreateRequest,validatePatientIdentifier,validatePatientEditRequest,validateEnrollmentRequest,validateEnrollmentChallenge,validateAppointmentRequest,validateAppointmentSchedulePolicyRequest,validateWorkdayRequest,validatePatientFormOptionAddRequest,validatePatientFormOptionsEditRequest};

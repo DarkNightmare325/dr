@@ -8,6 +8,7 @@ This is a separate, installable desktop preview for the PostgreSQL Host branch. 
 - Patient directory search with Host-side resource scoping and cursor-based paging.
 - Patient demographic profile viewing and editing through separately permission-checked Host query/command routes with patient resource-scope enforcement.
 - First-slice patient creation, including the server-generated file number and Jalali registration date.
+- Patient form dropdowns for education, marital status and acquaintance are loaded from PostgreSQL; the Manager can add, reorder, reactivate or deactivate values, while inactive historical values remain preserved.
 - Appointment schedule search with bounded Jalali ranges, doctor/status filters and keyset paging.
 - Appointment create/edit/status/follow-up/cancel flows, prospect bookings and linking a prospect to a patient; Host-side scope, conflict and event-history checks remain authoritative.
 - Duplicate national-ID handling and transaction/audit/idempotency behavior already covered by the PostgreSQL integration suite.
@@ -21,6 +22,7 @@ Treatments, insurance, accounting, inventory, payroll, backup/restore UI, LAN en
 - Host service listens only on 127.0.0.1:48321 and uses the restricted dr_host_runtime database role.
 - Existing SQLite application, its database and installed release are not changed.
 - Patient creation is governed by the exact assignable `patient.profile.create` permission; primary-doctor assignment is additionally checked against the actor's doctor resource scope.
+- Patient dropdown lookup requires `patient.form_options.view`; new receptionist/doctor/assistant presets include this read permission. Existing accounts must be granted it explicitly by a Manager. `clinic.options.add` and `clinic.options.edit` are fixed Manager-only commands, and removed option values are retained for existing patient records.
 - Use synthetic data only. Do not enter real patient information into the preview database.
 
 ## Prerequisites

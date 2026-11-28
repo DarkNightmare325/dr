@@ -1,6 +1,7 @@
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
 import { hasPatientResourceScope, hasDoctorResourceScope } from '../security/resource-scope.mjs';
+import { assertPatientProfileOptionValues } from '../patient-profile-option-validation.mjs';
 
 const COMMAND_ID = 'patient.profile.edit';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -83,6 +84,19 @@ export async function editPatientProfile({ client, actor, payload }) {
   if (typeof patientId !== 'string' || !UUID_PATTERN.test(patientId)) fail('INVALID_PATIENT_ID');
   if (!(await hasPatientResourceScope(client, actor, patientId))) fail('RESOURCE_SCOPE_DENIED', 403);
   const values = normalizePatientEditPayload(profileChanges);
+  const optionFields = ['education', 'marital_status', 'acquaintance'];
+  if (optionFields.some((field) => Object.hasOwn(values, field) && values[field] !== null)) {
+    const current = await client.query(
+      'SELECT education, marital_status, acquaintance FROM dr.patients WHERE id = $1::uuid FOR UPDATE',
+      [patientId],
+    );
+    if (current.rowCount !== 1) fail('PATIENT_NOT_FOUND', 404);
+    await assertPatientProfileOptionValues(client, {
+      education: values.education,
+      maritalStatus: values.marital_status,
+      acquaintance: values.acquaintance,
+    }, { currentValues: current.rows[0] });
+  }
   if (Object.hasOwn(values, 'primary_doctor_id') && values.primary_doctor_id !== null
     && !(await hasDoctorResourceScope(client, actor, values.primary_doctor_id))) fail('RESOURCE_SCOPE_DENIED', 403);
   const entries = Object.entries(values);

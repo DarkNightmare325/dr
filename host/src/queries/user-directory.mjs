@@ -1,6 +1,7 @@
 import { QueryAuthorizationError } from '../security/query-authorization.mjs';
 import { registerPatientDirectoryQuery } from './patient-directory.mjs';
 import { registerPatientProfileQuery } from './patient-profile.mjs';
+import { registerPatientFormOptionsQuery } from './patient-form-options.mjs';
 import { registerPatientMedicalHistoryQuery } from './patient-medical-history.mjs';
 import { registerPatientDentalChartQuery } from './patient-dental-chart.mjs';
 import { registerTreatmentPatientHistoryQuery } from './treatment-patient-history.mjs';
@@ -121,6 +122,7 @@ export function createCoreQueryRegistry() {
   }));
   registerPatientDirectoryQuery(registry);
   registerPatientProfileQuery(registry);
+  registerPatientFormOptionsQuery(registry);
   registerPatientMedicalHistoryQuery(registry);
   registerPatientDentalChartQuery(registry);
   registerTreatmentPatientHistoryQuery(registry);

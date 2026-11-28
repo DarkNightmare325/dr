@@ -204,6 +204,34 @@
         </div>
       </section>
 
+      <section id="patient-form-options-panel" class="panel" hidden>
+        <div class="section-heading">
+          <div>
+            <h2>تنظیم گزینه‌های فرم پرونده</h2>
+            <p>هر گزینه را در یک خط بنویسید. حذف از فهرست فقط آن را غیرفعال می‌کند؛ مقدار پرونده‌های قدیمی حفظ می‌شود.</p>
+          </div>
+          <span class="small-pill">فقط مدیر اصلی</span>
+        </div>
+        <div class="form-grid">
+          <label>تحصیلات<textarea id="patient-options-education" rows="6" maxlength="4000"></textarea></label>
+          <label>وضعیت تأهل<textarea id="patient-options-marital" rows="6" maxlength="4000"></textarea></label>
+          <label>نحوه آشنایی<textarea id="patient-options-acquaintance" rows="6" maxlength="4000"></textarea></label>
+        </div>
+        <div class="form-grid">
+          <label>دسته گزینه جدید
+            <select id="patient-option-set">
+              <option value="education">تحصیلات</option>
+              <option value="maritalStatus">وضعیت تأهل</option>
+              <option value="acquaintance">نحوه آشنایی</option>
+            </select>
+          </label>
+          <label>عنوان گزینه جدید<input id="patient-option-value" maxlength="200"></label>
+          <button id="patient-option-add-button" class="secondary" type="button">افزودن گزینه</button>
+          <button id="patient-form-options-save" class="primary" type="button">ذخیرهٔ کامل فهرست‌ها</button>
+        </div>
+        <div id="patient-form-options-message" class="message" role="status"></div>
+      </section>
+
       <section class="panel appointments-panel">
         <div class="section-heading">
           <div><h2>مدیریت نوبت‌ها</h2><p>برنامهٔ شمسی، انتخاب پزشک و پرونده، ثبت و ویرایش و پیگیری نوبت‌ها</p></div>
@@ -304,28 +332,13 @@
                 <label>محل کار / سازمان<input id="patient-edit-organization" maxlength="160"></label>
                 <label>شغل<input id="patient-edit-job" maxlength="160"></label>
                 <label>تحصیلات
-                  <select id="patient-edit-education">
-                    <option value="">ثبت نشده</option><option value="زیر دیپلم">زیر دیپلم</option>
-                    <option value="دیپلم">دیپلم</option><option value="کاردانی">کاردانی</option>
-                    <option value="کارشناسی">کارشناسی</option><option value="کارشناسی ارشد">کارشناسی ارشد</option>
-                    <option value="دکتری">دکتری</option>
-                  </select>
+                  <select id="patient-edit-education"><option value="">ثبت نشده</option></select>
                 </label>
                 <label>وضعیت تأهل
-                  <select id="patient-edit-marital">
-                    <option value="">ثبت نشده</option><option value="مجرد">مجرد</option>
-                    <option value="متأهل">متأهل</option><option value="مطلقه">مطلقه</option>
-                    <option value="همسر فوت‌شده">همسر فوت‌شده</option>
-                  </select>
+                  <select id="patient-edit-marital"><option value="">ثبت نشده</option></select>
                 </label>
                 <label>نحوه آشنایی
-                  <select id="patient-edit-acquaintance">
-                    <option value="">ثبت نشده</option><option value="معرفی بیمار">معرفی بیمار</option>
-                    <option value="جست‌وجوی اینترنتی">جست‌وجوی اینترنتی</option>
-                    <option value="شبکه‌های اجتماعی">شبکه‌های اجتماعی</option>
-                    <option value="تبلیغات">تبلیغات</option><option value="مراجعه حضوری">مراجعه حضوری</option>
-                    <option value="سایر">سایر</option>
-                  </select>
+                  <select id="patient-edit-acquaintance"><option value="">ثبت نشده</option></select>
                 </label>
                 <label>معرف / نام معرف<input id="patient-edit-referrer" maxlength="200"></label>
                 <label>پزشک اصلی پرونده<select id="patient-edit-primary-doctor"><option value="">بدون پزشک اصلی</option></select></label>
@@ -364,28 +377,13 @@
               <label>محل کار / سازمان<input id="organization-name" maxlength="160"></label>
               <label>شغل<input id="job" maxlength="160"></label>
               <label>تحصیلات
-                <select id="education">
-                  <option value="">ثبت نشده</option><option value="زیر دیپلم">زیر دیپلم</option>
-                  <option value="دیپلم">دیپلم</option><option value="کاردانی">کاردانی</option>
-                  <option value="کارشناسی">کارشناسی</option><option value="کارشناسی ارشد">کارشناسی ارشد</option>
-                  <option value="دکتری">دکتری</option>
-                </select>
+                <select id="education"><option value="">ثبت نشده</option></select>
               </label>
               <label>وضعیت تأهل
-                <select id="marital-status">
-                  <option value="">ثبت نشده</option><option value="مجرد">مجرد</option>
-                  <option value="متأهل">متأهل</option><option value="مطلقه">مطلقه</option>
-                  <option value="همسر فوت‌شده">همسر فوت‌شده</option>
-                </select>
+                <select id="marital-status"><option value="">ثبت نشده</option></select>
               </label>
               <label>نحوه آشنایی
-                <select id="acquaintance">
-                  <option value="">ثبت نشده</option><option value="معرفی بیمار">معرفی بیمار</option>
-                  <option value="جست‌وجوی اینترنتی">جست‌وجوی اینترنتی</option>
-                  <option value="شبکه‌های اجتماعی">شبکه‌های اجتماعی</option>
-                  <option value="تبلیغات">تبلیغات</option><option value="مراجعه حضوری">مراجعه حضوری</option>
-                  <option value="سایر">سایر</option>
-                </select>
+                <select id="acquaintance"><option value="">ثبت نشده</option></select>
               </label>
               <label>معرف / نام معرف<input id="referrer" maxlength="200"></label>
               <label>پزشک اصلی پرونده<select id="primary-doctor"><option value="">بدون پزشک اصلی</option></select></label>
@@ -395,6 +393,7 @@
             <button id="create-button" class="primary" type="submit">ثبت پرونده در PostgreSQL</button>
           </form>
           <div id="create-message" class="message" role="status"></div>
+          <p id="patient-form-options-status" class="hint" role="status">گزینه‌های فرم پس از ورود از Host دریافت می‌شوند؛ مجوز مشاهدهٔ آن‌ها مستقل است.</p>
           <p class="hint">شماره پرونده و تاریخ ثبت را سرور تولید می‌کند. ثبت بیمار، Audit و Idempotency در یک تراکنش انجام می‌شوند.</p>
         </section>
       </div>

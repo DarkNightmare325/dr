@@ -1,4 +1,5 @@
 import { registerPatientProfileCreateCommand } from './patient-profile.mjs';
+import { registerPatientFormOptionCommands } from './patient-form-options.mjs';
 import { registerPatientProfileEditCommand } from './patient-profile-edit.mjs';
 import { registerPatientMedicalHistoryCommand } from './patient-medical-history.mjs';
 import { registerPatientDentalChartCommand } from './patient-dental-chart.mjs';
@@ -26,6 +27,7 @@ import { registerUserRolePresetCommand } from './user-role-presets.mjs';
 export function createCoreCommandRegistry() {
   const registry = new Map();
   registerPatientProfileCreateCommand(registry);
+  registerPatientFormOptionCommands(registry);
   registerPatientProfileEditCommand(registry);
   registerPatientMedicalHistoryCommand(registry);
   registerPatientDentalChartCommand(registry);

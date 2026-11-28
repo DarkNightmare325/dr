@@ -61,17 +61,17 @@ test('only reviewed ordinary staff presets are exposed; Manager/internal presets
   assert.equal(presets.some((preset) => preset.id === 'manager'), false);
   const expected = {
     receptionist: [
-      'patient.directory.search','patient.profile.view','patient.profile.create','patient.profile.edit',
+      'patient.directory.search','patient.profile.view','patient.profile.create','patient.profile.edit','patient.form_options.view',
       'patient.referral.view','patient.referral.create','appointment.schedule.view','appointment.create',
       'appointment.edit','appointment.cancel','appointment.archive','appointment.patient_link','treatment.create',
     ],
     doctor: [
-      'patient.directory.search','patient.profile.view','patient.medical_history.view','patient.dental_chart.view',
+      'patient.directory.search','patient.profile.view','patient.form_options.view','patient.medical_history.view','patient.dental_chart.view',
       'patient.dental_chart.edit','appointment.schedule.view','treatment.history.view_today',
       'treatment.history.view_all','treatment.patient_history.view','treatment.create','treatment.clinical.edit',
     ],
     assistant: [
-      'patient.directory.search','patient.profile.view','patient.medical_history.view','patient.dental_chart.view',
+      'patient.directory.search','patient.profile.view','patient.form_options.view','patient.medical_history.view','patient.dental_chart.view',
       'appointment.schedule.view','treatment.history.view_today','treatment.patient_history.view','shift.roster.view',
     ],
     insurance_manager: [

@@ -37,7 +37,7 @@ test('canonical access matrix has 181 ordered, unique operation IDs with exact p
       permissionId: (cells[4] || '').replaceAll('`', ''),
     }));
 
-  assert.equal(rows.length, 181, 'matrix count must match the live authorization checklist');
+  assert.equal(rows.length, 182, 'matrix count must match the live authorization checklist');
   assert.deepEqual(rows.map((row) => row.ordinal), Array.from({ length: 181 }, (_, index) => index + 1));
   assert.equal(new Set(rows.map((row) => row.operationId)).size, rows.length, 'operation IDs must be unique');
   for (const row of rows) {
@@ -68,6 +68,27 @@ test('canonical access matrix has 181 ordered, unique operation IDs with exact p
     assert.equal(typeof definition.assertScope, 'function');
     assert.equal(typeof definition.query, 'function');
   }
+});
+
+test('patient form option settings are Manager-only and the read projection is registered', async () => {
+  const commands = createCoreCommandRegistry();
+  const queries = createCoreQueryRegistry();
+  for (const id of ['clinic.options.add', 'clinic.options.edit']) {
+    const entry = commands.get(id);
+    assert.equal(entry?.permissionId, id);
+    assert.equal(await entry.assertScope({ actor: { isManager: true } }), true);
+    assert.equal(await entry.assertScope({ actor: { isManager: false } }), false);
+  }
+  assert.equal(queries.get('patient.form_options.view')?.permissionId, 'patient.form_options.view');
+  const migration = (await readFile(new URL('../migrations/0070_patient_profile_form_options.sql', import.meta.url), 'utf8'))
+    .replace(/\r\n/g, '\n');
+  assert.match(migration, /'patient\.form_options\.view'[\s\S]*TRUE/);
+  assert.match(migration, /WHERE permission_id IN \('clinic\.options\.add', 'clinic\.options\.edit'\)/);
+  assert.match(migration, /CREATE TABLE dr\.patient_profile_options/);
+  assert.match(migration, /GENERATED ALWAYS AS \(lower\(option_value\)\) STORED/);
+  assert.match(migration, /GRANT SELECT ON TABLE dr\.patient_profile_options TO dr_host_runtime/);
+  assert.match(migration, /GRANT UPDATE \(option_value, sort_order, is_active, updated_at_utc\)/);
+  assert.doesNotMatch(migration, /GRANT DELETE|GRANT ALL PRIVILEGES ON TABLE dr\.patient_profile_options TO dr_host_runtime/);
 });
 
 test('HR profile-write grants remain non-assignable until per-staff resource scopes exist', async () => {

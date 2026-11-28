@@ -17,6 +17,8 @@ let appointmentCursor = null;
 let appointmentDoctors = [];
 let officialHolidayDates = new Map();
 let currentSession = null;
+let patientFormOptionsAvailable = false;
+let patientFormOptions = { education: [], maritalStatus: [], acquaintance: [] };
 byId('calendar-year').value = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', { year: 'numeric' })
   .formatToParts(new Date()).find((part) => part.type === 'year')?.value || '1405';
 
@@ -125,6 +127,7 @@ function showWorkspace(session) {
   currentSession = session;
   byId('appointment-policy-panel').hidden = session?.isManager !== true;
   byId('workday-panel').hidden = session?.isManager !== true;
+  byId('patient-form-options-panel').hidden = session?.isManager !== true;
   if (session?.isManager === true) {
     renderAppointmentPolicy({ configured: false, days: [], exceptions: [] });
   }
@@ -148,6 +151,10 @@ function showLogin() {
   clearPatientEditor();
   byId('appointment-policy-panel').hidden = true;
   byId('workday-panel').hidden = true;
+  byId('patient-form-options-panel').hidden = true;
+  patientFormOptionsAvailable = false;
+  patientFormOptions = { education: [], maritalStatus: [], acquaintance: [] };
+  setPatientFormOptionFieldsEnabled(false);
   workspace.classList.add('hidden');
   loginPanel.classList.remove('hidden');
   byId('password').value = '';
@@ -414,8 +421,10 @@ async function openPatientEditor(patientId) {
   ]);
   for (const [elementId, field] of Object.entries(map)) {
     const control = byId(elementId);
-    if (selectFields.has(elementId)) setPatientSelectValue(control, patient[field]);
-    else control.value = patient[field] ?? '';
+    if (selectFields.has(elementId)) {
+      setPatientSelectValue(control, patient[field]);
+      control.disabled = !patientFormOptionsAvailable;
+    } else control.value = patient[field] ?? '';
   }
   patientDoctorFieldEditable = !patient.primaryDoctorId
     || appointmentDoctors.some((doctor) => doctor.staffId === patient.primaryDoctorId);
@@ -566,6 +575,90 @@ function setPatientSelectValue(select, value) {
     select.appendChild(option);
   }
   select.value = selected;
+}
+
+function setPatientFormOptionFieldsEnabled(enabled) {
+  for (const id of [
+    'education', 'marital-status', 'acquaintance',
+    'patient-edit-education', 'patient-edit-marital', 'patient-edit-acquaintance',
+  ]) byId(id).disabled = !enabled;
+}
+
+function fillPatientFormOptionSelect(id, values, selected = '') {
+  const select = byId(id);
+  select.replaceChildren();
+  const blank = document.createElement('option');
+  blank.value = '';
+  blank.textContent = 'ثبت نشده';
+  select.appendChild(blank);
+  for (const value of values) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = value;
+    select.appendChild(option);
+  }
+  setPatientSelectValue(select, selected);
+  select.disabled = !patientFormOptionsAvailable;
+}
+
+async function loadPatientFormOptions() {
+  const result = await api.getPatientFormOptions();
+  if (!result.ok) {
+    patientFormOptionsAvailable = false;
+    patientFormOptions = { education: [], maritalStatus: [], acquaintance: [] };
+    for (const id of ['education', 'marital-status', 'acquaintance',
+      'patient-edit-education', 'patient-edit-marital', 'patient-edit-acquaintance']) {
+      fillPatientFormOptionSelect(id, []);
+    }
+    setPatientFormOptionFieldsEnabled(false);
+    message(byId('patient-form-options-status'),
+      'دریافت گزینه‌ها مجاز نیست. مدیر باید مجوز patient.form_options.view را برای این حساب فعال کند.',
+      'error');
+    return false;
+  }
+
+  const expected = ['education', 'maritalStatus', 'acquaintance'];
+  if (!Array.isArray(result.value?.items) || result.value.items.length !== 3
+    || expected.some((set, index) => result.value.items[index]?.optionSet !== set
+      || !Array.isArray(result.value.items[index].options)
+      || result.value.items[index].options.length > 30
+      || result.value.items[index].options.some((option) =>
+        !option || typeof option.value !== 'string' || !Number.isInteger(option.sortOrder)))) {
+    patientFormOptionsAvailable = false;
+    setPatientFormOptionFieldsEnabled(false);
+    message(byId('patient-form-options-status'), 'ساختار گزینه‌های دریافتی از Host معتبر نیست.', 'error');
+    return false;
+  }
+
+  const preservedEditValues = {
+    education: byId('patient-edit-education').value,
+    maritalStatus: byId('patient-edit-marital').value,
+    acquaintance: byId('patient-edit-acquaintance').value,
+  };
+  patientFormOptionsAvailable = true;
+  patientFormOptions = Object.fromEntries(result.value.items.map((item) => [
+    item.optionSet, item.options.map((option) => option.value),
+  ]));
+  fillPatientFormOptionSelect('education', patientFormOptions.education);
+  fillPatientFormOptionSelect('marital-status', patientFormOptions.maritalStatus);
+  fillPatientFormOptionSelect('acquaintance', patientFormOptions.acquaintance);
+  fillPatientFormOptionSelect('patient-edit-education', patientFormOptions.education, preservedEditValues.education);
+  fillPatientFormOptionSelect('patient-edit-marital', patientFormOptions.maritalStatus, preservedEditValues.maritalStatus);
+  fillPatientFormOptionSelect('patient-edit-acquaintance', patientFormOptions.acquaintance, preservedEditValues.acquaintance);
+  setPatientFormOptionFieldsEnabled(true);
+  if (currentSession?.isManager === true) {
+    byId('patient-options-education').value = patientFormOptions.education.join('\n');
+    byId('patient-options-marital').value = patientFormOptions.maritalStatus.join('\n');
+    byId('patient-options-acquaintance').value = patientFormOptions.acquaintance.join('\n');
+  }
+  message(byId('patient-form-options-status'),
+    'گزینه‌ها از Host دریافت شدند. تغییر فهرست فقط در اختیار مدیر اصلی است.',
+    'success');
+  return true;
+}
+
+function optionLines(id) {
+  return byId(id).value.split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
 }
 
 function fillDoctorOptions(select, selected = '', preserveUnknown = false, firstLabel = 'انتخاب پزشک') {
@@ -998,7 +1091,7 @@ byId('login-form').addEventListener('submit', async (event) => {
   }
   byId('password').value = '';
   showWorkspace(result.value);
-  await Promise.all([searchPatients(''), initializeAppointmentWorkspace(), loadWorkdayStatus()]);
+  await Promise.all([searchPatients(''), initializeAppointmentWorkspace(), loadWorkdayStatus(), loadPatientFormOptions()]);
 });
 
 byId('search-form').addEventListener('submit', async (event) => {
@@ -1097,6 +1190,50 @@ byId('create-form').addEventListener('submit', async (event) => {
   byId('create-form').reset();
   byId('search-term').value = patient.fileNumber;
   await searchPatients(patient.fileNumber);
+});
+
+byId('patient-form-options-save').addEventListener('click', async () => {
+  const button = byId('patient-form-options-save');
+  button.disabled = true;
+  message(byId('patient-form-options-message'), 'در حال ذخیرهٔ فهرست گزینه‌ها در Host…');
+  const payload = {
+    education: optionLines('patient-options-education'),
+    maritalStatus: optionLines('patient-options-marital'),
+    acquaintance: optionLines('patient-options-acquaintance'),
+  };
+  const result = await api.updatePatientFormOptions(crypto.randomUUID(), payload);
+  button.disabled = false;
+  if (!result.ok) {
+    message(byId('patient-form-options-message'), errorText(result.error), 'error');
+    if (result.error === 'AUTHENTICATION_REQUIRED') showLogin();
+    return;
+  }
+  await loadPatientFormOptions();
+  message(byId('patient-form-options-message'),
+    'فهرست‌ها ذخیره شدند؛ مقادیر حذف‌شده غیرفعال و مقادیر انتخاب‌شده فعال هستند.',
+    'success');
+});
+
+byId('patient-option-add-button').addEventListener('click', async () => {
+  const button = byId('patient-option-add-button');
+  const value = byId('patient-option-value').value.trim();
+  if (!value) {
+    message(byId('patient-form-options-message'), 'عنوان گزینه را وارد کنید.', 'error');
+    return;
+  }
+  button.disabled = true;
+  const result = await api.addPatientFormOption(crypto.randomUUID(), {
+    optionSet: byId('patient-option-set').value, value,
+  });
+  button.disabled = false;
+  if (!result.ok) {
+    message(byId('patient-form-options-message'), errorText(result.error), 'error');
+    if (result.error === 'AUTHENTICATION_REQUIRED') showLogin();
+    return;
+  }
+  byId('patient-option-value').value = '';
+  await loadPatientFormOptions();
+  message(byId('patient-form-options-message'), 'گزینه اضافه شد.', 'success');
 });
 
 byId('logout-button').addEventListener('click', async () => {

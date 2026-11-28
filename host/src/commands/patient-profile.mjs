@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getCurrentJalaliDate, normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 import { hasDoctorResourceScope } from '../security/resource-scope.mjs';
+import { assertPatientProfileOptionValues } from '../patient-profile-option-validation.mjs';
 
 const COMMAND_ID = 'patient.profile.create';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -124,6 +125,7 @@ export function normalizePatientCreatePayload(payload) {
 
 async function createPatient({ client, actor, payload }) {
   const normalized = normalizePatientCreatePayload(payload);
+  await assertPatientProfileOptionValues(client, normalized);
   if (normalized.primaryDoctorId
     && !(await hasDoctorResourceScope(client, actor, normalized.primaryDoctorId))) {
     throw new CommandAuthorizationError('RESOURCE_SCOPE_DENIED', 403);

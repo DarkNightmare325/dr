@@ -71,6 +71,15 @@ test('patient create rejects invalid date, gender, doctor ID and imaging flag', 
   }
 });
 
+test('patient create rejects a dropdown value that is not active', async () => {
+  const command = createCoreCommandRegistry().get('patient.profile.create');
+  await assert.rejects(command.operation({
+    client: { query: async (sql) => { assert.match(String(sql), /patient_profile_options/); return { rowCount: 0, rows: [] }; } },
+    actor: { userId: '44444444-4444-4444-8444-444444444444', isManager: true },
+    payload: { ...VALID_PAYLOAD, education: 'گزینهٔ نامعتبر' },
+  }), (error) => error.code === 'INVALID_EDUCATION');
+});
+
 test('patient create allocates the next file number transactionally and returns no national ID', async () => {
   const registry = new Map();
   registerPatientProfileCreateCommand(registry);

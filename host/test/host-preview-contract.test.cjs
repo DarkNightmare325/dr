@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeSearch, validateCreateRequest, validatePatientIdentifier, validatePatientEditRequest, validateEnrollmentRequest, validateEnrollmentChallenge, validateAppointmentRequest, validateWorkdayRequest } = require('../preview/host-preview-contract.cjs');
+const { normalizeSearch, validateCreateRequest, validatePatientIdentifier, validatePatientEditRequest, validateEnrollmentRequest, validateEnrollmentChallenge, validateAppointmentRequest, validateWorkdayRequest, validatePatientFormOptionAddRequest, validatePatientFormOptionsEditRequest } = require('../preview/host-preview-contract.cjs');
 const { createHash, generateKeyPairSync } = require('node:crypto');
 function testDeviceKeyPair() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
@@ -269,4 +269,27 @@ test('Host Preview patient edit rejects control characters in editable strings',
   const controlCharacterText = 'safe' + String.fromCharCode(10) + 'unsafe';
   assert.throws(() => validatePatientEditRequest(KEY, EDIT_PATIENT_ID, { notes: controlCharacterText }),
     (error) => error.code === 'INVALID_NOTES');
+});
+
+
+test('Host Preview validates manager-added patient form options', () => {
+  const request = validatePatientFormOptionAddRequest(KEY, { optionSet: 'education', value: ' کارشناسی ' });
+  assert.equal(request.payload.value, 'کارشناسی');
+  assert.throws(() => validatePatientFormOptionAddRequest(KEY, { optionSet: 'other', value: 'x' }),
+    (error) => error.code === 'INVALID_PATIENT_OPTION_SET');
+  assert.throws(() => validatePatientFormOptionAddRequest(KEY, { optionSet: 'education', value: 'x'.repeat(121) }),
+    (error) => error.code === 'INVALID_EDUCATION');
+});
+
+test('Host Preview validates complete bounded option lists without duplicates or controls', () => {
+  const request = validatePatientFormOptionsEditRequest(KEY, {
+    education: ['دیپلم'], maritalStatus: ['مجرد'], acquaintance: ['معرفی بیمار'],
+  });
+  assert.deepEqual(request.payload.education, ['دیپلم']);
+  for (const payload of [
+    { education: [], maritalStatus: [] },
+    { education: ['دیپلم', ' دیپلم '], maritalStatus: [], acquaintance: [] },
+    { education: [], maritalStatus: [], acquaintance: ['نامعتبر\n'] },
+    { education: Array(31).fill('گزینه'), maritalStatus: [], acquaintance: [] },
+  ]) assert.throws(() => validatePatientFormOptionsEditRequest(KEY, payload));
 });
