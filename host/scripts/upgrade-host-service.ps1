@@ -174,6 +174,7 @@ if (-not $registered -or $registered.PathName -ne $expectedImagePath -or $regist
   throw 'The registered service executable/config path or virtual service account differs from the approved POC. Refusing upgrade.'
 }
 
+. (Join-Path $PSScriptRoot 'host-firewall-policy.ps1')
 $config = Read-ProtectedServiceConfiguration $serviceConfigPath
 $expectedNodePath = Join-Path $installRoot 'runtime\node.exe'
 if ([IO.Path]::GetFullPath($config.hostDirectory).TrimEnd('\') -ne [IO.Path]::GetFullPath($installRoot).TrimEnd('\') -or
@@ -197,7 +198,6 @@ if ([IO.Path]::GetFullPath($config.hostDirectory).TrimEnd('\') -ne [IO.Path]::Ge
   throw 'Protected service config does not match the approved POC network policy or disposable _poc/_test target. No files were changed.'
 }
 if ($config.hostLanEnabled -eq '1') {
-  . (Join-Path $PSScriptRoot 'host-firewall-policy.ps1')
   Assert-HostLanFirewallPolicy -NodePath $config.nodeExePath -HostPort $config.hostPort -AllowedClientSubnet $config.hostAllowedClientSubnet
 }
 $config['pgPassword'] = $null
