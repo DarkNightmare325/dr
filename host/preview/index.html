@@ -157,6 +157,55 @@
         <div class="section-heading insurance-list-heading"><div><h3>فهرست بیمه‌گرها و قراردادها</h3><p class="hint">قراردادهای غیرفعال نیز برای حفظ سابقه نمایش داده می‌شوند.</p></div><button id="insurance-refresh-button" class="secondary" type="button">به‌روزرسانی فهرست</button></div>
         <div id="insurance-directory-message" class="message" role="status"></div>
         <div class="table-wrap"><table><thead><tr><th>بیمه‌گر</th><th>شماره قرارداد</th><th>شروع اعتبار</th><th>پایان اعتبار</th><th>وضعیت</th></tr></thead><tbody id="insurance-directory-rows"><tr><td colspan="5" class="empty">برای دریافت فهرست، به حساب مدیر وارد شوید.</td></tr></tbody></table></div>
+
+        <section class="insurance-tariff-section">
+          <div class="section-heading">
+            <div><h3>نسخه‌های تعرفه و خدمات</h3><p class="hint">شماره نسخه توسط مدیر تعیین می‌شود. فقط نسخهٔ پیش‌نویس قابل تکمیل است؛ فعال‌سازی نسخهٔ جدید، نسخهٔ فعال قبلی همان بیمه‌گر را غیرفعال می‌کند.</p></div>
+          </div>
+          <div class="form-grid insurance-tariff-filters">
+            <label>بیمه‌گر<select id="insurance-tariff-insurer"><option value="">انتخاب بیمه‌گر</option></select></label>
+            <label>قرارداد<select id="insurance-tariff-contract"><option value="">همه قراردادها / بدون فیلتر</option></select></label>
+            <button id="insurance-tariff-refresh" class="secondary" type="button">نمایش نسخه‌ها</button>
+          </div>
+          <form id="insurance-tariff-version-form" class="panel-subform">
+            <h4>ایجاد نسخه تعرفه</h4>
+            <div class="form-grid">
+              <label>عنوان نسخه<input id="insurance-tariff-version-label" maxlength="120" required></label>
+              <label>شماره نسخه<input id="insurance-tariff-version-order" type="number" min="1" max="2147483647" step="1" required></label>
+              <label>شروع اعتبار (شمسی)<input id="insurance-tariff-version-from" maxlength="24" placeholder="۱۴۰۵/۰۱/۰۱"></label>
+              <label>پایان اعتبار (شمسی)<input id="insurance-tariff-version-to" maxlength="24" placeholder="۱۴۰۵/۱۲/۲۹"></label>
+            </div>
+            <button id="insurance-tariff-version-save" class="primary" type="submit">ایجاد نسخه پیش‌نویس</button>
+            <div id="insurance-tariff-version-message" class="message" role="status"></div>
+          </form>
+          <div class="table-wrap"><table>
+            <thead><tr><th>نسخه</th><th>شماره</th><th>اعتبار از</th><th>اعتبار تا</th><th>وضعیت</th><th>ردیف‌ها</th><th>عملیات</th></tr></thead>
+            <tbody id="insurance-tariff-version-rows"><tr><td colspan="7" class="empty">ابتدا بیمه‌گر را انتخاب کنید.</td></tr></tbody>
+          </table></div>
+          <form id="insurance-tariff-line-form" class="panel-subform insurance-tariff-line-form">
+            <h4>افزودن خدمت به نسخهٔ پیش‌نویس</h4>
+            <label>نسخهٔ پیش‌نویس<select id="insurance-tariff-line-version" required><option value="">ابتدا نسخهٔ پیش‌نویس ایجاد کنید</option></select></label>
+            <div class="form-grid">
+              <label>نوع تعرفه<input id="insurance-tariff-line-type" maxlength="80" required></label>
+              <label>کد خدمت<input id="insurance-tariff-line-code" maxlength="80" required></label>
+              <label>نام خدمت<input id="insurance-tariff-line-name" maxlength="240" required></label>
+              <label>مبلغ آزاد (ریال)<input id="insurance-tariff-line-free" inputmode="numeric" maxlength="19"></label>
+              <label>مبلغ قرارداد (ریال)<input id="insurance-tariff-line-contract" inputmode="numeric" maxlength="19"></label>
+              <label>سهم بیمه (ریال)<input id="insurance-tariff-line-insurer-rial" inputmode="numeric" maxlength="19"></label>
+              <label>سهم بیمه (درصد)<input id="insurance-tariff-line-insurer-percent" inputmode="decimal" maxlength="6" placeholder="مثلاً 70"></label>
+              <label>سهم بیمار (ریال)<input id="insurance-tariff-line-patient-rial" inputmode="numeric" maxlength="19"></label>
+              <label>سهم بیمار (درصد)<input id="insurance-tariff-line-patient-percent" inputmode="decimal" maxlength="6" placeholder="مثلاً 30"></label>
+            </div>
+            <label>توضیحات<textarea id="insurance-tariff-line-metadata" rows="2" maxlength="1000"></textarea></label>
+            <button id="insurance-tariff-line-save" class="primary" type="submit">افزودن ردیف تعرفه</button>
+            <div id="insurance-tariff-line-message" class="message" role="status"></div>
+          </form>
+          <div class="section-heading"><div><h4>ردیف‌های نسخهٔ انتخاب‌شده</h4></div></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>کد خدمت</th><th>نام خدمت</th><th>نوع</th><th>آزاد (ریال)</th><th>سهم بیمه</th><th>سهم بیمار</th></tr></thead>
+            <tbody id="insurance-tariff-line-rows"><tr><td colspan="6" class="empty">یک نسخه را انتخاب کنید.</td></tr></tbody>
+          </table></div>
+        </section>
       </section>
       <section class="panel calendar-panel">
         <div class="section-heading">
