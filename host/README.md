@@ -15,11 +15,11 @@ The Windows service uses Node.js 24.22.3 as its private, security-patched LTS ru
 
 ## Safety boundary
 
-- The real Host entry point starts over HTTPS only and binds to `127.0.0.1`. Missing, expired or corrupt TLS identity material prevents startup; it never falls back to plain HTTP.
+- The real Host entry point is HTTPS-only. It defaults to `127.0.0.1`; the Node console runtime can bind to a private IPv4 LAN only when `DR_HOST_LAN_ENABLED=1`, a private bind address or `0.0.0.0`, and an explicit TLS server name are supplied. Startup verifies that the TLS certificate SAN covers that exact server name.
 - Plain HTTP can only be enabled by an explicit `allowPlainHttpForTests: true` option in isolated in-process tests. It is not used by `src/main.mjs`.
-- PostgreSQL is restricted to a loopback endpoint. No database credentials are exposed to Electron or a Client.
-- A public Host trust bundle is exported for out-of-band Client provisioning. The reusable pinned HTTPS Agent validates hostname/SAN, normal certificate verification, exact leaf certificate SHA-256 fingerprint and SPKI pin.
-- LAN exposure remains disabled. The POC certificate is provisioned for `localhost` and `127.0.0.1`; this is not a LAN certificate deployment or a completed Electron Client integration.
+- PostgreSQL remains restricted to a loopback endpoint even when the HTTPS API listens on the LAN. No database credentials are exposed to Electron or a Client.
+- A public Host trust bundle is exported for out-of-band Client provisioning. The reusable pinned HTTPS Agent validates hostname/SAN, normal certificate verification, exact leaf certificate SHA-256 fingerprint and SPKI pin. Remote Electron Client configuration additionally requires `DR_HOST_POC_ALLOW_REMOTE=1`.
+- LAN support is currently a guarded runtime foundation, not a finished clinic deployment: the Windows service installer/supervisor still pins its listener to loopback, and the packaged Electron app has no user-facing Host discovery, trust-import or certificate-rotation wizard. Do not use this LAN path with clinic data yet.
 - The installed POC Host runs under the virtual account `NT SERVICE\\DRClinicHostPoc`, not the interactive provisioning account or LocalSystem. Its DPAPI LocalMachine-protected service configuration and TLS identity are stored under ProgramData; the installer grants the service SID only the required read/execute access. The wrapper builds an explicit child environment and runs a Node CSPRNG preflight before launching the Host.
 - Database migrations are a separate explicit command; the server never runs DDL at startup.
 - Use only disposable databases and synthetic data. Never point this POC at a clinic database.
@@ -28,9 +28,9 @@ The Windows service uses Node.js 24.22.3 as its private, security-patched LTS ru
 
 Required variables: `PGDATABASE`, `PGUSER`, and `PGPASSWORD`. Use separate PostgreSQL identities: `dr_host_migrator` for schema migrations and `dr_host_runtime` for the Host process.
 
-Role provisioning also requires `DR_HOST_MIGRATOR_PASSWORD` and `DR_HOST_RUNTIME_PASSWORD`. Optional variables: `PGHOST` (default `127.0.0.1`), `PGPORT` (default `5432`), `DR_HOST_BIND_ADDRESS` (default `127.0.0.1`), `DR_HOST_PORT` (default `48321`), `DR_PG_POOL_MAX` (default `10`), `DR_PG_CONNECT_TIMEOUT_MS` (default `3000`), `DR_PG_STATEMENT_TIMEOUT_MS` (default `5000`), and `DR_HOST_TLS_IDENTITY_FILE` (defaults to `%LOCALAPPDATA%\DR Clinic\Host\host-tls-identity.json`).
+Role provisioning also requires `DR_HOST_MIGRATOR_PASSWORD` and `DR_HOST_RUNTIME_PASSWORD`. Optional variables: `PGHOST` (default `127.0.0.1`), `PGPORT` (default `5432`), `DR_HOST_BIND_ADDRESS` (default `127.0.0.1`), `DR_HOST_PORT` (default `48321`), `DR_HOST_LAN_ENABLED` (default off; exact value `1` enables private-LAN binding in the Node runtime), `DR_HOST_TLS_SERVER_NAME` (required for LAN binding), `DR_PG_POOL_MAX` (default `10`), `DR_PG_CONNECT_TIMEOUT_MS` (default `3000`), `DR_PG_STATEMENT_TIMEOUT_MS` (default `5000`), and `DR_HOST_TLS_IDENTITY_FILE` (defaults to `%LOCALAPPDATA%\\DR Clinic\\Host\\host-tls-identity.json`).
 
-`PGHOST` must be `127.0.0.1`, `::1`, or `localhost`; `PGDATABASE` must end in `_poc` or `_test` for migrations/integration tests; `PGSSLMODE` must be `disable` because the POC database connection is loopback-only. The Host API itself uses HTTPS.
+`PGHOST` must be `127.0.0.1`, `::1`, or `localhost`; `PGDATABASE` must end in `_poc` or `_test` for migrations/integration tests; `PGSSLMODE` must be `disable` because the Host-to-PostgreSQL connection remains loopback-only. The Host API itself always uses HTTPS.
 
 ## Host TLS identity and Client trust
 
@@ -44,9 +44,28 @@ The command creates a 3072-bit RSA server certificate with SAN entries for `loca
 
 The command also creates `host-trust.json`. This file is public trust material: it contains the server name, public certificate, full-certificate SHA-256 fingerprint and SPKI pin, but no private key. Transfer it to each Client through a trusted out-of-band path; do not fetch it from an untrusted network. A Node/Electron main-process Client must call `createPinnedHttpsAgent()` with this bundle and use the configured `serverName` as the HTTPS URL host.
 
-The current helper checks normal TLS certificate validity and hostname verification, then pins both the full leaf certificate and its public key. Certificate renewal changes the full-certificate fingerprint and requires deliberate trust-bundle replacement on every Client. Automatic rotation, previous/new pin overlap and a secure remote enrollment ceremony are not implemented yet.
+The helper checks normal TLS certificate validity and hostname verification, then pins both the full leaf certificate and its public key. Certificate renewal changes the full-certificate fingerprint and requires deliberate trust-bundle replacement on every Client. Automatic rotation, previous/new pin overlap and a secure remote enrollment ceremony are not implemented yet.
 
-The current POC intentionally provisions loopback names and remains bound to loopback. Do not change the bind-address guard or expose the Host to the clinic LAN. LAN deployment additionally requires a dedicated Windows service identity, service supervision, SAN provisioning for the actual Host DNS/IP, secure trust bootstrap/rotation and complete Electron Client transport integration.
+For guarded Node-console LAN testing only (not the installed Windows service), provision a certificate with the actual Host DNS name or private IP included in its SAN list:
+
+```powershell
+$env:DR_HOST_LAN_ENABLED = '1'
+$env:DR_HOST_BIND_ADDRESS = '0.0.0.0'
+$env:DR_HOST_TLS_SERVER_NAME = 'clinic-host.lan'
+$env:DR_HOST_TLS_DNS_NAMES = 'localhost,127.0.0.1,::1,clinic-host.lan'
+npm run setup:host-tls
+```
+
+A remote Electron Client must be explicitly enabled and given the matching trust bundle:
+
+```powershell
+$env:DR_HOST_POC_ENABLED = '1'
+$env:DR_HOST_POC_ALLOW_REMOTE = '1'
+$env:DR_HOST_POC_URL = 'https://clinic-host.lan:48321'
+$env:DR_HOST_POC_TRUST_BUNDLE_FILE = 'C:\\ProgramData\\DR Clinic\\Host\\host-trust.json'
+```
+
+The hostname in the HTTPS URL must exactly match `serverName` in the imported trust bundle. Configure Windows Defender Firewall separately to allow the Host TCP port only from the clinic's trusted local subnet and only on Domain/Private profiles. Do not expose the Host port on Public networks. The current Windows service installer still hardcodes loopback and does not apply a LAN firewall rule, so these steps are not yet a supported service-based clinic rollout.
 
 ## POC-2 identity primitives and API
 
