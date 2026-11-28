@@ -4,8 +4,10 @@ import { randomBytes } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm, writeFile, open, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import {
   createEncryptedPostgresBackup,
+  createEncryptedPostgresBackupFromStream,
   decryptEncryptedPostgresBackup,
   postgresBackupArchiveConstants,
 } from '../src/backup/postgres-backup-archive.mjs';
@@ -210,6 +212,65 @@ async function fileExists(filePath) {
     throw error;
   }
 }
+
+
+test('encrypts pg_dump stdout directly without creating a plaintext dump file', async (t) => {
+  const f = await fixture(t);
+  const marker = Buffer.from('STREAMED_SENSITIVE_CLINIC_DUMP:');
+  const chunks = [
+    marker,
+    randomBytes(2 * 1024 * 1024 + 29),
+    randomBytes(1024 * 1024 + 7),
+  ];
+  const payload = Buffer.concat(chunks);
+  const result = await createEncryptedPostgresBackupFromStream({
+    inputStream: Readable.from(chunks),
+    outputPath: f.backupPath,
+    passphrase: PASSPHRASE,
+    metadata: METADATA,
+    now: new Date('2026-11-28T12:05:00.000Z'),
+  });
+
+  assert.equal(result.payloadBytes, payload.length);
+  assert.equal(result.createdAt, '2026-11-28T12:05:00.000Z');
+  assert.equal(await fileExists(f.inputPath), false);
+  const encrypted = await readFile(f.backupPath);
+  assert.equal(encrypted.includes(marker), false);
+
+  const restored = await decryptEncryptedPostgresBackup({
+    inputPath: f.backupPath,
+    outputPath: f.restoredPath,
+    passphrase: PASSPHRASE,
+  });
+  assert.equal(restored.bytesWritten, payload.length);
+  assert.deepEqual(await readFile(f.restoredPath), payload);
+});
+
+test('rejects empty or failed pg_dump streams without publishing an archive', async (t) => {
+  const f = await fixture(t);
+  await assert.rejects(createEncryptedPostgresBackupFromStream({
+    inputStream: Readable.from([]),
+    outputPath: f.backupPath,
+    passphrase: PASSPHRASE,
+    metadata: METADATA,
+  }), /stream was empty/i);
+  assert.equal(await fileExists(f.backupPath), false);
+
+  const failedStream = new Readable({
+    read() {
+      this.push(Buffer.from('partial-dump'));
+      this.destroy(new Error('simulated pg_dump failure'));
+    },
+  });
+  await assert.rejects(createEncryptedPostgresBackupFromStream({
+    inputStream: failedStream,
+    outputPath: f.backupPath,
+    passphrase: PASSPHRASE,
+    metadata: METADATA,
+  }), /simulated pg_dump failure/i);
+  assert.equal(await fileExists(f.backupPath), false);
+  assert.deepEqual((await readdir(f.root)).sort(), []);
+});
 
 test('exports fixed KDF and archive constants for compatibility checks', () => {
   assert.deepEqual(postgresBackupArchiveConstants, {

@@ -140,8 +140,8 @@ function validateHeader(header) {
     || header.cipher !== CIPHER || header.kdf !== KDF
     || header.scryptN !== SCRYPT_N || header.scryptR !== SCRYPT_R || header.scryptP !== SCRYPT_P
     || !canonicalTimestamp(header.createdAt)
-    || !Number.isSafeInteger(header.payloadBytes) || header.payloadBytes < 1
-    || header.payloadBytes > MAX_ARCHIVE_BYTES) {
+    || (header.payloadBytes !== null && (!Number.isSafeInteger(header.payloadBytes)
+      || header.payloadBytes < 1 || header.payloadBytes > MAX_ARCHIVE_BYTES))) {
     throw new Error('Backup header is unsupported or invalid.');
   }
   decodeBase64(header.salt, SALT_BYTES, 'salt');
@@ -291,6 +291,110 @@ export async function createEncryptedPostgresBackup({
   }
 }
 
+
+/**
+ * Encrypt a PostgreSQL dump directly from a readable stream.
+ * The dump size is intentionally omitted from the public header; the GCM tag
+ * authenticates the complete stream and the archive length bounds it on read.
+ * This lets pg_dump stdout flow directly into encryption without a plaintext
+ * temporary dump ever being written to disk.
+ */
+export async function createEncryptedPostgresBackupFromStream({
+  inputStream,
+  outputPath,
+  passphrase,
+  metadata,
+  now = new Date(),
+}) {
+  assertPassphrase(passphrase);
+  const normalizedMetadata = validateMetadata(metadata);
+  if (!inputStream || typeof inputStream[Symbol.asyncIterator] !== 'function'
+    || typeof inputStream.destroy !== 'function') {
+    throw new TypeError('PostgreSQL dump input must be a readable Node stream.');
+  }
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
+    throw new TypeError('Backup creation time must be a valid Date.');
+  }
+  if (typeof outputPath !== 'string' || !path.isAbsolute(outputPath)) {
+    throw new TypeError('Backup output path must be absolute.');
+  }
+  const destination = path.resolve(outputPath);
+  await assertOutputDirectory(destination);
+
+  const createdAt = now.toISOString();
+  const salt = randomBytes(SALT_BYTES);
+  const iv = randomBytes(IV_BYTES);
+  const { header, headerBytes, aad, prefix } = encodeHeader({
+    metadata: normalizedMetadata,
+    createdAt,
+    payloadBytes: null,
+    salt,
+    iv,
+  });
+  let key;
+  let temporary;
+  let payloadBytes = 0;
+  try {
+    key = await deriveEncryptionKey(passphrase, salt);
+    const cipher = createCipheriv('aes-256-gcm', key, iv);
+    cipher.setAAD(aad);
+    temporary = temporaryPath(destination);
+
+    async function* encryptedChunks() {
+      yield prefix;
+      yield headerBytes;
+      for await (const chunk of inputStream) {
+        if (!Buffer.isBuffer(chunk) && !ArrayBuffer.isView(chunk)) {
+          throw new TypeError('PostgreSQL dump stream yielded a non-binary chunk.');
+        }
+        const bytes = Buffer.isBuffer(chunk)
+          ? chunk
+          : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+        payloadBytes += bytes.byteLength;
+        if (payloadBytes > MAX_ARCHIVE_BYTES) {
+          throw new RangeError('PostgreSQL dump exceeds the maximum supported archive size.');
+        }
+        const encrypted = cipher.update(bytes);
+        if (encrypted.length) yield encrypted;
+      }
+      if (payloadBytes < 1) throw new Error('PostgreSQL dump stream was empty.');
+      const final = cipher.final();
+      if (final.length) yield final;
+      yield cipher.getAuthTag();
+    }
+
+    await pipeline(
+      Readable.from(encryptedChunks(), { objectMode: false }),
+      createWriteStream(temporary, { flags: 'wx', mode: 0o600 }),
+    );
+
+    const temporaryInfo = await lstat(temporary);
+    const expectedSize = PREFIX_BYTES + headerBytes.length + payloadBytes + TAG_BYTES;
+    if (!temporaryInfo.isFile() || temporaryInfo.size !== expectedSize) {
+      throw new Error('Encrypted PostgreSQL archive length did not match the streamed input.');
+    }
+
+    const temporaryHandle = await open(temporary, 'r+');
+    try { await temporaryHandle.sync(); } finally { await temporaryHandle.close(); }
+    await publishWithoutOverwrite(temporary, destination);
+    temporary = undefined;
+
+    return Object.freeze({
+      outputPath: destination,
+      bytesWritten: expectedSize,
+      payloadBytes,
+      createdAt: header.createdAt,
+      metadata: header.metadata,
+    });
+  } catch (error) {
+    inputStream.destroy();
+    if (temporary) await unlink(temporary).catch(() => {});
+    throw error;
+  } finally {
+    if (key) key.fill(0);
+  }
+}
+
 async function assertRegularFile(filePath, label, maximumBytes = MAX_BACKUP_FILE_BYTES) {
   const info = await lstat(filePath);
   if (!info.isFile() || info.isSymbolicLink()) throw new Error(label + ' must be a regular, non-symlink file.');
@@ -317,10 +421,17 @@ async function readBackupHeader(sourceHandle, fileSize) {
     throw new Error('Backup header JSON is invalid.');
   }
   const header = validateHeader(parsed);
-  const expectedSize = PREFIX_BYTES + headerLength + header.payloadBytes + TAG_BYTES;
+  const payloadBytes = header.payloadBytes === null
+    ? fileSize - PREFIX_BYTES - headerLength - TAG_BYTES
+    : header.payloadBytes;
+  if (!Number.isSafeInteger(payloadBytes) || payloadBytes < 1 || payloadBytes > MAX_ARCHIVE_BYTES) {
+    throw new Error('Backup payload length is outside the supported range.');
+  }
+  const expectedSize = PREFIX_BYTES + headerLength + payloadBytes + TAG_BYTES;
   if (fileSize !== expectedSize) throw new Error('Backup file length does not match its authenticated header.');
   return {
     header,
+    payloadBytes,
     prefix,
     headerBytes,
     aad: Buffer.concat([prefix, headerBytes]),
@@ -343,7 +454,7 @@ export async function decryptEncryptedPostgresBackup({
   try {
     const openedInfo = await sourceHandle.stat();
     if (openedInfo.size !== sourceInfo.size) throw new Error('Backup file changed while it was being opened.');
-    const { header, aad, payloadStart } = await readBackupHeader(sourceHandle, openedInfo.size);
+    const { header, aad, payloadStart, payloadBytes } = await readBackupHeader(sourceHandle, openedInfo.size);
     const salt = decodeBase64(header.salt, SALT_BYTES, 'salt');
     const iv = decodeBase64(header.iv, IV_BYTES, 'nonce');
     const tag = await readExactly(sourceHandle, TAG_BYTES, openedInfo.size - TAG_BYTES);
@@ -357,7 +468,7 @@ export async function decryptEncryptedPostgresBackup({
       await pipeline(
         sourceHandle.createReadStream({
           start: payloadStart,
-          end: payloadStart + header.payloadBytes - 1,
+          end: payloadStart + payloadBytes - 1,
           autoClose: false,
         }),
         decipher,
@@ -368,7 +479,7 @@ export async function decryptEncryptedPostgresBackup({
     }
 
     const temporaryInfo = await lstat(temporary);
-    if (!temporaryInfo.isFile() || temporaryInfo.size !== header.payloadBytes) {
+    if (!temporaryInfo.isFile() || temporaryInfo.size !== payloadBytes) {
       throw new Error('Decrypted PostgreSQL archive length does not match its authenticated header.');
     }
     const finalSource = await sourceHandle.stat();
@@ -383,7 +494,7 @@ export async function decryptEncryptedPostgresBackup({
 
     return Object.freeze({
       outputPath: destination,
-      bytesWritten: header.payloadBytes,
+      bytesWritten: payloadBytes,
       createdAt: header.createdAt,
       metadata: header.metadata,
     });

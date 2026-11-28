@@ -29,7 +29,7 @@ function parseClientMajor(output, toolName) {
 function safeChildEnvironment({ directory, platform, environment }) {
   if (platform === 'win32') {
     const windowsRoot = environment.SystemRoot || environment.WINDIR;
-    if (typeof windowsRoot !== 'string' || !path.isAbsolute(windowsRoot)) {
+    if (typeof windowsRoot !== 'string' || !path.win32.isAbsolute(windowsRoot)) {
       throw new Error('A valid Windows SystemRoot is required to run PostgreSQL client tools.');
     }
     const result = {
@@ -38,7 +38,7 @@ function safeChildEnvironment({ directory, platform, environment }) {
       PATH: directory + ';' + windowsRoot.replace(/[\\/]+$/, '') + '\\System32',
     };
     if (typeof environment.SystemDrive === 'string') result.SystemDrive = environment.SystemDrive;
-    if (typeof environment.ComSpec === 'string' && path.isAbsolute(environment.ComSpec)) {
+    if (typeof environment.ComSpec === 'string' && path.win32.isAbsolute(environment.ComSpec)) {
       result.ComSpec = environment.ComSpec;
     }
     return result;
@@ -67,7 +67,7 @@ function runVersion(binaryPath, toolName, options, execFileImpl) {
   });
 }
 
-async function resolveTool(directory, fileName) {
+async function resolveTool(directory, fileName, platform) {
   const filePath = path.join(directory, fileName);
   const info = await lstat(filePath);
   if (!info.isFile() || info.isSymbolicLink()) {
@@ -76,7 +76,7 @@ async function resolveTool(directory, fileName) {
   const canonicalPath = await realpath(filePath);
   const canonicalDirectory = await realpath(directory);
   const parent = path.dirname(canonicalPath);
-  const sameDirectory = process.platform === 'win32'
+  const sameDirectory = platform === 'win32'
     ? parent.toLowerCase() === canonicalDirectory.toLowerCase()
     : parent === canonicalDirectory;
   if (!sameDirectory) {
@@ -118,8 +118,8 @@ export async function inspectPostgresToolchain({
   }
   const directory = await realpath(requestedDirectory);
   const extension = platform === 'win32' ? '.exe' : '';
-  const pgDumpPath = await resolveTool(directory, 'pg_dump' + extension);
-  const pgRestorePath = await resolveTool(directory, 'pg_restore' + extension);
+  const pgDumpPath = await resolveTool(directory, 'pg_dump' + extension, platform);
+  const pgRestorePath = await resolveTool(directory, 'pg_restore' + extension, platform);
   const env = safeChildEnvironment({ directory, platform, environment });
   const executeOptions = {
     cwd: directory,
