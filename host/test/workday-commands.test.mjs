@@ -72,6 +72,7 @@ test('closing creates a versioned database-derived snapshot and changes the stat
     { total_code: 'appointment_count', amount_rial: null, record_count: '4', quantity_value: null },
     { total_code: 'patient_payment_amount_rial', amount_rial: '2500000', record_count: '2', quantity_value: null },
     { total_code: 'inventory_outbound_quantity', amount_rial: null, record_count: null, quantity_value: '1.250' },
+    { total_code: 'performed_treatment_without_financial_snapshot_count', amount_rial: null, record_count: '0', quantity_value: null },
   ];
   const client = {
     async query(sql, params) {
