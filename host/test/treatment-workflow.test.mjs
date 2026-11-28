@@ -44,6 +44,7 @@ test('Mode D refuses treatment outside the linked insurance contract validity wi
   client,actor:{userId:actorId,displayName:'مدیر',isManager:true},
   payload:{...payload,mode:'D',insurerId,tariffLineId,referralId,
    insurerNameSnapshot:'بیمه نمونه',referralNumberSnapshot:'R-1',policyNumberSnapshot:'P-1'},
+  assertWorkdayOpen: async () => {},
  }),error=>error.code==='INSURANCE_CONTRACT_OUTSIDE_VALIDITY');
  const contractQuery=calls.find(x=>x.sql.includes('FROM dr.insurance_contracts'));
  assert.match(contractQuery.sql,/effective_from_jalali <= \$3::dr\.jalali_date/);

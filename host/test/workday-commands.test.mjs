@@ -196,9 +196,9 @@ test('multiple-date workday locks are acquired in canonical ascending order', as
       throw new Error('Unexpected SQL: ' + statement);
     },
   };
-  const dates = await assertWorkdaysOpen(client, { clock, datesJalali: ['1405-01-02', '1405-01-01', '1405-01-02'] });
-  assert.deepEqual(dates, ['1405-01-01', '1405-01-02']);
-  assert.deepEqual(seen, ['1405-01-01', '1405-01-02']);
+  const dates = await assertWorkdaysOpen(client, { clock, datesJalali: ['1405-01-01', '1404-12-29', '1405-01-01'] });
+  assert.deepEqual(dates, ['1404-12-29', '1405-01-01']);
+  assert.deepEqual(seen, ['1404-12-29', '1405-01-01']);
 });
 
 
@@ -238,7 +238,7 @@ test('reopening a date without a workday record does not initialize or mutate it
   };
   const reopen = fixedRegistry().get('workday.reopen');
   await assert.rejects(reopen.operation({
-    client, actor, payload: { dateJalali: '1405-01-02', reason: 'درخواست اصلاح' },
+    client, actor, payload: { dateJalali: '1405-01-01', reason: 'درخواست اصلاح' },
   }), { code: 'WORKDAY_NOT_CLOSED', status: 409 });
   assert.equal(calls.some((statement) => statement.includes('INSERT INTO dr.work_days')), false);
   assert.equal(calls.some((statement) => statement.includes('INSERT INTO dr.workday_events')), false);

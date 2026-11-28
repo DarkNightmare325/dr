@@ -13,6 +13,11 @@ function errorWithCode(code) {
   return error;
 }
 
+function requireExactKeys(value, keys, code) {
+  const expected = [...keys].sort().join(',');
+  if (Object.keys(value).sort().join(',') !== expected) throw errorWithCode(code);
+}
+
 function normalizeSearch(value) {
   if (value === undefined || value === null) return '';
   if (typeof value !== 'string' || value.length > 80 || /[\u0000-\u001f\u007f]/.test(value)) {
@@ -279,7 +284,7 @@ function validateWorkdayRequest(commandId, idempotencyKey, payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)
     || Object.getPrototypeOf(payload) !== Object.prototype) throw errorWithCode('INVALID_WORKDAY_PAYLOAD');
   const allowed = commandId === 'workday.close' ? ['dateJalali'] : ['dateJalali', 'reason'];
-  exact(payload, allowed, 'INVALID_WORKDAY_PAYLOAD');
+  requireExactKeys(payload, allowed, 'INVALID_WORKDAY_PAYLOAD');
   const dateJalali = typeof payload.dateJalali === 'string' && payload.dateJalali.length <= 24
     && /^[0-9۰-۹٠-٩]{4}[/-][0-9۰-۹٠-٩]{1,2}[/-][0-9۰-۹٠-٩]{1,2}$/.test(payload.dateJalali.trim())
     ? payload.dateJalali.trim() : null;
