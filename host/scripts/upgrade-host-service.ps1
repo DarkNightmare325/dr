@@ -183,7 +183,13 @@ if ([IO.Path]::GetFullPath($config.hostDirectory).TrimEnd('\') -ne [IO.Path]::Ge
     ($config.pgDatabase -notlike '*_poc' -and $config.pgDatabase -notlike '*_test') -or
     ($config.hostLanEnabled -notin @('0','1')) -or
     ($config.hostLanEnabled -eq '0' -and ($config.hostBindAddress -ne '127.0.0.1' -or $config.hostTlsServerName -ne '127.0.0.1')) -or
-    ($config.hostLanEnabled -eq '1' -and $config.hostBindAddress -ne '0.0.0.0')) {
+    ($config.hostLanEnabled -eq '1' -and (
+      $config.hostBindAddress -ne '0.0.0.0' -or
+      [string]::IsNullOrWhiteSpace($config.hostTlsServerName) -or
+      $config.hostTlsServerName -match '[:/\\\s]' -or
+      $config.hostTlsServerName -match '^(?i:localhost)([.]|$)' -or
+      $config.hostTlsServerName -notmatch '^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:[.](?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?))*$'
+    ))) {
   $config['pgPassword'] = $null
   $config = $null
   throw 'Protected service config does not match the approved loopback _poc/_test target. No files were changed.'

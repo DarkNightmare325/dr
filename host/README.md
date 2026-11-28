@@ -19,7 +19,7 @@ The Windows service uses Node.js 24.22.3 as its private, security-patched LTS ru
 - Plain HTTP can only be enabled by an explicit `allowPlainHttpForTests: true` option in isolated in-process tests. It is not used by `src/main.mjs`.
 - PostgreSQL remains restricted to a loopback endpoint even when the HTTPS API listens on the LAN. No database credentials are exposed to Electron or a Client.
 - A public Host trust bundle is exported for out-of-band Client provisioning. The reusable pinned HTTPS Agent validates hostname/SAN, normal certificate verification, exact leaf certificate SHA-256 fingerprint and SPKI pin. Remote Electron Client configuration additionally requires `DR_HOST_POC_ALLOW_REMOTE=1`.
-- LAN support is currently a guarded runtime foundation, not a finished clinic deployment: the Windows service installer/supervisor still pins its listener to loopback, and the packaged Electron app has no user-facing Host discovery, trust-import or certificate-rotation wizard. Do not use this LAN path with clinic data yet.
+- The Windows service POC now supports an explicit, opt-in private-LAN installation with a versioned DPAPI config and scoped firewall rules. The default remains loopback-only. This is still only for synthetic-data POC testing: the packaged Electron app has no user-facing Host discovery, trust-import, enrollment or certificate-rotation wizard. Do not use this LAN path with clinic data.
 - The installed POC Host runs under the virtual account `NT SERVICE\\DRClinicHostPoc`, not the interactive provisioning account or LocalSystem. Its DPAPI LocalMachine-protected service configuration and TLS identity are stored under ProgramData; the installer grants the service SID only the required read/execute access. The wrapper builds an explicit child environment and runs a Node CSPRNG preflight before launching the Host.
 - Database migrations are a separate explicit command; the server never runs DDL at startup.
 - Use only disposable databases and synthetic data. Never point this POC at a clinic database.
@@ -88,7 +88,7 @@ The disposable POC includes:
 
 Every request from an already-enrolled device to the identity API must carry a signature binding the device ID, HTTP method, path, timestamp, nonce and exact raw body. Signatures provide device authenticity, integrity and replay resistance; TLS protects the network connection. Completing the Manager-approved one-time enrollment challenge is the sole exception to the enrolled-device request signature, and the new device must sign the challenge itself.
 
-**This remains a disposable POC, not production clinic software.** There is no patient/business API, no completed Electron Client integration, no service supervision, no certificate rotation or secure LAN trust ceremony. Do not use it with clinic data or production credentials.
+**This remains a disposable POC, not production clinic software.** The Host API and Windows service supervisor exist as POC components, but the Electron Client is not wired into the live clinic workflows; user-facing Host discovery, secure device enrollment, certificate rotation/revocation, production migration and recovery are incomplete. Do not use it with clinic data or production credentials.
 
 
 ## Main-process HTTPS Client adapter

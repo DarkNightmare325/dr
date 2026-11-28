@@ -40,7 +40,8 @@ internal sealed class HostServiceConfiguration
     {
         IPAddress address;
         if (!IPAddress.TryParse(value, out address)
-            || address.AddressFamily != AddressFamily.InterNetwork)
+            || address.AddressFamily != AddressFamily.InterNetwork
+            || address.ToString() != value)
             return false;
         byte[] bytes = address.GetAddressBytes();
         return bytes[0] == 10
@@ -54,8 +55,9 @@ internal sealed class HostServiceConfiguration
             return false;
         IPAddress address;
         if (IPAddress.TryParse(value, out address))
-            return IsPrivateIpv4(value);
+            return address.AddressFamily == AddressFamily.InterNetwork && IsPrivateIpv4(value);
         return !String.Equals(value, "localhost", StringComparison.OrdinalIgnoreCase)
+            && !value.StartsWith("localhost.", StringComparison.OrdinalIgnoreCase)
             && Regex.IsMatch(value,
                 @"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:[.](?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);

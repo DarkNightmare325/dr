@@ -36,9 +36,24 @@ foreach ($marker in @(
 )) {
   if (-not $installerText.Contains($marker)) { throw "The Host installer is missing a LAN safety control: $marker" }
 }
-if ($installerText.Contains('-Profile Any') -or $installerText.Contains('-Profile Public') -or
-    $installerText -match "(?s)Action = 'Allow'.{0,500}Profile = @\('Public'\)") {
-  throw 'The Host installer must never allow the Public firewall profile.'
+$allowRuleStart = $installerText.IndexOf('$firewallParameters = @{', [StringComparison]::Ordinal)
+$publicBlockStart = $installerText.IndexOf('$publicBlockParameters = @{', [StringComparison]::Ordinal)
+if ($allowRuleStart -lt 0 -or $publicBlockStart -lt 0 -or $publicBlockStart -le $allowRuleStart) {
+  throw 'Both Host LAN firewall rule definitions must be present in their expected order.'
+}
+$allowRuleEnd = $installerText.IndexOf('    }', $allowRuleStart, [StringComparison]::Ordinal)
+$publicBlockEnd = $installerText.IndexOf('    }', $publicBlockStart, [StringComparison]::Ordinal)
+if ($allowRuleEnd -lt 0 -or $publicBlockEnd -lt 0) {
+  throw 'The Host LAN firewall rule hashtable is incomplete.'
+}
+$allowRuleText = $installerText.Substring($allowRuleStart, $allowRuleEnd - $allowRuleStart)
+$publicBlockText = $installerText.Substring($publicBlockStart, $publicBlockEnd - $publicBlockStart)
+if (-not $allowRuleText.Contains("Action = 'Allow'") -or
+    -not $allowRuleText.Contains("Profile = @('Domain', 'Private')") -or
+    $allowRuleText.Contains("Profile = @('Public')") -or
+    -not $publicBlockText.Contains("Action = 'Block'") -or
+    -not $publicBlockText.Contains("Profile = @('Public')")) {
+  throw 'The Host LAN firewall policy must allow only Domain/Private profiles and explicitly block Public.'
 }
 $upgradeText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'upgrade-host-service.ps1') -Raw
 foreach ($marker in @('Host POC.stage-', 'Host POC.previous-', 'HOST_SERVICE_UPGRADED_AND_READY', 'HOST_SERVICE_UPGRADE_ROLLED_BACK', 'host-preview-healthcheck.mjs', 'service-config.dpapi')) {
@@ -61,7 +76,9 @@ $requiredWrapperMarkers = @(
   'DR_HOST_TLS_SERVER_NAME',
   '_configuration.HostBindAddress',
   'HostLanEnabled == "1"',
-  'versionTwo ? values["hostBindAddress"] : "127.0.0.1"'
+  'versionTwo ? values["hostBindAddress"] : "127.0.0.1"',
+  'address.ToString() != value',
+  'value.StartsWith("localhost.", StringComparison.OrdinalIgnoreCase)'
 )
 foreach ($marker in $requiredWrapperMarkers) {
   if (-not $wrapperText.Contains($marker)) {
