@@ -120,7 +120,7 @@ function serializeSession(value) {
   let previousPermissionId = '';
   for (const permissionId of source.permissionIds) {
     if (typeof permissionId !== 'string'
-      || !/^[a-z][a-z0-9_]*(?:\\.[a-z0-9_]+)*$/.test(permissionId)
+      || !/^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*$/.test(permissionId)
       || permissionId <= previousPermissionId) {
       throw new HostPocBridgeError('INVALID_HOST_SESSION');
     }
