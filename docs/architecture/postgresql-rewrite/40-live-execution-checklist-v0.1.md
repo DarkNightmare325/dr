@@ -18,7 +18,7 @@ A check mark is never awarded for a document alone where the item requires worki
 
 - Implementation branch: `implementation/postgresql-host-poc-20261127`
 - Last owner-verified test baseline: `17527e9b100d9b1520595ec516a389bde9aaf9e6` (Windows + PostgreSQL 18 owner run PASSED on 2026-11-27)
-- Current implementation increment: Host Preview appointment flows plus Manager-configured weekly working hours and dated open/closed exceptions enforced by Host; Windows and owner acceptance pending
+- Current implementation increment: append-only Manager-only expense reversals with PostgreSQL balance caps and daily net-reconciliation metrics; unit and PostgreSQL test coverage has been added but the latest GitHub Actions jobs terminate before their first step, so test execution remains unverified.
 - Checklist closure: **23 / 60 items verified (38%)**
 - In progress: **13 items** (02, 09, 24, 25, 26, 31, 34, 35, 41, 42, 44, 55, 57)
 - Not started: **24 items**

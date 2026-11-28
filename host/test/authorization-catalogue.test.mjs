@@ -26,7 +26,7 @@ test('retired permission aliases are explicitly non-assignable after canonical r
   ]) assert.ok(migration.includes("'" + id + "'"), 'legacy alias must be retired: ' + id);
 });
 
-test('canonical access matrix has 180 ordered, unique operation IDs with exact permission mapping', async () => {
+test('canonical access matrix has 181 ordered, unique operation IDs with exact permission mapping', async () => {
   const source = await readFile(matrixUrl, 'utf8');
   const rows = source.split('\n').filter((line) => line.startsWith('|'))
     .map((line) => line.split('|').map((cell) => cell.trim()))
@@ -38,7 +38,7 @@ test('canonical access matrix has 180 ordered, unique operation IDs with exact p
     }));
 
   assert.equal(rows.length, 181, 'matrix count must match the live authorization checklist');
-  assert.deepEqual(rows.map((row) => row.ordinal), Array.from({ length: 180 }, (_, index) => index + 1));
+  assert.deepEqual(rows.map((row) => row.ordinal), Array.from({ length: 181 }, (_, index) => index + 1));
   assert.equal(new Set(rows.map((row) => row.operationId)).size, rows.length, 'operation IDs must be unique');
   for (const row of rows) {
     assert.equal(row.operationId, row.permissionId, 'each operation maps to exactly its own permission');
@@ -228,4 +228,19 @@ test('workday status query source is read-only and includes bounded history', as
   const snapshotSource = (await readFile(snapshotUrl, 'utf8')).replace(/\r\n/g, '\n');
   assert.match(snapshotSource, /WITH insurer_settlement_business_dates/);
   assert.doesNotMatch(snapshotSource, /INSERT\s+INTO|UPDATE\s+dr\.|DELETE\s+FROM/i);
+});
+
+test('expense reversal is a fixed Manager-only command and its database permission is non-assignable', async () => {
+  const commands = createCoreCommandRegistry();
+  const reversal = commands.get('expense.reverse');
+  assert.equal(reversal?.permissionId, 'expense.reverse');
+  assert.equal(await reversal?.assertScope({ actor: { isManager: false } }), false);
+  assert.equal(await reversal?.assertScope({ actor: { isManager: true } }), true);
+  const migrationUrl = new URL('../migrations/0068_clinic_expense_reversals.sql', import.meta.url);
+  const migration = (await readFile(migrationUrl, 'utf8')).replace(/\r\n/g, '\n');
+  assert.match(migration, /assignable, catalogue_version[\s\S]*FALSE/);
+  assert.match(migration, /pg_advisory_xact_lock/);
+  assert.match(migration, /Only an active Manager may reverse an expense/);
+  assert.match(migration, /Expense reversals cannot exceed the original amount/);
+  assert.match(migration, /CREATE TRIGGER expense_reversals_append_only/);
 });

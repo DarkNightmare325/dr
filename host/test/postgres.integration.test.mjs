@@ -1479,6 +1479,38 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       (error) => error.code === '55000',
     );
 
+
+    // Concurrent partial reversals must serialize on the expense key. Two
+    // simultaneous 600-Rial reversals against a 1,000-Rial expense cannot both commit.
+    const raceExpenseId = randomUUID();
+    await pool.query(
+      'INSERT INTO dr.expenses ' +
+      '(id, expense_date_jalali, expense_date_gregorian, category_label, description, amount_rial, method_code, created_by_user_id, creator_label_snapshot) ' +
+      'VALUES ($1::uuid, $2::dr.jalali_date, $3::date, $4, $5, $6::bigint, $7, $8::uuid, $9)',
+      [raceExpenseId, '1405-08-01', '2026-10-23', 'integration', 'Concurrent reversal guard fixture', '1000',
+        'cash', expenseManager.rows[0].user_id, 'Clinic Owner'],
+    );
+    const concurrentReversal = (id) => pool.query(
+      'INSERT INTO dr.expense_reversals ' +
+      '(id, expense_id, reversal_date_jalali, reversal_date_gregorian, amount_rial, reason, created_by_user_id, creator_label_snapshot) ' +
+      'VALUES ($1::uuid, $2::uuid, $3::dr.jalali_date, $4::date, $5::bigint, $6, $7::uuid, $8)',
+      [id, raceExpenseId, '1405-08-06', '2026-10-28', '600',
+        'Concurrent reversal integration fixture', expenseManager.rows[0].user_id, 'Clinic Owner'],
+    );
+    const concurrentOutcomes = await Promise.allSettled([
+      concurrentReversal(randomUUID()),
+      concurrentReversal(randomUUID()),
+    ]);
+    assert.equal(concurrentOutcomes.filter((result) => result.status === 'fulfilled').length, 1);
+    const rejectedConcurrent = concurrentOutcomes.find((result) => result.status === 'rejected');
+    assert.equal(rejectedConcurrent.reason.code, '23514');
+    const concurrentTotal = await pool.query(
+      'SELECT COALESCE(SUM(amount_rial),0)::text AS reversed_rial ' +
+      'FROM dr.expense_reversals WHERE expense_id=$1::uuid',
+      [raceExpenseId],
+    );
+    assert.equal(concurrentTotal.rows[0].reversed_rial, '600');
+
     const firstLoginChallenge = await issueDeviceAuthenticationChallenge(pool, { deviceId: initialDeviceId });
     assert.ok(firstLoginChallenge);
     const firstLoginSession = await loginWithPassword(pool, {
