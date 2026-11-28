@@ -8,6 +8,7 @@ $scriptFiles = @(
   (Join-Path $PSScriptRoot 'repair-host-service.ps1'),
   (Join-Path $PSScriptRoot 'upgrade-host-service.ps1'),
   (Join-Path $PSScriptRoot 'install-host-node-runtime.ps1'),
+  (Join-Path $PSScriptRoot 'test-postgres-local.ps1'),
   (Join-Path $PSScriptRoot 'install-host-preview.ps1'),
   (Join-Path $PSScriptRoot 'uninstall-host-preview.ps1')
 )
