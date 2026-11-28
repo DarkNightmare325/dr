@@ -119,8 +119,10 @@ test('service repair documents the actual SystemRoot/CSPRNG fix, not an incorrec
 test('Host Preview installer automatically provisions a local device for both fresh and existing Manager databases', async () => {
   const installer = await read('scripts/install-host-preview.ps1');
   const packageJson = JSON.parse(await read('package.json'));
-  assert.ok(installer.includes('npm run bootstrap:poc'));
-  assert.ok(installer.includes('npm run recover:poc:device'));
+  assert.ok(installer.includes("Invoke-HostSetupWithJsonInput 'src/bootstrap-first-manager.mjs'"));
+  assert.ok(installer.includes("Invoke-HostSetupWithJsonInput 'scripts/recover-manager-device.mjs'"));
+  assert.ok(installer.includes('Read-Host') && installer.includes('-AsSecureString'));
+  assert.ok(installer.includes('--stdin-json'));
   assert.ok(installer.includes('$state.bootstrapRequired'));
   assert.ok(installer.includes('$state.managerReady'));
   assert.ok(installer.includes("Write-Host 'HOST_PREVIEW_DEVICE_IDENTITY_READY'"));
@@ -138,9 +140,11 @@ test('single Host Preview installer bootstraps a fresh database and recovers a k
   assert.ok(installer.includes('npm run check:windows-service'));
   assert.ok(installer.includes('npm test'));
   assert.ok(installer.includes('npm run migrate'));
-  assert.ok(installer.includes('DR_HOST_POC_INSTALLER_CONFIRMED')); 
-  assert.ok(installer.includes('npm run bootstrap:poc'));
-  assert.ok(installer.includes('npm run recover:poc:device'));
+  assert.ok(installer.includes('DR_HOST_POC_INSTALLER_CONFIRMED'));
+  assert.ok(installer.includes("Invoke-HostSetupWithJsonInput 'src/bootstrap-first-manager.mjs'"));
+  assert.ok(installer.includes("Invoke-HostSetupWithJsonInput 'scripts/recover-manager-device.mjs'"));
+  assert.ok(installer.includes('RedirectStandardInput = $true'));
+  assert.ok(installer.includes('StandardInput.WriteLine($payloadJson)'));
   assert.ok(installer.includes('HOST_PREVIEW_DEVICE_IDENTITY_READY'));
   assert.equal(installer.includes('HOST_PREVIEW_ENROLLMENT_REQUIRED'), false);
   assert.ok(identityStore.includes('registerManagerRecoveryDevice'));
