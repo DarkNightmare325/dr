@@ -30,7 +30,7 @@ foreach ($marker in @(
   'hostAllowedClientSubnet = $hostAllowedClientSubnet',
   'Name = $firewallRuleId',
   'Name = $firewallPublicBlockRuleId',
-  "Assert-HostLanFirewallPolicy -NodePath $runtimeNode -HostPort $hostPort -AllowedClientSubnet $hostAllowedClientSubnet",
+  'Assert-HostLanFirewallPolicy -NodePath $runtimeNode -HostPort $hostPort -AllowedClientSubnet $hostAllowedClientSubnet',
   'RemoteAddress = $AllowedClientSubnet',
   "Profile = 'Domain,Private'",
   'Program = $runtimeNode',
