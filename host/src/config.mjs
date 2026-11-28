@@ -35,9 +35,14 @@ function normalizeServerName(value) {
     throw new Error('DR_HOST_TLS_SERVER_NAME must be a DNS name or IP address without a port.');
   }
   const normalized = value.toLowerCase();
-  // Parse IP literals before DNS validation so valid IPv6 addresses reach
-  // the LAN policy check and receive the same explicit rejection as public IPv4.
-  if (isIP(normalized) !== 0 || SERVER_NAME_PATTERN.test(normalized)) return normalized;
+  const ipVersion = isIP(normalized);
+  // A colon in a non-IPv6 value is a host:port or malformed DNS input.
+  // Keep IPv6 literals parseable so the LAN policy can reject them explicitly,
+  // while preserving the dedicated loopback-IPv6 validation contract.
+  if (normalized === '::1' || (normalized.includes(':') && ipVersion !== 6)) {
+    throw new Error('DR_HOST_TLS_SERVER_NAME must be a DNS name or IP address without a port.');
+  }
+  if (ipVersion !== 0 || SERVER_NAME_PATTERN.test(normalized)) return normalized;
   throw new Error('DR_HOST_TLS_SERVER_NAME must be a valid DNS name or IP address.');
 }
 
