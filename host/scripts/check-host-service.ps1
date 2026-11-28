@@ -28,12 +28,14 @@ foreach ($marker in @(
   'hostTlsServerName = $hostTlsServerName',
   'hostLanEnabled = $hostLanEnabled',
   'hostAllowedClientSubnet = $hostAllowedClientSubnet',
+  "Name = $firewallRuleId",
+  "Name = $firewallPublicBlockRuleId",
   "Assert-HostLanFirewallPolicy -NodePath $runtimeNode -HostPort $hostPort -AllowedClientSubnet $hostAllowedClientSubnet",
   'RemoteAddress = $AllowedClientSubnet',
-  "Profile = @('Domain', 'Private')",
+  "Profile = 'Domain,Private'",
   'Program = $runtimeNode',
   "Action = 'Block'",
-  "Profile = @('Public')",
+  "Profile = 'Public'",
   "RemoteAddress = 'Any'",
   'Remove-NetFirewallRule'
 )) {
@@ -51,12 +53,14 @@ if ($allowRuleEnd -lt 0 -or $publicBlockEnd -lt 0) {
 }
 $allowRuleText = $installerText.Substring($allowRuleStart, $allowRuleEnd - $allowRuleStart)
 $publicBlockText = $installerText.Substring($publicBlockStart, $publicBlockEnd - $publicBlockStart)
-if (-not $allowRuleText.Contains("Action = 'Allow'") -or
-    -not $allowRuleText.Contains("Profile = @('Domain', 'Private')") -or
-    $allowRuleText.Contains("Profile = @('Public')") -or
+if (-not $allowRuleText.Contains("Name = $firewallRuleId") -or
+    -not $allowRuleText.Contains("Action = 'Allow'") -or
+    -not $allowRuleText.Contains("Profile = 'Domain,Private'") -or
+    $allowRuleText.Contains("Profile = 'Public'") -or
+    -not $publicBlockText.Contains("Name = $firewallPublicBlockRuleId") -or
     -not $publicBlockText.Contains("Action = 'Block'") -or
-    -not $publicBlockText.Contains("Profile = @('Public')")) {
-  throw 'The Host LAN firewall policy must allow only Domain/Private profiles and explicitly block Public.'
+    -not $publicBlockText.Contains("Profile = 'Public'")) {
+  throw 'The Host LAN firewall policy must use stable rule IDs, allow only Domain/Private profiles and explicitly block Public.'
 }
 $upgradeText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'upgrade-host-service.ps1') -Raw
 foreach ($marker in @('Host POC.stage-', 'Host POC.previous-', 'HOST_SERVICE_UPGRADED_AND_READY', 'HOST_SERVICE_UPGRADE_ROLLED_BACK', 'host-preview-healthcheck.mjs', 'service-config.dpapi', 'Assert-HostLanFirewallPolicy', 'hostAllowedClientSubnet')) {

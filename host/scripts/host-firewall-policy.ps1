@@ -99,8 +99,8 @@ function Assert-HostLanFirewallPolicy(
   }
 
   $expectedNode = [IO.Path]::GetFullPath($NodePath)
-  $allowRules = @(Get-NetFirewallRule -PolicyStore ActiveStore -DisplayName 'DR Clinic Host POC HTTPS LAN Allow' -ErrorAction Stop)
-  $blockRules = @(Get-NetFirewallRule -PolicyStore ActiveStore -DisplayName 'DR Clinic Host POC HTTPS Public Block' -ErrorAction Stop)
+  $allowRules = @(Get-NetFirewallRule -PolicyStore ActiveStore -Name 'DRClinicHostLanAllow' -ErrorAction Stop)
+  $blockRules = @(Get-NetFirewallRule -PolicyStore ActiveStore -Name 'DRClinicHostLanPublicBlock' -ErrorAction Stop)
   if ($allowRules.Count -ne 1 -or $blockRules.Count -ne 1) {
     throw 'The exact Host LAN Allow and Public Block firewall rules must both exist exactly once.'
   }

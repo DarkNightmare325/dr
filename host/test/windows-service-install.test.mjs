@@ -92,11 +92,13 @@ test('Windows service keeps loopback legacy configs safe and scopes opt-in LAN t
   assert.ok(installer.includes("hostLanEnabled = $hostLanEnabled"));
   assert.ok(installer.includes("hostAllowedClientSubnet = $hostAllowedClientSubnet"));
   assert.ok(installer.includes("Assert-HostLanFirewallPolicy -NodePath $runtimeNode -HostPort $hostPort -AllowedClientSubnet $hostAllowedClientSubnet"));
-  assert.ok(installer.includes("Profile = @('Domain', 'Private')"));
+  assert.ok(installer.includes("Profile = 'Domain,Private'"));
+  assert.ok(installer.includes("Name = $firewallRuleId"));
+  assert.ok(installer.includes("Name = $firewallPublicBlockRuleId"));
   assert.ok(installer.includes("Action = 'Allow'"));
   assert.ok(installer.includes('RemoteAddress = $AllowedClientSubnet'));
   assert.ok(installer.includes('Program = $runtimeNode'));
-  assert.ok(installer.includes("Profile = @('Public')"));
+  assert.ok(installer.includes("Profile = 'Public'"));
   assert.ok(installer.includes("Action = 'Block'"));
   assert.ok(installer.includes("RemoteAddress = 'Any'"));
 
@@ -110,7 +112,7 @@ test('Windows service keeps loopback legacy configs safe and scopes opt-in LAN t
   assert.ok(service.includes('address.ToString() != value'));
   assert.ok(service.includes('value.StartsWith("localhost.", StringComparison.OrdinalIgnoreCase)'));
   assert.ok(checker.includes('Both Host LAN firewall rule definitions must be present in their expected order.'));
-  assert.ok(checker.includes('Host LAN firewall policy must allow only Domain/Private profiles and explicitly block Public.'));
+  assert.ok(checker.includes('Host LAN firewall policy must use stable rule IDs, allow only Domain/Private profiles and explicitly block Public.'));
 
   const upgrade = await read('scripts/upgrade-host-service.ps1');
   const healthcheck = await read('scripts/host-preview-healthcheck.mjs');
@@ -171,8 +173,9 @@ test('failed Host service upgrades print bounded startup diagnostics before roll
 
 test('Host service uninstall removes only the product-owned LAN firewall rules', async () => {
   const uninstall = await read('scripts/uninstall-host-service.ps1');
-  assert.ok(uninstall.includes('DR Clinic Host POC HTTPS LAN Allow'));
-  assert.ok(uninstall.includes('DR Clinic Host POC HTTPS Public Block'));
+  assert.ok(uninstall.includes('DRClinicHostLanAllow'));
+  assert.ok(uninstall.includes('DRClinicHostLanPublicBlock'));
+  assert.ok(uninstall.includes('Get-NetFirewallRule -Name $ruleName'));
   assert.ok(uninstall.includes('Remove-NetFirewallRule'));
 });
 

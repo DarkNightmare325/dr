@@ -5,8 +5,8 @@ $ErrorActionPreference = 'Stop'
 $serviceName = 'DRClinicHostPoc'
 $sc = Join-Path $env:WINDIR 'System32\sc.exe'
 $ownedFirewallRuleNames = @(
-  'DR Clinic Host POC HTTPS LAN Allow',
-  'DR Clinic Host POC HTTPS Public Block'
+  'DRClinicHostLanAllow',
+  'DRClinicHostLanPublicBlock'
 )
 
 function Remove-ProductHostFirewallRules {
@@ -15,7 +15,7 @@ function Remove-ProductHostFirewallRules {
     return
   }
   foreach ($ruleName in $ownedFirewallRuleNames) {
-    foreach ($rule in @(Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue)) {
+    foreach ($rule in @(Get-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue)) {
       Remove-NetFirewallRule -InputObject $rule -Confirm:$false -ErrorAction Stop
     }
   }

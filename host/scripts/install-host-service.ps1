@@ -16,7 +16,9 @@ $pgHost = '127.0.0.1'
 $pgPort = '5432'
 $hostPort = '48321'
 $pgUser = 'dr_host_runtime'
+$firewallRuleId = 'DRClinicHostLanAllow'
 $firewallRuleName = 'DR Clinic Host POC HTTPS LAN Allow'
+$firewallPublicBlockRuleId = 'DRClinicHostLanPublicBlock'
 $firewallPublicBlockRuleName = 'DR Clinic Host POC HTTPS Public Block'
 $hostBindAddress = '127.0.0.1'
 $hostTlsServerName = '127.0.0.1'
@@ -148,9 +150,9 @@ if ($EnableLan) {
       -not (Get-Command Remove-NetFirewallRule -ErrorAction SilentlyContinue)) {
     throw 'Windows Defender Firewall PowerShell cmdlets are required for an explicit LAN Host installation.'
   }
-  foreach ($ruleName in @($firewallRuleName, $firewallPublicBlockRuleName)) {
-    if (@(Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue).Count -gt 0) {
-      throw "A firewall rule named '$ruleName' already exists. Inspect it manually; the installer will not overwrite it."
+  foreach ($ruleId in @($firewallRuleId, $firewallPublicBlockRuleId)) {
+    if (@(Get-NetFirewallRule -PolicyStore ActiveStore -Name $ruleId -ErrorAction SilentlyContinue).Count -gt 0) {
+      throw "A firewall rule with the reserved Host rule ID '$ruleId' already exists. Inspect it manually; the installer will not overwrite it."
     }
   }
   $hostBindAddress = '0.0.0.0'
@@ -382,6 +384,7 @@ try {
 
   if ($EnableLan) {
     $firewallParameters = @{
+      Name = $firewallRuleId
       DisplayName = $firewallRuleName
       Description = 'DR Clinic Host POC HTTPS; inbound TCP only from the explicitly approved private clinic subnet.'
       Direction = 'Inbound'
@@ -390,14 +393,15 @@ try {
       LocalPort = $hostPort
       Program = $runtimeNode
       RemoteAddress = $AllowedClientSubnet
-      Profile = @('Domain', 'Private')
+      Profile = 'Domain,Private'
       EdgeTraversalPolicy = 'Block'
       Enabled = $true
     }
     $null = New-NetFirewallRule @firewallParameters -ErrorAction Stop
-    $createdFirewallRuleNames += $firewallRuleName
+    $createdFirewallRuleNames += $firewallRuleId
 
     $publicBlockParameters = @{
+      Name = $firewallPublicBlockRuleId
       DisplayName = $firewallPublicBlockRuleName
       Description = 'DR Clinic Host POC HTTPS; explicitly deny inbound TCP on Public network profiles.'
       Direction = 'Inbound'
@@ -406,12 +410,12 @@ try {
       LocalPort = $hostPort
       Program = $runtimeNode
       RemoteAddress = 'Any'
-      Profile = @('Public')
+      Profile = 'Public'
       EdgeTraversalPolicy = 'Block'
       Enabled = $true
     }
     $null = New-NetFirewallRule @publicBlockParameters -ErrorAction Stop
-    $createdFirewallRuleNames += $firewallPublicBlockRuleName
+    $createdFirewallRuleNames += $firewallPublicBlockRuleId
 
     . (Join-Path $PSScriptRoot 'host-firewall-policy.ps1')
     Assert-HostLanFirewallPolicy -NodePath $runtimeNode -HostPort $hostPort -AllowedClientSubnet $hostAllowedClientSubnet
@@ -450,7 +454,7 @@ try {
 }
 catch {
   foreach ($ruleName in $createdFirewallRuleNames) {
-    try { Remove-NetFirewallRule -DisplayName $ruleName -ErrorAction Stop } catch { }
+    try { Remove-NetFirewallRule -Name $ruleName -ErrorAction Stop } catch { }
   }
   try {
     $failedService = Get-Service -Name $serviceName -ErrorAction Stop
