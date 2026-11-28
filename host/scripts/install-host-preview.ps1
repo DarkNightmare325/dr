@@ -20,6 +20,42 @@ function Convert-SecureStringToPlainText([Security.SecureString]$Value) {
   finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
 }
 
+function Invoke-HostSetupWithJsonInput([string]$ScriptRelativePath, [hashtable]$Payload, [string]$Operation) {
+  $payloadJson = ConvertTo-Json -InputObject $Payload -Compress -Depth 5
+  $process = $null
+  $started = $false
+  try {
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = $nodeCommand.Source
+    $startInfo.WorkingDirectory = $hostDirectory
+    $startInfo.Arguments = "--import ./src/load-env.mjs $ScriptRelativePath --stdin-json"
+    $startInfo.UseShellExecute = $false
+    $startInfo.RedirectStandardInput = $true
+    $startInfo.CreateNoWindow = $false
+
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $startInfo
+    if (-not $process.Start()) { throw "${Operation}: شروع پردازش Node شکست خورد." }
+    $started = $true
+    $process.StandardInput.WriteLine($payloadJson)
+    $process.StandardInput.Close()
+    $process.WaitForExit()
+    if ($process.ExitCode -ne 0) {
+      throw "$Operation با کد خروج $($process.ExitCode) شکست خورد."
+    }
+  }
+  finally {
+    if ($null -ne $process) {
+      if ($started -and -not $process.HasExited) {
+        $process.Kill()
+        $process.WaitForExit()
+      }
+      $process.Dispose()
+    }
+    $payloadJson = $null
+  }
+}
+
 function Assert-ExitCode([string]$Operation) {
   if ($LASTEXITCODE -ne 0) { throw "$Operation با کد خروج $LASTEXITCODE شکست خورد." }
 }
@@ -161,24 +197,85 @@ try {
   Write-Host '[3/6] راه‌اندازی مدیر و هویت امن دستگاه'
   if ($state.bootstrapRequired) {
     Write-Host 'دیتابیس POC هنوز مدیر ندارد؛ مدیر اولیه و کلید امن این دستگاه در همین فرایند ساخته می‌شوند.'
-    Push-Location $hostDirectory
+    $managerUsername = Read-Host 'نام کاربری مدیر اولیه'
+    $managerDisplayName = Read-Host 'نام نمایشی مدیر اولیه'
+    $suggestedDeviceName = [Environment]::MachineName
+    if ([string]::IsNullOrWhiteSpace($suggestedDeviceName)) { $suggestedDeviceName = 'Clinic Host PC' }
+    if ($suggestedDeviceName.Length -gt 100) { $suggestedDeviceName = $suggestedDeviceName.Substring(0, 100) }
+    $deviceNameInput = Read-Host "نام این دستگاه [$suggestedDeviceName]"
+    $deviceName = if ([string]::IsNullOrWhiteSpace($deviceNameInput)) { $suggestedDeviceName } else { $deviceNameInput.Trim() }
+    $reuseExistingDeviceKey = $false
+    if (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf) {
+      $reuseAnswer = Read-Host 'کلید DPAPI قبلی پیدا شد؛ برای استفاده از همان کلید دقیقاً REUSE را وارد کنید'
+      if ($reuseAnswer -cne 'REUSE') { throw 'کلید دستگاه قبلی حفظ شد؛ راه‌اندازی بدون تأیید REUSE لغو شد.' }
+      $reuseExistingDeviceKey = $true
+    }
+    $managerPasswordSecure = $null
+    $managerPasswordConfirmationSecure = $null
+    $managerPassword = $null
+    $managerPasswordConfirmation = $null
     try {
-      & npm run bootstrap:poc
-      Assert-ExitCode 'ساخت مدیر اولیه و ثبت اولین دستگاه'
+      $managerPasswordSecure = Read-Host 'رمز مدیر اولیه (حداقل ۱۲ نویسه)' -AsSecureString
+      $managerPasswordConfirmationSecure = Read-Host 'تکرار رمز مدیر اولیه' -AsSecureString
+      $managerPassword = Convert-SecureStringToPlainText $managerPasswordSecure
+      $managerPasswordConfirmation = Convert-SecureStringToPlainText $managerPasswordConfirmationSecure
+      if ([string]::IsNullOrWhiteSpace($managerUsername) -or [string]::IsNullOrWhiteSpace($managerDisplayName)) {
+        throw 'نام کاربری و نام نمایشی مدیر الزامی است.'
+      }
+      if ($managerPassword.Length -lt 12 -or $managerPassword.Length -gt 1024) {
+        throw 'رمز مدیر اولیه باید بین ۱۲ تا ۱۰۲۴ نویسه باشد.'
+      }
+      if ($managerPassword -cne $managerPasswordConfirmation) {
+        throw 'رمز و تکرار آن یکسان نیستند.'
+      }
+      $payload = @{
+        username = $managerUsername
+        displayName = $managerDisplayName
+        deviceName = $deviceName
+        reuseExistingDeviceKey = $reuseExistingDeviceKey
+        password = $managerPassword
+        passwordConfirmation = $managerPasswordConfirmation
+      }
+      Invoke-HostSetupWithJsonInput 'src/bootstrap-first-manager.mjs' $payload 'ساخت مدیر اولیه و ثبت اولین دستگاه'
     }
     finally {
-      Pop-Location
+      $managerPassword = $null
+      $managerPasswordConfirmation = $null
+      $managerPasswordSecure = $null
+      $managerPasswordConfirmationSecure = $null
+      $payload = $null
+      [GC]::Collect()
     }
   }
   elseif ($state.managerReady -and ($state.clinicIdentityMissing -or -not (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf))) {
     Write-Host 'مدیر فعال وجود دارد؛ رمز همان مدیر برای ترمیم هویت مفقود کلینیک و/یا بازیابی همین دستگاه تأیید می‌شود.'
-    Push-Location $hostDirectory
+    $managerUsername = Read-Host 'نام کاربری مدیر فعال'
+    $suggestedDeviceName = [Environment]::MachineName
+    if ([string]::IsNullOrWhiteSpace($suggestedDeviceName)) { $suggestedDeviceName = 'Clinic Host PC' }
+    if ($suggestedDeviceName.Length -gt 100) { $suggestedDeviceName = $suggestedDeviceName.Substring(0, 100) }
+    $deviceNameInput = Read-Host "نام این دستگاه [$suggestedDeviceName]"
+    $deviceName = if ([string]::IsNullOrWhiteSpace($deviceNameInput)) { $suggestedDeviceName } else { $deviceNameInput.Trim() }
+    $managerPasswordSecure = $null
+    $managerPassword = $null
     try {
-      & npm run recover:poc:device
-      Assert-ExitCode 'تأیید مدیر و ثبت امن دستگاه'
+      $managerPasswordSecure = Read-Host 'رمز ورود فعلی همین مدیر در نرم‌افزار (نه رمز PostgreSQL)' -AsSecureString
+      $managerPassword = Convert-SecureStringToPlainText $managerPasswordSecure
+      if ([string]::IsNullOrWhiteSpace($managerUsername)) { throw 'نام کاربری مدیر الزامی است.' }
+      if ($managerPassword.Length -lt 12 -or $managerPassword.Length -gt 1024) {
+        throw 'رمز مدیر باید بین ۱۲ تا ۱۰۲۴ نویسه باشد.'
+      }
+      $payload = @{
+        username = $managerUsername
+        deviceName = $deviceName
+        password = $managerPassword
+      }
+      Invoke-HostSetupWithJsonInput 'scripts/recover-manager-device.mjs' $payload 'تأیید مدیر و ثبت امن دستگاه'
     }
     finally {
-      Pop-Location
+      $managerPassword = $null
+      $managerPasswordSecure = $null
+      $payload = $null
+      [GC]::Collect()
     }
   }
   elseif ($state.managerReady -and (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf)) {

@@ -136,3 +136,13 @@ test('Host Preview keeps renderer isolation and a fixed loopback-only transport 
   assert.match(html, /script-src 'self'/);
 });
 
+
+test('Host Preview installer collects Manager passwords securely and sends setup data only via stdin', async () => {
+  const installer = await readHost('scripts/install-host-preview.ps1');
+  assert.ok(installer.split(/\\r?\\n/).some((line) => line.includes('Read-Host') && line.includes('-AsSecureString')));
+  assert.ok(installer.includes('RedirectStandardInput = $true'));
+  assert.ok(installer.includes('StandardInput.WriteLine($payloadJson)'));
+  assert.ok(installer.includes('--stdin-json'));
+  assert.ok(installer.includes('Invoke-HostSetupWithJsonInput'));
+  assert.doesNotMatch(installer, /npm run (?:recover:poc:device|bootstrap:poc)/);
+});

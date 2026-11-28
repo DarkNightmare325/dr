@@ -13,6 +13,7 @@ import {
   saveDeviceKeyPair,
 } from '../src/security/device-key-store.mjs';
 import { IdentityError, registerManagerRecoveryDevice } from '../src/security/identity-store.mjs';
+import { readSetupPayload } from '../src/setup-input.mjs';
 
 function readHidden(prompt) {
   const input = process.stdin;
@@ -63,18 +64,41 @@ async function runManagerDeviceRecovery() {
   }
 
   const keyFilePath = defaultDeviceKeyFilePath();
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const suggestedName = hostname().slice(0, 100) || 'Clinic Host PC';
   let username;
   let deviceName;
-  try {
-    username = await rl.question('Existing Manager username: ');
-    const suggestedName = hostname().slice(0, 100) || 'Clinic Host PC';
-    deviceName = (await rl.question('This device name [' + suggestedName + ']: ')).trim() || suggestedName;
-  } finally {
-    rl.close();
+  let password;
+
+  if (process.argv.includes('--stdin-json')) {
+    const payload = await readSetupPayload();
+    const allowedKeys = new Set(['username', 'deviceName', 'password']);
+    if (Object.keys(payload).some((key) => !allowedKeys.has(key))
+      || Object.keys(payload).length !== allowedKeys.size) {
+      throw new Error('Setup input must contain only username, deviceName, and password.');
+    }
+    if (typeof payload.username !== 'string'
+      || !payload.username.trim()
+      || payload.username.length > 100) {
+      throw new Error('Manager username is empty or too long.');
+    }
+    if (typeof payload.deviceName !== 'string' || payload.deviceName.length > 100) {
+      throw new Error('Device name is invalid.');
+    }
+    username = payload.username.trim();
+    deviceName = payload.deviceName.trim() || suggestedName;
+    password = payload.password;
+  } else {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      username = await rl.question('Existing Manager username: ');
+      deviceName = (await rl.question('This device name [' + suggestedName + ']: ')).trim() || suggestedName;
+    } finally {
+      rl.close();
+    }
+    password = await readHidden('Existing Manager password (hidden): ');
   }
-  const password = await readHidden('Existing Manager password (hidden): ');
-  if (!password || password.length < 12 || password.length > 1024) {
+
+  if (typeof password !== 'string' || password.length < 12 || password.length > 1024) {
     throw new Error('Manager password is empty or outside the supported length.');
   }
 

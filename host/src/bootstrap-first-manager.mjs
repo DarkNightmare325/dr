@@ -7,6 +7,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { loadConfig } from './config.mjs';
 import { createPostgresPool } from './postgres.mjs';
 import { bootstrapFirstManager, IdentityError } from './security/identity-store.mjs';
+import { readSetupPayload } from './setup-input.mjs';
 import { createDeviceKeyPair } from './security/identity-crypto.mjs';
 import {
   defaultDeviceKeyFilePath,
@@ -116,12 +117,47 @@ export async function runFirstManagerBootstrap({
     if (error?.code !== 'ENOENT') throw error;
   }
   process.stdout.write('Target database: ' + config.postgres.database + ' on ' + config.postgres.host + ':' + config.postgres.port + '\n');
-  const visible = await promptVisible({ existingDeviceKeyFile, databaseName: config.postgres.database });
+  let setupPayload = null;
+  let visible;
+  if (process.argv.includes('--stdin-json')) {
+    setupPayload = await readSetupPayload();
+    const allowedKeys = new Set([
+      'username', 'displayName', 'deviceName', 'reuseExistingDeviceKey', 'password', 'passwordConfirmation',
+    ]);
+    if (Object.keys(setupPayload).some((key) => !allowedKeys.has(key))
+      || Object.keys(setupPayload).length !== allowedKeys.size) {
+      throw new Error('Setup input is missing required fields or contains unsupported fields.');
+    }
+    const suggestedDeviceName = hostname().slice(0, 100) || 'Clinic Host PC';
+    if (typeof setupPayload.username !== 'string'
+      || !setupPayload.username.trim()
+      || setupPayload.username.length > 100
+      || typeof setupPayload.displayName !== 'string'
+      || !setupPayload.displayName.trim()
+      || setupPayload.displayName.length > 150
+      || typeof setupPayload.deviceName !== 'string'
+      || setupPayload.deviceName.length > 100
+      || typeof setupPayload.reuseExistingDeviceKey !== 'boolean') {
+      throw new Error('Manager or device setup details are invalid.');
+    }
+    visible = {
+      username: setupPayload.username.trim(),
+      displayName: setupPayload.displayName.trim(),
+      deviceName: setupPayload.deviceName.trim() || suggestedDeviceName,
+      reuseExistingDeviceKey: setupPayload.reuseExistingDeviceKey,
+    };
+  } else {
+    visible = await promptVisible({ existingDeviceKeyFile, databaseName: config.postgres.database });
+  }
   if (existingDeviceKeyFile && visible.reuseExistingDeviceKey !== true) {
     throw new Error('A protected device identity already exists. Re-run and explicitly type REUSE to continue with that key; it was not overwritten.');
   }
-  const password = await promptHidden('Choose Manager password (minimum 12 characters): ');
-  const confirmation = await promptHidden('Confirm Manager password: ');
+  const password = setupPayload ? setupPayload.password : await promptHidden('Choose Manager password (minimum 12 characters): ');
+  const confirmation = setupPayload ? setupPayload.passwordConfirmation : await promptHidden('Confirm Manager password: ');
+  if (typeof password !== 'string' || password.length < 12 || password.length > 1024
+    || typeof confirmation !== 'string' || confirmation.length < 12 || confirmation.length > 1024) {
+    throw new Error('Manager password is empty or outside the supported length.');
+  }
   if (password !== confirmation) throw new Error('The passwords do not match.');
 
   let keyPair;
