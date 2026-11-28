@@ -1,8 +1,5 @@
 import { QueryAuthorizationError } from '../security/query-authorization.mjs';
-import {
-  hasPatientResourceScope,
-  hasAnyPatientOrDoctorResourceScope,
-} from '../security/resource-scope.mjs';
+import { hasPatientResourceScope } from '../security/resource-scope.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CURSOR_FIELDS = Object.freeze(['planNumber','id']);
@@ -123,7 +120,7 @@ function planProjectionSql() {
 }
 
 async function readPlanList({ client, criteria, page, actor, clinicWide }) {
-  const allowed = clinicWide ? ['patientId','includeVoided'] : ['patientId','includeVoided'];
+  const allowed = ['patientId','includeVoided'];
   exactCriteria(criteria, allowed);
   const patientId = criteria.patientId ?? null;
   if (!clinicWide && patientId === null) fail('INVALID_PATIENT_ID');
@@ -131,7 +128,6 @@ async function readPlanList({ client, criteria, page, actor, clinicWide }) {
   const includeVoided = criteria.includeVoided ?? false;
   if (typeof includeVoided !== 'boolean') fail('INVALID_QUERY_CRITERIA');
   if (!clinicWide && patientId && !(await hasPatientResourceScope(client, actor, patientId))) fail('RESOURCE_SCOPE_DENIED', 403);
-  if (!clinicWide && !patientId && !(await hasAnyPatientOrDoctorResourceScope(client, actor))) fail('RESOURCE_SCOPE_DENIED', 403);
   const cursor = decodeCursor(page.cursor);
   const result = await client.query(
     planProjectionSql() +
