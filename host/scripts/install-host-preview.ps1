@@ -239,6 +239,8 @@ try {
       Invoke-HostSetupWithJsonInput 'src/bootstrap-first-manager.mjs' $payload 'ساخت مدیر اولیه و ثبت اولین دستگاه'
     }
     finally {
+      if ($null -ne $managerPasswordSecure) { $managerPasswordSecure.Dispose() }
+      if ($null -ne $managerPasswordConfirmationSecure) { $managerPasswordConfirmationSecure.Dispose() }
       $managerPassword = $null
       $managerPasswordConfirmation = $null
       $managerPasswordSecure = $null
@@ -272,6 +274,7 @@ try {
       Invoke-HostSetupWithJsonInput 'scripts/recover-manager-device.mjs' $payload 'تأیید مدیر و ثبت امن دستگاه'
     }
     finally {
+      if ($null -ne $managerPasswordSecure) { $managerPasswordSecure.Dispose() }
       $managerPassword = $null
       $managerPasswordSecure = $null
       $payload = $null
