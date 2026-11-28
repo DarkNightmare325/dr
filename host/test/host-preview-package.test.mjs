@@ -67,6 +67,7 @@ test('Host Preview NSIS config packages only its isolated Electron application',
     'main.cjs',
     'preload.cjs',
     'host-preview-contract.cjs',
+    'enrollment-material.cjs',
     'index.html',
     'renderer.js',
     'style.css',
@@ -127,6 +128,7 @@ test('Host Preview keeps renderer isolation and a fixed loopback-only transport 
   assert.match(main, /setWindowOpenHandler\(\(\) => \(\{ action: 'deny' \}\)\)/);
   assert.match(main, /on\('will-navigate',[\s\S]*?event\.preventDefault\(\)/);
   assert.match(main, /const HOST_URL = 'https:\/\/127\.0\.0\.1:48321'/);
+  assert.match(main, /inspectEnrollmentMaterial/);
   assert.match(preload, /contextBridge\.exposeInMainWorld\('hostPreview'/);
   assert.match(preload, /ipcRenderer\.invoke\(/);
   assert.equal(preload.includes('ipcRenderer.send('), false);
@@ -145,4 +147,36 @@ test('Host Preview installer collects Manager passwords securely and sends setup
   assert.ok(installer.includes('--stdin-json'));
   assert.ok(installer.includes('Invoke-HostSetupWithJsonInput'));
   assert.doesNotMatch(installer, /npm run (?:recover:poc:device|bootstrap:poc)/);
+});
+
+test('Host Preview status validates on-disk Host trust and DPAPI device keys instead of trusting file existence', async () => {
+  const main = await readHost('preview/main.cjs');
+  const statusStart = main.indexOf("ipcMain.handle('dr-host-preview:status'");
+  const statusEnd = main.indexOf("ipcMain.handle('dr-host-preview:import-trust'", statusStart);
+  assert.ok(statusStart >= 0 && statusEnd > statusStart);
+  const handler = main.slice(statusStart, statusEnd);
+  assert.ok(handler.includes('inspectEnrollmentMaterial'));
+  assert.ok(handler.includes('readTrustBundle'));
+  assert.ok(handler.includes('loadDeviceKeyPair'));
+  assert.ok(handler.includes('validateEnrollmentRequest'));
+  assert.equal(handler.includes('deviceConfigured: fs.existsSync(deviceKeyPath)'), false);
+  assert.equal(handler.includes('trustConfigured: fs.existsSync(trustPath)'), false);
+});
+
+test('Host Preview trust import can repair an invalid bundle without silently discarding it', async () => {
+  const main = await readHost('preview/main.cjs');
+  const importStart = main.indexOf("ipcMain.handle('dr-host-preview:import-trust'");
+  const importEnd = main.indexOf("ipcMain.handle('dr-host-preview:prepare-enrollment'", importStart);
+  assert.ok(importStart >= 0 && importEnd > importStart);
+  const handler = main.slice(importStart, importEnd);
+  assert.ok(handler.includes("error?.code !== 'HOST_TRUST_INVALID'"));
+  assert.ok(handler.includes('writeTrustBundleSafely'));
+  assert.ok(handler.includes('repairedPreviousTrust'));
+  const writerStart = main.indexOf('async function writeTrustBundleSafely');
+  const writerEnd = main.indexOf('\nasync function getClient', writerStart);
+  assert.ok(writerStart >= 0 && writerEnd > writerStart);
+  const writer = main.slice(writerStart, writerEnd);
+  assert.ok(writer.includes('invalidBackup'));
+  assert.ok(writer.includes('fs.promises.rename(filePath, invalidBackup)'));
+  assert.ok(writer.includes('fs.promises.rename(invalidBackup, filePath)'));
 });

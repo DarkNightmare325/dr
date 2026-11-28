@@ -95,8 +95,37 @@ async function readTrustBundle(trustPath) {
     throw error;
   }
   const trust = await getTrustModule();
-  trust.validateHostTrustBundle(bundle, { expectedServerName: '127.0.0.1' });
+  try {
+    trust.validateHostTrustBundle(bundle, { expectedServerName: '127.0.0.1' });
+  } catch {
+    const error = new Error('HOST_TRUST_INVALID');
+    error.code = 'HOST_TRUST_INVALID';
+    throw error;
+  }
   return bundle;
+}
+
+async function writeTrustBundleSafely(filePath, value) {
+  const temporary = filePath + '.tmp-' + randomUUID();
+  const invalidBackup = filePath + '.invalid-' + randomUUID();
+  await fs.promises.writeFile(temporary, JSON.stringify(value) + '\n', {
+    encoding: 'utf8', flag: 'wx', mode: 0o600,
+  });
+  let originalMoved = false;
+  try {
+    if (fs.existsSync(filePath)) {
+      await fs.promises.rename(filePath, invalidBackup);
+      originalMoved = true;
+    }
+    await fs.promises.rename(temporary, filePath);
+  } catch (error) {
+    await fs.promises.rm(temporary, { force: true }).catch(() => {});
+    if (originalMoved && !fs.existsSync(filePath)) {
+      await fs.promises.rename(invalidBackup, filePath).catch(() => {});
+    }
+    throw error;
+  }
+  return originalMoved ? invalidBackup : null;
 }
 
 async function writeNewJsonFile(filePath, value) {
@@ -161,13 +190,26 @@ async function requireSession() {
 ipcMain.handle('dr-host-preview:status', reply(async () => {
   const identity = await getIdentityModule();
   const deviceKeyPath = identity.defaultDeviceKeyFilePath();
-  const trustPath = path.join(path.dirname(deviceKeyPath), 'host-trust.json');
   const paths = enrollmentPaths(deviceKeyPath);
+  const material = await inspectEnrollmentMaterial({
+    paths: {
+      deviceKeyPath,
+      trustPath: paths.trustPath,
+      pendingKeyPath: paths.pendingKeyPath,
+      pendingRequestPath: paths.pendingRequestPath,
+    },
+    existsSync: (filePath) => fs.existsSync(filePath),
+    readFile: (filePath) => fs.promises.readFile(filePath, 'utf8'),
+    readTrustBundle,
+    loadDeviceKeyPair: async (filePath) => {
+      const keyStore = await getDeviceKeyModule();
+      return keyStore.loadDeviceKeyPair({ filePath });
+    },
+    validateEnrollmentRequest,
+  });
   return {
     hostUrl: HOST_URL,
-    deviceConfigured: fs.existsSync(deviceKeyPath),
-    trustConfigured: fs.existsSync(trustPath),
-    pendingEnrollmentConfigured: fs.existsSync(paths.pendingKeyPath) && fs.existsSync(paths.pendingRequestPath),
+    ...material,
     authenticated: Boolean(activeSession),
   };
 }));
@@ -177,9 +219,16 @@ ipcMain.handle('dr-host-preview:import-trust', reply(async () => {
   const deviceKeyPath = identity.defaultDeviceKeyFilePath();
   const { trustPath } = enrollmentPaths(deviceKeyPath);
   if (fs.existsSync(trustPath)) {
-    const error = new Error('HOST_TRUST_ALREADY_CONFIGURED');
-    error.code = 'HOST_TRUST_ALREADY_CONFIGURED';
-    throw error;
+    try {
+      await readTrustBundle(trustPath);
+      const error = new Error('HOST_TRUST_ALREADY_CONFIGURED');
+      error.code = 'HOST_TRUST_ALREADY_CONFIGURED';
+      throw error;
+    } catch (error) {
+      if (error?.code !== 'HOST_TRUST_INVALID') throw error;
+      // A damaged trust bundle may be repaired by importing a newly verified bundle.
+      // The old file is preserved under a unique .invalid-* name during replacement.
+    }
   }
   const selected = await dialog.showOpenDialog(mainWindow, {
     title: 'انتخاب فایل اعتماد Host',
@@ -202,9 +251,20 @@ ipcMain.handle('dr-host-preview:import-trust', reply(async () => {
     throw error;
   }
   const trust = await getTrustModule();
-  trust.validateHostTrustBundle(bundle, { expectedServerName: '127.0.0.1' });
-  await writeNewJsonFile(trustPath, bundle);
-  return { imported: true, serverName: bundle.serverName, certificateSha256: bundle.certificateSha256 };
+  try {
+    trust.validateHostTrustBundle(bundle, { expectedServerName: '127.0.0.1' });
+  } catch {
+    const error = new Error('HOST_TRUST_INVALID');
+    error.code = 'HOST_TRUST_INVALID';
+    throw error;
+  }
+  const preservedInvalidTrustPath = await writeTrustBundleSafely(trustPath, bundle);
+  return {
+    imported: true,
+    serverName: bundle.serverName,
+    certificateSha256: bundle.certificateSha256,
+    repairedPreviousTrust: Boolean(preservedInvalidTrustPath),
+  };
 }));
 
 ipcMain.handle('dr-host-preview:prepare-enrollment', reply(async (deviceName) => {

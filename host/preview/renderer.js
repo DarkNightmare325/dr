@@ -49,12 +49,14 @@ const ERROR_MESSAGES = {
   RESOURCE_SCOPE_DENIED: 'به این نوبت، بیمار یا پزشک دسترسی ندارید.',
   NO_ACTIVE_DOCTORS: 'پزشک فعالی در فهرست کارکنان پیدا نشد.',
   HOST_DEVICE_NOT_CONFIGURED: 'کلید این دستگاه آماده نیست. راه‌اندازی اولیه را بررسی کنید.',
+  HOST_DEVICE_IDENTITY_INVALID: 'کلید محافظت‌شدهٔ این دستگاه قابل‌خواندن نیست؛ دستگاه باید با فرایند بازیابی امن مدیر دوباره ثبت شود.',
   HOST_TRUST_NOT_CONFIGURED: 'گواهی اعتماد Host در پروفایل این کاربر ویندوز پیدا نشد.',
   HOST_TRUST_INVALID: 'فایل اعتماد Host معتبر نیست یا برای آدرس همین Host صادر نشده است.',
   HOST_TRUST_ALREADY_CONFIGURED: 'Trust قبلاً پیکربندی شده؛ برای جلوگیری از جایگزینی ناخواسته، واردکردن مجدد مسدود شد.',
   DEVICE_ALREADY_CONFIGURED: 'این دستگاه قبلاً ثبت شده است.',
   INVALID_DEVICE_NAME: 'نام دستگاه معتبر نیست.',
-  PENDING_ENROLLMENT_CORRUPT: 'اطلاعات ثبت نیمه‌تمام آسیب دیده است؛ با پشتیبانی بررسی شود.',
+  PENDING_ENROLLMENT_CORRUPT: 'اطلاعات ثبت نیمه‌تمام آسیب دیده است؛ درخواست ثبت دستگاه باید از ابتدا و به‌صورت امن بازسازی شود.',
+  PENDING_DEVICE_KEY_MISMATCH: 'کلید خصوصی موقت با درخواست عمومی ثبت دستگاه مطابقت ندارد؛ ادامهٔ ثبت مسدود شد.',
   INVALID_ENROLLMENT_REQUEST: 'درخواست ثبت دستگاه معتبر نیست.',
   INVALID_ENROLLMENT_CHALLENGE: 'Challenge معتبر نیست یا مهلت آن تمام شده است.',
   ENROLLMENT_FINGERPRINT_MISMATCH: 'اثر انگشت کلید با درخواست ثبت مطابقت ندارد.',
@@ -169,16 +171,27 @@ async function refreshStatus() {
     message(byId('login-message'), errorText(result.error), 'error');
     return;
   }
-  const ready = result.value.deviceConfigured && result.value.trustConfigured;
+  const ready = result.value.deviceConfigured === true && result.value.trustConfigured === true;
   setConnection(ready, ready ? 'Host محلی پیکربندی شده' : 'راه‌اندازی دستگاه یا trust ناقص است');
   byId('login-button').disabled = !ready;
   byId('trust-status').textContent = result.value.trustConfigured
-    ? 'Trust نصب و بررسی شده است.' : 'ابتدا فایل Trust معتبر Host را وارد کنید.';
-  byId('import-trust-button').disabled = result.value.trustConfigured;
-  byId('prepare-enrollment-button').disabled = result.value.deviceConfigured;
-  byId('complete-enrollment-button').disabled = result.value.deviceConfigured || !result.value.pendingEnrollmentConfigured;
+    ? 'Trust معتبر و قابل‌خواندن است.'
+    : result.value.trustError
+      ? errorText(result.value.trustError)
+      : 'ابتدا فایل Trust معتبر Host را وارد کنید.';
+  byId('import-trust-button').disabled = result.value.trustConfigured === true;
+  byId('prepare-enrollment-button').disabled =
+    result.value.deviceKeyFilePresent === true
+    || result.value.pendingEnrollmentFilesPresent === true
+    || result.value.trustConfigured !== true;
+  byId('complete-enrollment-button').disabled =
+    result.value.deviceKeyFilePresent === true
+    || result.value.pendingEnrollmentConfigured !== true
+    || result.value.trustConfigured !== true;
+  const materialError = result.value.deviceError || result.value.trustError || result.value.pendingEnrollmentError;
   message(byId('login-message'),
-    ready ? 'آمادهٔ ورود امن به Host.' : 'ابتدا Trust و ثبت دستگاه را در بخش راه‌اندازی تکمیل کنید.',
+    ready ? 'آمادهٔ ورود امن به Host.'
+      : (materialError ? errorText(materialError) : 'ابتدا Trust و ثبت دستگاه را در بخش راه‌اندازی تکمیل کنید.'),
     ready ? 'success' : 'error');
 }
 

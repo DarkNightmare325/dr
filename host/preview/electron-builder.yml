@@ -9,6 +9,7 @@ files:
   - main.cjs
   - preload.cjs
   - host-preview-contract.cjs
+  - enrollment-material.cjs
   - index.html
   - renderer.js
   - style.css
