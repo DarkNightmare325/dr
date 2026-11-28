@@ -4972,23 +4972,42 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const persistedCurrentUser = currentUser ? users.find((user) => user.id === currentUser.id) : null;
-  const clientCurrentUser = currentUser ? sanitizeUserForClient({ ...currentUser, toothNumberDisplay: persistedCurrentUser?.toothNumberDisplay || currentUser.toothNumberDisplay || 'fdi' }) : null;
+  const clientCurrentUser = useMemo(
+    () => currentUser
+      ? sanitizeUserForClient({
+          ...currentUser,
+          toothNumberDisplay: persistedCurrentUser?.toothNumberDisplay || currentUser.toothNumberDisplay || 'fdi',
+        })
+      : null,
+    [currentUser, persistedCurrentUser?.toothNumberDisplay],
+  );
   const canViewUserDirectory = currentUser?.role === 'manager' || hasPermission(currentUser, 'view_users');
   const canInspectUserPermissions = currentUser?.role === 'manager' || hasPermission(currentUser, 'view_permissions');
-  const clientUsers = canExposeClinicData && canViewUserDirectory
-    ? users.map((user) => sanitizeUserForClient(user, canInspectUserPermissions))
-    : [];
+  const clientUsers = useMemo(
+    () => canExposeClinicData && canViewUserDirectory
+      ? users.map((user) => sanitizeUserForClient(user, canInspectUserPermissions))
+      : [],
+    [canExposeClinicData, canViewUserDirectory, canInspectUserPermissions, users],
+  );
   const canViewPatientDirectory = hasPermission(currentUser, 'access_patients_page') &&
     hasPermission(currentUser, 'view_patients') &&
     hasPermission(currentUser, 'view_patient_list');
-  const visiblePatientRows = canViewPatientDirectory ? patients : [];
-  const clientPatients = exposeRecordsToClient(canExposeClinicData && canViewPatientDirectory, visiblePatientRows.map(projectPatientDirectoryRow));
+  const clientPatients = useMemo(
+    () => exposeRecordsToClient(
+      canExposeClinicData && canViewPatientDirectory,
+      canViewPatientDirectory ? patients.map(projectPatientDirectoryRow) : [],
+    ),
+    [canExposeClinicData, canViewPatientDirectory, patients],
+  );
   const canOpenPatientRecord = canExposeClinicData &&
     hasPermission(currentUser, 'access_patients_page') &&
     hasPermission(currentUser, 'view_patients') &&
     hasPermission(currentUser, 'open_patient_record');
   const hasActivePatientRecord = Boolean(canOpenPatientRecord && activePatient);
-  const clientActivePatient = canOpenPatientRecord && activePatient ? projectPatient(activePatient) : null;
+  const clientActivePatient = useMemo(
+    () => canOpenPatientRecord && activePatient ? projectPatient(activePatient) : null,
+    [canOpenPatientRecord, activePatient],
+  );
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
   const canOperateAppointments = (['edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments'] as const)
     .some(permission => hasPermission(currentUser, permission));
@@ -5000,7 +5019,70 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const canViewPayments = hasPermission(currentUser, 'view_payments');
   const canViewPayrollPaymentDeductions = (['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll', 'settle_doctors'] as const)
     .some(permission => hasPermission(currentUser, permission));
-  const clientPaymentRows = projectPaymentRecordsForPermission(currentUser, payments, getCurrentJalaliDate());
+  const clientPaymentRows = useMemo(
+    () => projectPaymentRecordsForPermission(currentUser, payments, getCurrentJalaliDate()),
+    [currentUser, payments],
+  );
+
+  // Keep the larger permission-filtered collections stable during unrelated state
+  // updates. Dependencies include every input that can change visibility or masking.
+  const clientAppointments = useMemo(
+    () => exposeRecordsToClient(
+      canExposeClinicData &&
+        (canViewAppointments || canOperateAppointments || canCreateAppointments) &&
+        (hasPermission(currentUser, 'access_appointments_page') || hasActivePatientRecord),
+      projectAppointmentsForPermission(
+        currentUser,
+        appointments.filter((appointment) =>
+          !appointment.isDeleted && (
+            hasPermission(currentUser, 'access_appointments_page') ||
+            (hasActivePatientRecord && appointment.fileNumber === activePatient?.fileNumber)
+          )
+        ),
+      ),
+    ),
+    [
+      canExposeClinicData, canViewAppointments, canOperateAppointments, canCreateAppointments,
+      currentUser, appointments, hasActivePatientRecord, activePatient?.fileNumber,
+    ],
+  );
+
+  const clientTreatments = useMemo(
+    () => exposeRecordsToClient(
+      canExposeClinicData &&
+        (canViewTreatments || canOperateTreatments) &&
+        (hasPermission(currentUser, 'access_treatments_page') || hasActivePatientRecord),
+      treatments.filter((record) =>
+        (!record.isHiddenFromReception || canViewHiddenTreatments(currentUser)) && (
+          hasPermission(currentUser, 'access_treatments_page') ||
+          (hasActivePatientRecord && record.fileNumber === activePatient?.fileNumber)
+        )
+      ).map((record) => canViewTreatments ? redactTreatmentForPermission(currentUser, record) : record),
+    ),
+    [
+      canExposeClinicData, canViewTreatments, canOperateTreatments, currentUser, treatments,
+      hasActivePatientRecord, activePatient?.fileNumber,
+    ],
+  );
+
+  const clientPayments = useMemo(
+    () => exposeRecordsToClient(
+      canExposeClinicData && (
+        hasPermission(currentUser, 'access_payments_page') ||
+        (canViewPayments && hasActivePatientRecord) ||
+        (canViewPayrollPaymentDeductions && !canViewPayments)
+      ),
+      clientPaymentRows.filter((payment) =>
+        hasPermission(currentUser, 'access_payments_page') ||
+        (canViewPayrollPaymentDeductions && !canViewPayments) ||
+        (hasActivePatientRecord && payment.fileNumber === activePatient?.fileNumber)
+      ),
+    ),
+    [
+      canExposeClinicData, currentUser, canViewPayments, canViewPayrollPaymentDeductions,
+      hasActivePatientRecord, activePatient?.fileNumber, clientPaymentRows,
+    ],
+  );
 
   const getLatestTreatments = useCallback(async (): Promise<TreatmentRecord[]> => {
     if (isPackagedDesktopRuntime() && window.clinicStorage?.getLatestTreatments) {
@@ -5856,32 +5938,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         getPatientById,
         addPatient,
         updatePatient,
-        appointments: exposeRecordsToClient(
-          canExposeClinicData && (canViewAppointments || canOperateAppointments || canCreateAppointments) &&
-            (hasPermission(currentUser, 'access_appointments_page') || hasActivePatientRecord),
-          projectAppointmentsForPermission(currentUser, appointments.filter(appointment =>
-            !appointment.isDeleted && (
-              hasPermission(currentUser, 'access_appointments_page') ||
-              (hasActivePatientRecord && appointment.fileNumber === activePatient?.fileNumber)
-            )
-          )),
-        ),
+        appointments: clientAppointments,
         queryAppointments,
         getAppointmentCountsByDate,
         addAppointment,
         updateAppointment,
         cancelAppointment,
         deleteAppointment,
-        treatments: exposeRecordsToClient(
-          canExposeClinicData && (canViewTreatments || canOperateTreatments) &&
-            (hasPermission(currentUser, 'access_treatments_page') || hasActivePatientRecord),
-          treatments.filter(record =>
-            (!record.isHiddenFromReception || canViewHiddenTreatments(currentUser)) && (
-              hasPermission(currentUser, 'access_treatments_page') ||
-              (hasActivePatientRecord && record.fileNumber === activePatient?.fileNumber)
-            )
-          ).map(record => canViewTreatments ? redactTreatmentForPermission(currentUser, record) : record),
-        ),
+        treatments: clientTreatments,
         getLatestTreatments,
         queryTreatments,
         getPatientTreatments,
@@ -5890,18 +5954,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         waitForTreatmentPersistence,
         updateTreatment,
         deleteTreatment,
-        payments: exposeRecordsToClient(
-          canExposeClinicData && (
-            hasPermission(currentUser, 'access_payments_page') ||
-            (canViewPayments && hasActivePatientRecord) ||
-            (canViewPayrollPaymentDeductions && !canViewPayments)
-          ),
-          clientPaymentRows.filter(payment =>
-            hasPermission(currentUser, 'access_payments_page') ||
-            (canViewPayrollPaymentDeductions && !canViewPayments) ||
-            (hasActivePatientRecord && payment.fileNumber === activePatient?.fileNumber)
-          ),
-        ),
+        payments: clientPayments,
         getLatestPayments,
         getPaymentSummary,
         getEmployeeDiscountTotals,
