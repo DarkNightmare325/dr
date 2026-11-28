@@ -476,6 +476,42 @@ test('Host POC bridge serializes login, blocks account switching and closes an i
   }
 });
 
+test('Host POC bridge rejects inconsistent or malformed effective-permission snapshots', async () => {
+  const malformedSession = {
+    ...safeSession,
+    effectivePermissions: {
+      mode: 'explicit',
+      permissionIds: ['patient.directory.search', 'patient.directory.search'],
+      grantSetVersion: '1',
+      resourceScopeSetVersion: '2',
+    },
+  };
+  let closeCount = 0;
+  const fakeClient = {
+    async login() { return malformedSession; },
+    async getSession() { return malformedSession; },
+    async query() { throw new Error('Must not query without a validated session'); },
+    async command() { throw new Error('Must not command without a validated session'); },
+    async logout() { return true; },
+    close() { closeCount += 1; },
+  };
+  const { ipcMain, bridge } = makeBridge({ loadClient: async () => fakeClient });
+  try {
+    await assert.rejects(
+      () => ipcMain.invoke('clinic-host-poc:login', trustedEvent, { username: 'manager', password: 'secret' }),
+      (error) => error instanceof HostPocBridgeError && error.code === 'INVALID_HOST_SESSION',
+    );
+    assert.deepEqual(await ipcMain.invoke('clinic-host-poc:status', trustedEvent), {
+      enabled: true,
+      configured: true,
+      authenticated: false,
+    });
+  } finally {
+    bridge.dispose();
+  }
+  assert.equal(closeCount, 1);
+});
+
 test('Host POC query and command IPC reject forged fields, malformed envelopes and untrusted senders', async () => {
   let queryCalls = 0;
   let commandCalls = 0;
