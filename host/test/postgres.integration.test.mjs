@@ -227,6 +227,19 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       await resetClient.query('DROP SCHEMA IF EXISTS dr_meta CASCADE');
       await resetClient.query('CREATE SCHEMA dr AUTHORIZATION CURRENT_USER');
       await resetClient.query('CREATE SCHEMA dr_meta AUTHORIZATION CURRENT_USER');
+      await resetClient.query('GRANT USAGE ON SCHEMA dr, dr_meta TO dr_host_backup');
+      await resetClient.query(
+        'ALTER DEFAULT PRIVILEGES FOR ROLE dr_host_migrator IN SCHEMA dr GRANT SELECT ON TABLES TO dr_host_backup',
+      );
+      await resetClient.query(
+        'ALTER DEFAULT PRIVILEGES FOR ROLE dr_host_migrator IN SCHEMA dr_meta GRANT SELECT ON TABLES TO dr_host_backup',
+      );
+      await resetClient.query(
+        'ALTER DEFAULT PRIVILEGES FOR ROLE dr_host_migrator IN SCHEMA dr GRANT SELECT ON SEQUENCES TO dr_host_backup',
+      );
+      await resetClient.query(
+        'ALTER DEFAULT PRIVILEGES FOR ROLE dr_host_migrator IN SCHEMA dr_meta GRANT SELECT ON SEQUENCES TO dr_host_backup',
+      );
       await resetClient.query('REVOKE ALL ON SCHEMA dr FROM PUBLIC');
       await resetClient.query('REVOKE ALL ON SCHEMA dr_meta FROM PUBLIC');
       await resetClient.query('COMMIT');
@@ -2265,6 +2278,67 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     } finally {
       await runtimeIdentityPool.end();
     }
+
+
+      // The dedicated backup role may read every application row (including
+      // RLS-protected rows) but must not be able to mutate or create objects.
+      const backupPassword = process.env.DR_HOST_BACKUP_PASSWORD;
+      if (typeof backupPassword !== 'string' || backupPassword.length < 24) {
+        throw new Error('The disposable PostgreSQL backup-role password is missing.');
+      }
+      const backupPool = createPostgresPool({
+        ...config.postgres,
+        user: 'dr_host_backup',
+        password: backupPassword,
+        poolMax: 1,
+      });
+      try {
+        const backupAccess = await backupPool.query(
+          'SELECT current_user AS role, ' +
+          '(SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS is_superuser, ' +
+          '(SELECT rolcreatedb FROM pg_roles WHERE rolname = current_user) AS can_create_database, ' +
+          '(SELECT rolcreaterole FROM pg_roles WHERE rolname = current_user) AS can_create_roles, ' +
+          '(SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user) AS bypass_rls, ' +
+          'current_setting($10)::boolean AS default_read_only, ' +
+          'has_schema_privilege(current_user, $1, $2) AS can_use_clinic_schema, ' +
+          'has_schema_privilege(current_user, $1, $3) AS can_create_in_clinic_schema, ' +
+          'has_database_privilege(current_user, current_database(), $4) AS can_create_database_objects, ' +
+          'has_table_privilege(current_user, $5, $6) AS can_read_patient_options, ' +
+          'has_table_privilege(current_user, $5, $7) AS can_insert_patient_options, ' +
+          'has_table_privilege(current_user, $5, $8) AS can_update_patient_options, ' +
+          'has_table_privilege(current_user, $5, $9) AS can_delete_patient_options',
+          [
+            'dr',
+            'USAGE',
+            'CREATE',
+            'CREATE',
+            'dr.patient_profile_options',
+            'SELECT',
+            'INSERT',
+            'UPDATE',
+            'DELETE',
+            'default_transaction_read_only',
+          ],
+        );
+        const backupAccessRow = backupAccess.rows[0];
+        assert.equal(backupAccessRow.role, 'dr_host_backup');
+        assert.equal(backupAccessRow.is_superuser, false);
+        assert.equal(backupAccessRow.can_create_database, false);
+        assert.equal(backupAccessRow.can_create_roles, false);
+        assert.equal(backupAccessRow.bypass_rls, true);
+        assert.equal(backupAccessRow.default_read_only, true);
+        assert.equal(backupAccessRow.can_use_clinic_schema, true);
+        assert.equal(backupAccessRow.can_create_in_clinic_schema, false);
+        assert.equal(backupAccessRow.can_create_database_objects, false);
+        assert.equal(backupAccessRow.can_read_patient_options, true);
+        assert.equal(backupAccessRow.can_insert_patient_options, false);
+        assert.equal(backupAccessRow.can_update_patient_options, false);
+        assert.equal(backupAccessRow.can_delete_patient_options, false);
+        const readableRows = await backupPool.query('SELECT count(*)::integer AS count FROM dr.patient_profile_options');
+        assert.ok(Number.isSafeInteger(readableRows.rows[0].count));
+      } finally {
+        await backupPool.end();
+      }
 
   } finally {
     await pool.end();
