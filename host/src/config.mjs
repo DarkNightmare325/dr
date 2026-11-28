@@ -54,9 +54,13 @@ export function loadConfig(env = process.env) {
   }
   const serverName = normalizeServerName(serverNameInput || '127.0.0.1');
   const serverNameIpVersion = isIP(serverName);
+  // Do not reinterpret shorthand, integer or zero-padded numeric IPv4 forms
+  // as DNS labels; the Windows service rejects these ambiguous IP spellings.
+  const ambiguousNumericHost = serverNameIpVersion === 0 && /^\d+(?:\.\d+)*$/.test(serverName);
   if (!isLoopback && (
     LOOPBACK_HOSTS.has(serverName)
     || serverName.startsWith('localhost.')
+    || ambiguousNumericHost
     || (serverNameIpVersion !== 0
       && (serverNameIpVersion !== 4 || !isPrivateIpv4(serverName)))
   )) {

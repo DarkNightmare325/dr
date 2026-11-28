@@ -79,6 +79,9 @@ test('LAN TLS identity rejects loopback, public, IPv6 and localhost-subdomain na
     '8.8.8.8',
     '192.0.2.10',
     '2001:4860:4860::8888',
+    '127.1',
+    '192.168.001.010',
+    '3232235786',
   ]) {
     assert.throws(
       () => loadConfig({
