@@ -108,7 +108,7 @@ test('loads the complete numbered migration directory in contiguous version orde
   assert.equal(loaded.at(-1)?.version, 72);
   assert.equal(loaded.at(-1)?.name, '0072_runtime_clinic_timezone_read.sql');
   assert.ok(loaded.at(-1).sql.includes(
-    'GRANT SELECT (time_zone) ON TABLE dr.clinic_instance TO dr_host_runtime;',
+    'GRANT SELECT (singleton, time_zone) ON TABLE dr.clinic_instance TO dr_host_runtime;',
   ));
   assert.equal(loaded.at(-1).sql.includes('GRANT SELECT ON TABLE dr.clinic_instance TO dr_host_runtime;'), false);
   assert.ok(loaded.at(-1).sql.includes('SECURITY DEFINER'));

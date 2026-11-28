@@ -1864,11 +1864,13 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       assert.equal(runtimeClinicTimezone.rowCount, 1);
       const runtimeClinicPrivileges = await runtimeIdentityPool.query(
         'SELECT ' +
+        "has_column_privilege(current_user, 'dr.clinic_instance', 'singleton', 'SELECT') AS can_read_singleton, " +
         "has_column_privilege(current_user, 'dr.clinic_instance', 'time_zone', 'SELECT') AS can_read_time_zone, " +
         "has_column_privilege(current_user, 'dr.clinic_instance', 'currency_code', 'SELECT') AS can_read_currency, " +
         "has_table_privilege(current_user, 'dr.clinic_instance', 'SELECT') AS can_read_table",
       );
       assert.deepEqual(runtimeClinicPrivileges.rows[0], {
+        can_read_singleton: true,
         can_read_time_zone: true,
         can_read_currency: false,
         can_read_table: false,
