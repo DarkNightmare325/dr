@@ -16,11 +16,12 @@ $pgHost = '127.0.0.1'
 $pgPort = '5432'
 $hostPort = '48321'
 $pgUser = 'dr_host_runtime'
-$firewallRuleName = 'DR Clinic Host POC HTTPS LAN'
+$firewallRuleName = 'DR Clinic Host POC HTTPS LAN Allow'
+$firewallPublicBlockRuleName = 'DR Clinic Host POC HTTPS Public Block'
 $hostBindAddress = '127.0.0.1'
 $hostTlsServerName = '127.0.0.1'
 $hostLanEnabled = '0'
-$firewallRuleCreated = $false
+$createdFirewallRuleNames = @()
 $repoHostDirectory = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $installRoot = Join-Path $env:ProgramFiles 'DR Clinic\Host POC'
 $programDataParent = Join-Path $env:ProgramData 'DR Clinic'
@@ -146,8 +147,10 @@ if ($EnableLan) {
       -not (Get-Command Remove-NetFirewallRule -ErrorAction SilentlyContinue)) {
     throw 'Windows Defender Firewall PowerShell cmdlets are required for an explicit LAN Host installation.'
   }
-  if (@(Get-NetFirewallRule -DisplayName $firewallRuleName -ErrorAction SilentlyContinue).Count -gt 0) {
-    throw "A firewall rule named '$firewallRuleName' already exists. Inspect it manually; the installer will not overwrite it."
+  foreach ($ruleName in @($firewallRuleName, $firewallPublicBlockRuleName)) {
+    if (@(Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue).Count -gt 0) {
+      throw "A firewall rule named '$ruleName' already exists. Inspect it manually; the installer will not overwrite it."
+    }
   }
   $hostBindAddress = '0.0.0.0'
   $hostTlsServerName = $HostServerName.ToLowerInvariant()
@@ -386,10 +389,26 @@ try {
       RemoteAddress = $AllowedClientSubnet
       Profile = @('Domain', 'Private')
       EdgeTraversalPolicy = 'Block'
-      Enabled = 'True'
+      Enabled = $true
     }
     $null = New-NetFirewallRule @firewallParameters -ErrorAction Stop
-    $firewallRuleCreated = $true
+    $createdFirewallRuleNames += $firewallRuleName
+
+    $publicBlockParameters = @{
+      DisplayName = $firewallPublicBlockRuleName
+      Description = 'DR Clinic Host POC HTTPS; explicitly deny inbound TCP on Public network profiles.'
+      Direction = 'Inbound'
+      Action = 'Block'
+      Protocol = 'TCP'
+      LocalPort = $hostPort
+      Program = $runtimeNode
+      RemoteAddress = 'Any'
+      Profile = @('Public')
+      EdgeTraversalPolicy = 'Block'
+      Enabled = $true
+    }
+    $null = New-NetFirewallRule @publicBlockParameters -ErrorAction Stop
+    $createdFirewallRuleNames += $firewallPublicBlockRuleName
   }
 
   & $sc start $serviceName | Out-Null
@@ -424,8 +443,8 @@ try {
   Write-Host 'The service uses a DPAPI LocalMachine-protected configuration and does not load the developer .env file.'
 }
 catch {
-  if ($firewallRuleCreated) {
-    try { Remove-NetFirewallRule -DisplayName $firewallRuleName -ErrorAction Stop } catch { }
+  foreach ($ruleName in $createdFirewallRuleNames) {
+    try { Remove-NetFirewallRule -DisplayName $ruleName -ErrorAction Stop } catch { }
   }
   try {
     $failedService = Get-Service -Name $serviceName -ErrorAction Stop

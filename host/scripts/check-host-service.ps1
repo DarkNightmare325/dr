@@ -7,7 +7,6 @@ $scriptFiles = @(
   (Join-Path $PSScriptRoot 'uninstall-host-service.ps1'),
   (Join-Path $PSScriptRoot 'repair-host-service.ps1'),
   (Join-Path $PSScriptRoot 'upgrade-host-service.ps1'),
-  (Join-Path $PSScriptRoot 'host-preview-healthcheck.mjs'),
   (Join-Path $PSScriptRoot 'install-host-node-runtime.ps1'),
   (Join-Path $PSScriptRoot 'test-postgres-local.ps1'),
   (Join-Path $PSScriptRoot 'install-host-preview.ps1'),
@@ -30,13 +29,16 @@ foreach ($marker in @(
   'RemoteAddress = $AllowedClientSubnet',
   "Profile = @('Domain', 'Private')",
   'Program = $runtimeNode',
+  "Action = 'Block'",
+  "Profile = @('Public')",
+  "RemoteAddress = 'Any'",
   'Remove-NetFirewallRule'
 )) {
   if (-not $installerText.Contains($marker)) { throw "The Host installer is missing a LAN safety control: $marker" }
 }
 if ($installerText.Contains('-Profile Any') -or $installerText.Contains('-Profile Public') -or
-    $installerText.Contains("Profile = @('Public')")) {
-  throw 'The Host LAN firewall rule must never allow the Public firewall profile.'
+    $installerText -match "(?s)Action = 'Allow'.{0,500}Profile = @\('Public'\)") {
+  throw 'The Host installer must never allow the Public firewall profile.'
 }
 $upgradeText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'upgrade-host-service.ps1') -Raw
 foreach ($marker in @('Host POC.stage-', 'Host POC.previous-', 'HOST_SERVICE_UPGRADED_AND_READY', 'HOST_SERVICE_UPGRADE_ROLLED_BACK', 'host-preview-healthcheck.mjs', 'service-config.dpapi')) {

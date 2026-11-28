@@ -91,9 +91,12 @@ test('Windows service keeps loopback legacy configs safe and scopes opt-in LAN t
   assert.ok(installer.includes("hostTlsServerName = $hostTlsServerName"));
   assert.ok(installer.includes("hostLanEnabled = $hostLanEnabled"));
   assert.ok(installer.includes("Profile = @('Domain', 'Private')"));
+  assert.ok(installer.includes("Action = 'Allow'"));
   assert.ok(installer.includes('RemoteAddress = $AllowedClientSubnet'));
   assert.ok(installer.includes('Program = $runtimeNode'));
-  assert.equal(installer.includes("Profile = @('Public')"), false);
+  assert.ok(installer.includes("Profile = @('Public')"));
+  assert.ok(installer.includes("Action = 'Block'"));
+  assert.ok(installer.includes("RemoteAddress = 'Any'"));
 
   assert.ok(service.includes('version=1'));
   assert.ok(service.includes('version=2'));
@@ -109,7 +112,7 @@ test('Windows service keeps loopback legacy configs safe and scopes opt-in LAN t
   assert.ok(upgrade.includes("$values['hostLanEnabled'] = '0'"));
   assert.ok(upgrade.includes("$config.hostLanEnabled -eq '1' -and $config.hostBindAddress -ne '0.0.0.0'"));
   assert.ok(healthcheck.includes('expectedServerName = trustBundle?.serverName'));
-  assert.ok(healthcheck.includes('https://\${expectedServerName}:48321/health/ready'));
+  assert.ok(healthcheck.includes("'https://${expectedServerName}:48321/health/ready'"));
 });
 
 test('Host service upgrade stages a complete version and retains rollback material', async () => {
@@ -146,6 +149,13 @@ test('failed Host service upgrades print bounded startup diagnostics before roll
   assert.ok(upgrade.includes("-Tail 40"));
   assert.ok(upgrade.includes("<redacted>"));
   assert.ok(upgrade.includes("Bearer <redacted>"));
+});
+
+test('Host service uninstall removes only the product-owned LAN firewall rules', async () => {
+  const uninstall = await read('scripts/uninstall-host-service.ps1');
+  assert.ok(uninstall.includes('DR Clinic Host POC HTTPS LAN Allow'));
+  assert.ok(uninstall.includes('DR Clinic Host POC HTTPS Public Block'));
+  assert.ok(uninstall.includes('Remove-NetFirewallRule'));
 });
 
 test('Host service uninstall waits for SCM deletion and preserves protected state', async () => {

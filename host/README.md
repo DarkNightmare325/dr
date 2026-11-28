@@ -56,13 +56,13 @@ $env:DR_HOST_TLS_DNS_NAMES = 'localhost,127.0.0.1,::1,clinic-host.lan'
 npm run setup:host-tls
 ```
 
-For the Windows service POC, a separate explicit opt-in installer mode can bind the Host to the private clinic LAN. It is still limited to disposable \`_poc\`/\`_test\` databases and synthetic data; it is not approved for live patient records. From an elevated PowerShell terminal in \`host/\`, provide the actual Host DNS name and the canonical private subnet used by Client PCs:
+For the Windows service POC, a separate explicit opt-in installer mode can bind the Host to the private clinic LAN. It is still limited to disposable `_poc`/`_test` databases and synthetic data; it is not approved for live patient records. From an elevated PowerShell terminal in `host/`, provide the actual Host DNS name and the canonical private subnet used by Client PCs:
 
-\`\`\`powershell
+```powershell
 .\scripts\install-host-service.ps1 -EnableLan -HostServerName 'clinic-host.lan' -AllowedClientSubnet '192.168.10.0/24'
-\`\`\`
+```
 
-The installer validates the DNS/IP identity and subnet, provisions that name into the TLS certificate SAN, persists the bind/name/LAN flag in a versioned DPAPI LocalMachine-protected service config, and creates one Defender Firewall rule for the Host Node executable on TCP 48321. The rule is scoped to the supplied RFC1918 subnet and Domain/Private profiles only; Public profile access is never enabled. The default installation remains loopback-only and creates no firewall rule. Existing v1 protected service configurations continue to load as loopback-only.
+The installer validates the DNS/IP identity and subnet, provisions that name into the TLS certificate SAN, and persists the bind/name/LAN flag in a versioned DPAPI LocalMachine-protected service config. It creates an Allow firewall rule for the Host Node executable on TCP 48321, scoped to the supplied RFC1918 subnet and Domain/Private profiles, plus an explicit Block rule for that executable/port on the Public profile. The default installation remains loopback-only and creates no firewall rules. Existing v1 protected service configurations continue to load as loopback-only.
 
 A remote Electron Client must be explicitly enabled and given the matching trust bundle:
 
@@ -73,7 +73,7 @@ $env:DR_HOST_POC_URL = 'https://clinic-host.lan:48321'
 $env:DR_HOST_POC_TRUST_BUNDLE_FILE = 'C:\ProgramData\DR Clinic\Host\host-trust.json'
 ```
 
-The hostname in the HTTPS URL must exactly match `serverName` in the imported trust bundle. Configure Windows Defender Firewall separately to allow the Host TCP port only from the clinic's trusted local subnet and only on Domain/Private profiles. Do not expose the Host port on Public networks. The current Windows service installer still hardcodes loopback and does not apply a LAN firewall rule, so these steps are not yet a supported service-based clinic rollout.
+The hostname in the HTTPS URL must exactly match `serverName` in the imported trust bundle. The service installer creates the subnet-scoped Allow rule and the explicit Public-profile Block rule; confirm that the Host network is classified as Domain or Private and that the Client PC is inside the approved subnet. Do not disable Windows Defender Firewall or manually broaden either rule.
 
 ## POC-2 identity primitives and API
 
