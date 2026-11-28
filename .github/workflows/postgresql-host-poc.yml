@@ -47,11 +47,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 26.13.1
-      - name: Install Host dependencies
+          cache: npm
+          cache-dependency-path: host/package-lock.json
+      - name: Verify pinned Host toolchain
         working-directory: host
-        run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm ci --ignore-scripts --no-audit --no-fund
+        run: node ./scripts/verify-toolchain.mjs
+      - name: Install Host dependencies from the committed lockfile
+        working-directory: host
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Syntax and configuration checks
         working-directory: host
         run: npm run check

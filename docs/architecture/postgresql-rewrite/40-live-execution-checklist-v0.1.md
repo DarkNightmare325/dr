@@ -31,7 +31,7 @@ A check mark is never awarded for a document alone where the item requires worki
 ## A. PostgreSQL and Host foundation
 
 - [x] **01.** Dedicated implementation branch and safe POC boundaries are in place; production branch, live SQLite data and clinic installation are excluded.
-- [~] **02.** Pin Node/PostgreSQL/driver versions and commit/review a reproducible dependency lockfile. Runtime pins are recorded; the lockfile is not yet committed in this branch.
+- [~] **02.** Node `26.13.1`, npm `11.20.0`, PostgreSQL `18.7` and `pg` `8.23.1` are pinned. `host/package-lock.json` now commits the complete npm v3 dependency graph with registry URLs and SHA-512 integrity values; CI installs with `npm ci` and runs a manifest/runtime/lock consistency check. Remains IN PROGRESS until the exact local clean install and Host checks pass.
 - [x] **03.** Persistent PostgreSQL 18.7 POC environment is available on loopback.
 - [x] **04.** Local PostgreSQL test harness validates its target and uses the disposable `dr_host_integration_poc` database.
 - [x] **05.** Ordered, checksummed, transactional migration runner is implemented and tested.
