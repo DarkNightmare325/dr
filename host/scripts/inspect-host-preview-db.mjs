@@ -34,8 +34,17 @@ export async function inspectHostPreviewDatabase() {
     if (state.latest_migration_applied !== 1) {
       throw new Error('The latest Host migration (' + latestMigration.name + ') is not applied; automatic setup refused.');
     }
-    if (state.clinic_count === 0 && state.user_count === 0 && state.active_manager_count === 0) {
-      return { ...state, bootstrapRequired: true, managerReady: false };
+    if (
+      state.user_count === 0
+      && state.active_manager_count === 0
+      && (state.clinic_count === 0 || state.clinic_count === 1)
+    ) {
+      return {
+        ...state,
+        bootstrapRequired: true,
+        managerReady: false,
+        clinicIdentityPresent: state.clinic_count === 1,
+      };
     }
     if (state.clinic_count === 1 && state.user_count >= 1 && state.active_manager_count >= 1) {
       return { ...state, bootstrapRequired: false, managerReady: true };

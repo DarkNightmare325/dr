@@ -141,7 +141,7 @@ function createBootstrapMockPool({ stateOverrides = {}, manager = null } = {}) {
   const calls = [];
   const client = {
     async query(sql, values = []) {
-      const normalized = sql.replace(/\\s+/g, ' ').trim();
+      const normalized = sql.replace(/\s+/g, ' ').trim();
       calls.push({ sql: normalized, values });
       if (normalized === 'BEGIN' || normalized === 'COMMIT' || normalized === 'ROLLBACK') {
         return { rowCount: 0, rows: [] };
@@ -151,6 +151,15 @@ function createBootstrapMockPool({ stateOverrides = {}, manager = null } = {}) {
       }
       if (normalized.startsWith('SELECT active_manager_count, manager_state_version')) {
         return { rowCount: 1, rows: [{ active_manager_count: '0', manager_state_version: '0' }] };
+      }
+      if (normalized.startsWith('SELECT clinic_instance_id, time_zone FROM dr.clinic_instance')) {
+        return {
+          rowCount: 1,
+          rows: [{
+            clinic_instance_id: '00000000-0000-4000-8000-000000000030',
+            time_zone: 'Asia/Tehran',
+          }],
+        };
       }
       if (normalized.startsWith('SELECT user_id, password_hash, is_manager, is_active')) {
         return manager ? { rowCount: 1, rows: [manager] } : { rowCount: 0, rows: [] };
@@ -217,6 +226,12 @@ test('first Manager bootstrap accepts migration-seeded permissions but rejects p
   );
   assert.equal(occupiedPool.calls.some((call) => call.sql.startsWith('INSERT INTO dr.clinic_instance')), false);
   assert.ok(occupiedPool.calls.some((call) => call.sql === 'ROLLBACK'));
+
+  const orphanClinicPool = createBootstrapMockPool({ stateOverrides: { clinic_count: '1' } });
+  const orphanResult = await bootstrapFirstManager(orphanClinicPool, common);
+  assert.equal(orphanResult.clinicInstanceId, '00000000-0000-4000-8000-000000000030');
+  assert.equal(orphanClinicPool.calls.some((call) => call.sql.startsWith('INSERT INTO dr.clinic_instance')), false);
+  assert.ok(orphanClinicPool.calls.some((call) => call.sql.startsWith('SELECT clinic_instance_id, time_zone FROM dr.clinic_instance')));
 });
 
 test('Manager device recovery enrolls the local device only after active Manager password verification', async () => {

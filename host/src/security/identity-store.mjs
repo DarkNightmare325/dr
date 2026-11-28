@@ -138,6 +138,7 @@ export async function bootstrapFirstManager(pool, input) {
   const privateKeyPem = input?.privateKeyPem;
   const fingerprint = inspectEd25519PublicKey(publicKeyPem);
   const timeZone = input?.timeZone ?? 'Asia/Tehran';
+  let clinicTimeZone = timeZone;
   if (typeof timeZone !== 'string' || timeZone.length < 1 || timeZone.length > 80) {
     throw new IdentityError('INVALID_INPUT', 'Clinic time zone is invalid.');
   }
@@ -159,7 +160,7 @@ export async function bootstrapFirstManager(pool, input) {
   }
   const passwordHash = await hashPassword(password);
   const userId = randomUUID();
-  const clinicInstanceId = randomUUID();
+  let clinicInstanceId = randomUUID();
   const challengeId = randomUUID();
   const requestId = randomUUID();
   const fingerprintValue = fingerprint;
@@ -200,21 +201,36 @@ export async function bootstrapFirstManager(pool, input) {
     // bootstrap. Those canonical reference rows are expected baseline data,
     // not evidence that a clinic or user has already been initialized.
     const permissionCount = Number(state.permission_count);
+    const clinicCount = String(state.clinic_count);
     const clinicState = Object.entries(state)
-      .filter(([key]) => key !== 'permission_count');
+      .filter(([key]) => key !== 'permission_count' && key !== 'clinic_count');
     if (
       !Number.isSafeInteger(permissionCount) || permissionCount < 1
+      || !['0', '1'].includes(clinicCount)
       || clinicState.some(([, count]) => count !== '0')
       || guard.rows[0].active_manager_count !== '0'
       || guard.rows[0].manager_state_version !== '0'
     ) {
-      throw new IdentityError('BOOTSTRAP_ALREADY_COMPLETED', 'First-run bootstrap is available only before any clinic identity, account, device or operational data exists.');
+      throw new IdentityError('BOOTSTRAP_ALREADY_COMPLETED', 'First-run bootstrap is available only before any account, device or operational data exists.');
     }
 
-    await client.query(
-      'INSERT INTO dr.clinic_instance (singleton, clinic_instance_id, time_zone) VALUES (TRUE, $1, $2)',
-      [clinicInstanceId, timeZone],
-    );
+    if (clinicCount === '0') {
+      await client.query(
+        'INSERT INTO dr.clinic_instance (singleton, clinic_instance_id, time_zone) VALUES (TRUE, $1, $2)',
+        [clinicInstanceId, clinicTimeZone],
+      );
+    } else {
+      // Preserve a previously-created singleton clinic identity if an earlier
+      // setup attempt stopped before creating the first Manager.
+      const existingClinic = await client.query(
+        'SELECT clinic_instance_id, time_zone FROM dr.clinic_instance WHERE singleton = TRUE FOR UPDATE',
+      );
+      if (existingClinic.rowCount !== 1) {
+        throw new IdentityError('BOOTSTRAP_STATE_INVALID', 'The existing clinic identity could not be read safely.');
+      }
+      clinicInstanceId = existingClinic.rows[0].clinic_instance_id;
+      clinicTimeZone = existingClinic.rows[0].time_zone;
+    }
     await client.query(
       'INSERT INTO dr.users (user_id, username, username_normalized, display_name, password_hash, is_manager, is_active) ' +
       'VALUES ($1, $2, $3, $4, $5, TRUE, TRUE)',
