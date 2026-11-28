@@ -134,7 +134,7 @@ test('Windows service keeps loopback legacy configs safe and scopes opt-in LAN t
   assert.ok(upgrade.includes("$config.hostTlsServerName -match '^(?i:localhost)([.]|$)'"));
   assert.ok(upgrade.includes("$config.hostTlsServerName -notmatch"));
   assert.ok(healthcheck.includes('expectedServerName = trustBundle?.serverName'));
-  assert.ok(healthcheck.includes("'https://${expectedServerName}:48321/health/ready'"));
+  assert.ok(healthcheck.includes("new URL(`https://${expectedServerName}:48321/health/ready`)"));
 });
 
 test('Host service upgrade stages a complete version and retains rollback material', async () => {
