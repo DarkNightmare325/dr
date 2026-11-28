@@ -183,7 +183,9 @@ The `npm run service:uninstall` command is an optional development-machine short
 
 Uninstall intentionally preserves the encrypted service configuration, TLS identity, public trust bundle, logs, Program Files copy and all PostgreSQL data. It does not delete data or restore any previous configuration. Inspect these paths before manual cleanup.
 
-**Verification status:** wrapper and scripts are committed, but service installation, startup under the virtual account, logoff/reboot recovery, ACL enforcement and SCM failure recovery must be verified on the owner's Windows machine before this POC can claim service lifecycle completion. Until then, keep the existing interactive Host test path and all listeners loopback-only.
+**Verification status (owner Windows machine, 2026-11-28):**
+- **Passed:** initial service installation and startup under the virtual service identity (previously recorded); controlled binary-swap rollback with an injected readiness failure; migration of the dedicated `dr_host_poc` database from version 10 through version 69, followed by a read-only check confirming all required dual-calendar columns exist; normal binary upgrade completed with `HOST_SERVICE_UPGRADED_AND_READY`, including the private Node CSPRNG preflight and pinned HTTPS/PostgreSQL readiness check. The upgrade retained the DPAPI config, TLS identity/trust, logs and PostgreSQL data; the upgrade script ran no migrations.
+- **Still open:** logoff/reboot recovery, effective service/TLS/ProgramData ACL verification, and an owner-triggered unexpected-child-exit/SCM recovery test. Full Windows service-lifecycle acceptance therefore remains open. Keep all listeners loopback-only.
 
 ## Production boundary
 
