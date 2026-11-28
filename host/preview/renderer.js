@@ -24,6 +24,18 @@ byId('calendar-year').value = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-lat
 
 const ERROR_MESSAGES = {
   INVALID_APPOINTMENT_DATE_RANGE: 'بازهٔ تاریخ شمسی معتبر نیست.',
+  INVALID_INSURANCE_TARIFF_QUERY: 'فیلترهای نسخهٔ تعرفه معتبر نیستند.',
+  INSURANCE_TARIFF_RESULT_TOO_LARGE: 'تعداد ردیف‌های تعرفه بیش از حد مجاز است؛ فیلتر دقیق‌تری انتخاب کنید.',
+  INVALID_INSURANCE_TARIFF_VERSION_PAYLOAD: 'عنوان، شماره یا تاریخ نسخهٔ تعرفه را بررسی کنید.',
+  INVALID_INSURANCE_TARIFF_DATE: 'تاریخ شمسی نسخهٔ تعرفه معتبر نیست.',
+  TARIFF_VERSION_ORDER_EXISTS: 'این شماره نسخه قبلاً برای بیمه‌گر ثبت شده است.',
+  TARIFF_EXPIRY_BEFORE_START: 'پایان اعتبار نسخه نمی‌تواند قبل از شروع آن باشد.',
+  INVALID_INSURANCE_TARIFF_LINE_PAYLOAD: 'نوع، کد یا نام خدمت را بررسی کنید.',
+  INVALID_INSURANCE_TARIFF_AMOUNT: 'مبلغ ریالی باید عدد صحیح نامنفی باشد.',
+  INVALID_INSURANCE_TARIFF_PERCENT: 'درصد باید عددی بین صفر تا صد با حداکثر دو رقم اعشار باشد.',
+  TARIFF_LINE_AMOUNT_REQUIRED: 'حداقل یکی از مبلغ‌ها یا درصدهای تعرفه را وارد کنید.',
+  TARIFF_LINE_EXISTS: 'این کد خدمت قبلاً در نسخهٔ انتخاب‌شده ثبت شده است.',
+  EMPTY_TARIFF_VERSION: 'برای فعال‌سازی، ابتدا حداقل یک ردیف تعرفه اضافه کنید.',
   MANAGER_REQUIRED: 'این بخش فقط برای مدیر مطب قابل استفاده است.',
   INSURER_NAME_EXISTS: 'بیمه‌گری با این نام قبلاً ثبت شده است.',
   INVALID_INSURER_NAME: 'نام بیمه‌گر را به‌درستی وارد کنید.',
@@ -1479,6 +1491,8 @@ function renderInsuranceTariffs(items) {
       const activateButton = document.createElement('button');
       activateButton.type = 'button'; activateButton.className = 'primary compact';
       activateButton.textContent = 'فعال‌سازی';
+      activateButton.disabled = group.lines.length === 0;
+      if (activateButton.disabled) activateButton.title = 'برای فعال‌سازی ابتدا ردیف تعرفه اضافه کنید.';
       activateButton.addEventListener('click', () => void activateTariffVersion(version.tariffVersionId));
       actions.appendChild(activateButton);
     }
