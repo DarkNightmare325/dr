@@ -197,7 +197,7 @@ async function stopHostChildProcess(child, closedPromise) {
   };
 }
 
-test('PostgreSQL 18 disposable integration: migrations, constraints, manager guard, audit and numbers', { skip: !enabled }, async () => {
+test('PostgreSQL 18 disposable integration: migrations, constraints, manager guard, audit and numbers', { skip: !enabled }, async (t) => {
   const config = loadConfig();
   if (process.env.DR_PG_DISPOSABLE_CONFIRM !== 'YES') {
     throw new Error('Refusing integration tests without DR_PG_DISPOSABLE_CONFIRM=YES.');
@@ -2406,6 +2406,43 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
           'installment-integration-treatment:' + installmentTreatmentId, firstRun.managerUserId],
       );
 
+      // The earlier Runtime Client scenario deliberately logs out and closes its
+      // server. Start a fresh authenticated Runtime Client for the installment
+      // end-to-end checks instead of reusing an expired session or block-scoped vars.
+      const installmentServer = createHostServer({
+        pool: runtimeIdentityPool,
+        tlsOptions: { key: hostTestPrivateKeyPem, cert: hostTestCertificatePem },
+      });
+      await new Promise((resolve, reject) => {
+        installmentServer.once('error', reject);
+        installmentServer.listen(0, '127.0.0.1', resolve);
+      });
+      let installmentClient = null;
+      t.after(async () => {
+        installmentClient?.close();
+        await new Promise((resolve, reject) => installmentServer.close(
+          (error) => error ? reject(error) : resolve(),
+        ));
+      });
+      const installmentAddress = installmentServer.address();
+      const installmentBase = 'https://127.0.0.1:' + installmentAddress.port;
+      const installmentTrustBundle = createHostTrustBundle({
+        certificatePem: hostTestCertificatePem,
+        serverName: '127.0.0.1',
+      });
+      installmentClient = new HostIdentityClient({
+        baseUrl: installmentBase,
+        trustBundle: installmentTrustBundle,
+        deviceIdentity: {
+          deviceId: initialDeviceId,
+          privateKeyPem: initialDeviceKeyPair.privateKeyPem,
+        },
+      });
+      const installmentSession = await installmentClient.login({
+        username: 'ClinicOwner',
+        password: initialManagerPassword,
+      });
+
       const installmentCommands = registerInstallmentCommands(new Map(), {
         assertWorkdayOpen: async () => {},
         clock: () => new Date('2026-03-10T09:00:00.000Z'),
@@ -2414,7 +2451,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         const definition = installmentCommands.get(commandId);
         assert.ok(definition, 'missing installment command: ' + commandId);
         return executeAuthorizedCommand(runtimeIdentityPool, {
-          accessToken: runtimeSession.accessToken,
+          accessToken: installmentSession.accessToken,
           deviceId: initialDeviceId,
           commandId,
           permissionId: commandId,
@@ -2640,7 +2677,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         orphanLedgerClient.release();
       }
 
-      const installmentPaymentOptions = await runtimeClient.query('installment.payment.record', {
+      const installmentPaymentOptions = await installmentClient.query('installment.payment.record', {
         criteria: { patientId: firstPatientId },
         page: { limit: 20 },
       });
@@ -2672,7 +2709,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       assert.equal(balanceByAccount.get('patient_receivable'), '2000');
       assert.equal(balanceByAccount.get('patient_installment_receivable'), '5500');
 
-      const patientFinanceAfterPartial = await runtimeClient.query('finance.patient_ledger.view', {
+      const patientFinanceAfterPartial = await installmentClient.query('finance.patient_ledger.view', {
         criteria: { patientId: firstPatientId },
         page: { limit: 20 },
       });
@@ -2719,7 +2756,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         invalidReversalClient.release();
       }
 
-      const fullInstallmentPlan = await runtimeClient.query('installment.patient.view', {
+      const fullInstallmentPlan = await installmentClient.query('installment.patient.view', {
         criteria: { patientId: firstPatientId },
         page: { limit: 20 },
       });
@@ -2792,14 +2829,14 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       const finalBalances = new Map(finalInstallmentBalances.rows.map((row) => [row.account_type, row.balance_rial]));
       assert.equal(finalBalances.get('patient_receivable'), '10000');
       assert.equal(finalBalances.get('patient_installment_receivable'), '0');
-      const patientFinanceAfterReversals = await runtimeClient.query('finance.patient_ledger.view', {
+      const patientFinanceAfterReversals = await installmentClient.query('finance.patient_ledger.view', {
         criteria: { patientId: firstPatientId },
         page: { limit: 20 },
       });
       assert.equal(patientFinanceAfterReversals.items[0].balanceRial, '10000');
       assert.equal(patientFinanceAfterReversals.items[0].installmentBalanceRial, '0');
       assert.equal(patientFinanceAfterReversals.items[0].totalBalanceRial, '10000');
-      const finalPlanQuery = await runtimeClient.query('installment.patient.view', {
+      const finalPlanQuery = await installmentClient.query('installment.patient.view', {
         criteria: { patientId: firstPatientId, includeVoided: true },
         page: { limit: 20 },
       });
@@ -2841,7 +2878,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       });
       assert.equal(voidedSecondPlan.status, 'voided');
       assert.equal(voidedSecondPlan.restoredPatientDebtRial, '2000');
-      const secondPatientFinance = await runtimeClient.query('finance.patient_ledger.view', {
+      const secondPatientFinance = await installmentClient.query('finance.patient_ledger.view', {
         criteria: { patientId: secondPatientId },
         page: { limit: 20 },
       });
@@ -2855,7 +2892,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       const patientPaymentDefinition = financeCommands.get('finance.patient_payment.record');
       assert.ok(patientPaymentDefinition);
       const ordinaryReceipt = await executeAuthorizedCommand(runtimeIdentityPool, {
-        accessToken: runtimeSession.accessToken,
+        accessToken: installmentSession.accessToken,
         deviceId: initialDeviceId,
         commandId: 'finance.patient_payment.record',
         permissionId: 'finance.patient_payment.record',
@@ -2875,7 +2912,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       });
       assert.equal(ordinaryReceipt.allocatedRial, '3000');
       assert.equal(ordinaryReceipt.creditRial, '0');
-      const secondPatientFinanceAfterPayment = await runtimeClient.query('finance.patient_ledger.view', {
+      const secondPatientFinanceAfterPayment = await installmentClient.query('finance.patient_ledger.view', {
         criteria: { patientId: secondPatientId },
         page: { limit: 20 },
       });
@@ -2884,7 +2921,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       assert.equal(secondPatientFinanceAfterPayment.items[0].totalBalanceRial, '0');
       assert.equal(secondPatientFinanceAfterPayment.items[0].entries.some((entry) =>
         entry.entryType === 'installment_plan_void_restore' && entry.allocatedRial === '2000'), true);
-      const secondPlanDetails = await runtimeClient.query('installment.patient.view', {
+      const secondPlanDetails = await installmentClient.query('installment.patient.view', {
         criteria: { patientId: secondPatientId, includeVoided: true },
         page: { limit: 20 },
       });
@@ -2893,7 +2930,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       assert.equal(secondPlanDetails.items[0].notes, 'یادداشت طرح دوم');
       assert.deepEqual(secondPlanDetails.items[0].receipts, []);
       assert.ok(secondPlanDetails.items[0].events.some((event) => event.eventKind === 'plan_edited'));
-      const registerPlans = await runtimeClient.query('installment.register.view_all', {
+      const registerPlans = await installmentClient.query('installment.register.view_all', {
         criteria: { includeVoided: true },
         page: { limit: 20 },
       });
@@ -2968,7 +3005,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       );
       await accountantClient.logout();
 
-      const noPayableInstallments = await runtimeClient.query('installment.payment.record', {
+      const noPayableInstallments = await installmentClient.query('installment.payment.record', {
         criteria: { patientId: firstPatientId },
         page: { limit: 20 },
       });
