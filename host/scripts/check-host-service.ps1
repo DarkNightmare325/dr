@@ -6,7 +6,6 @@ $scriptFiles = @(
   (Join-Path $PSScriptRoot 'install-host-service.ps1'),
   (Join-Path $PSScriptRoot 'uninstall-host-service.ps1'),
   (Join-Path $PSScriptRoot 'repair-host-service.ps1'),
-  (Join-Path $PSScriptRoot 'host-firewall-policy.ps1'),
   (Join-Path $PSScriptRoot 'upgrade-host-service.ps1'),
   (Join-Path $PSScriptRoot 'host-firewall-policy.ps1'),
   (Join-Path $PSScriptRoot 'install-host-node-runtime.ps1'),
@@ -70,6 +69,17 @@ foreach ($marker in @('Test-CanonicalPrivateIpv4Cidr', 'Read-HostServiceNetworkS
 $repairText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'repair-host-service.ps1') -Raw
 if (-not $repairText.Contains('Read-HostServiceNetworkSettings') -or -not $repairText.Contains('Assert-HostLanFirewallPolicy')) {
   throw 'Host service repair must verify the protected LAN firewall policy before starting the service.'
+}
+. (Join-Path $PSScriptRoot 'host-firewall-policy.ps1')
+foreach ($validSubnet in @('10.0.0.0/16','172.16.0.0/12','192.168.10.0/24','192.168.10.10/32')) {
+  if (-not (Test-CanonicalPrivateIpv4Cidr $validSubnet)) {
+    throw "Host LAN CIDR validator rejected a valid canonical private subnet: $validSubnet"
+  }
+}
+foreach ($invalidSubnet in @('8.8.8.0/24','172.32.0.0/16','192.168.10.1/24','192.168.10.0/024','192.168.10.0/15','192.168.10.0/33')) {
+  if (Test-CanonicalPrivateIpv4Cidr $invalidSubnet) {
+    throw "Host LAN CIDR validator accepted an invalid or non-canonical subnet: $invalidSubnet"
+  }
 }
 $wrapperText = Get-Content -LiteralPath $serviceSource -Raw
 $requiredWrapperMarkers = @(

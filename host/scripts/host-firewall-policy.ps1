@@ -61,7 +61,8 @@ function Test-CanonicalPrivateIpv4Cidr([string]$Value) {
   $address = $null
   if (-not [System.Net.IPAddress]::TryParse($addressText, [ref]$address) -or
       $address.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork -or
-      $address.ToString() -ne $addressText -or $prefix -lt 16 -or $prefix -gt 32) { return $false }
+      $address.ToString() -ne $addressText -or $prefix -lt 16 -or $prefix -gt 32 -or
+      $prefix.ToString() -ne $Matches[2]) { return $false }
   $octets = $address.GetAddressBytes()
   if (-not ($octets[0] -eq 10 -or
       ($octets[0] -eq 172 -and $octets[1] -ge 16 -and $octets[1] -le 31) -or

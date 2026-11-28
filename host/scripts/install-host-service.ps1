@@ -75,8 +75,8 @@ function Assert-PrivateClientSubnet([string]$Subnet) {
   $parsed = $null
   if (-not [System.Net.IPAddress]::TryParse($addressText, [ref]$parsed) -or
       $parsed.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork -or
-      $parsed.ToString() -ne $addressText -or
-      -not (Test-PrivateIpv4 $addressText) -or $prefix -lt 16 -or $prefix -gt 32) {
+      $parsed.ToString() -ne $addressText -or $prefix -lt 16 -or $prefix -gt 32 -or
+      $prefix.ToString() -ne $Matches[2] -or -not (Test-PrivateIpv4 $addressText)) {
     throw 'AllowedClientSubnet must stay within one canonical RFC1918 /16 or a narrower subnet (prefix /16 through /32).'
   }
   $octets = $parsed.GetAddressBytes()
