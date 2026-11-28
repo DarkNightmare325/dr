@@ -94,7 +94,7 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'dr_host_integration
 '@
 $provisionSql = $provisionSql.Replace('__MIGRATOR_PASSWORD__', $migratorSqlLiteral)
 $provisionSql = $provisionSql.Replace('__RUNTIME_PASSWORD__', $runtimeSqlLiteral)
-$provisionSql | & docker exec -i $containerName psql -v ON_ERROR_STOP=1 -U postgres -d postgres
+$provisionSql | & docker exec -i $containerName psql -v ON_ERROR_STOP=1 -U postgres -d postgres | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Could not provision the isolated PostgreSQL integration roles/database.' }
 
 # The test is allowed to drop/recreate only these two application schemas in
