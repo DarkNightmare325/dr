@@ -73,7 +73,6 @@ export async function editTreatmentClinical({ client, actor, payload, assertWork
     localTime: Object.hasOwn(value.fields, 'localTime') ? value.fields.localTime : old.local_time,
     clinicalNotes: Object.hasOwn(value.fields, 'clinicalNotes') ? value.fields.clinicalNotes : old.clinical_notes,
   };
-  await assertWorkdaysOpen(client, { datesJalali: [old.service_date_jalali, next.serviceDateJalali] });
   if (!(await hasDoctorResourceScope(client, actor, next.doctorStaffId))) fail('RESOURCE_SCOPE_DENIED', 403);
   const doctor = await client.query("SELECT id FROM dr.staff_members WHERE id = $1::uuid AND status = 'active'", [next.doctorStaffId]);
   if (doctor.rowCount !== 1) fail('ACTIVE_DOCTOR_NOT_FOUND', 404);
@@ -81,6 +80,7 @@ export async function editTreatmentClinical({ client, actor, payload, assertWork
     const assistant = await client.query("SELECT id FROM dr.staff_members WHERE id = $1::uuid AND status = 'active'", [next.assistantStaffId]);
     if (assistant.rowCount !== 1) fail('ACTIVE_ASSISTANT_NOT_FOUND', 404);
   }
+  await assertWorkdaysOpen(client, { datesJalali: [old.service_date_jalali, next.serviceDateJalali] });
   const version = old.current_clinical_version + 1;
   await client.query(
     'UPDATE dr.treatment_clinical_versions SET is_current = FALSE WHERE treatment_id = $1::uuid AND is_current = TRUE',

@@ -201,13 +201,13 @@ async function appendEvent(client, {
 
 async function createAppointment({ client, actor, payload, assertWorkdaysOpenOrFuture = assertOpenWorkdayDates }) {
   const value = normalizeAppointmentCreatePayload(payload);
-  await assertWorkdaysOpenOrFuture(client, { datesJalali: [value.appointmentDateJalali] });
   if (!(await hasDoctorResourceScope(client, actor, value.doctorStaffId))) fail('RESOURCE_SCOPE_DENIED', 403);
   if (value.patientId && !(await hasPatientResourceScope(client, actor, value.patientId))) fail('RESOURCE_SCOPE_DENIED', 403);
   if (value.patientId) {
     const patient = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR SHARE', [value.patientId]);
     if (patient.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
   }
+  await assertWorkdaysOpenOrFuture(client, { datesJalali: [value.appointmentDateJalali] });
   await lockAppointmentScheduleResources(client, { doctorStaffId: value.doctorStaffId, patientId: value.patientId });
   await assertAppointmentWithinClinicSchedule(client, {
     dateGregorian: value.appointmentDateGregorian,
@@ -260,7 +260,6 @@ async function editAppointment({ client, actor, payload, assertWorkdaysOpenOrFut
   const nextDoctor = changes.doctor_staff_id ?? current.doctor_staff_id;
   const nextDate = changes.appointment_date_jalali ?? current.date_jalali;
   const nextGregorian = changes.appointment_date_gregorian ?? current.date_gregorian;
-  await assertWorkdaysOpenOrFuture(client, { datesJalali: [current.date_jalali, nextDate] });
   const nextTime = changes.start_time_local ?? current.start_time;
   const nextDuration = changes.duration_minutes ?? current.duration_minutes;
   const nextStatus = changes.status ?? current.status;
@@ -268,6 +267,7 @@ async function editAppointment({ client, actor, payload, assertWorkdaysOpenOrFut
     fail('INVALID_APPOINTMENT_STATUS_TRANSITION', 409);
   }
   if (nextDoctor !== current.doctor_staff_id && !(await hasDoctorResourceScope(client, actor, nextDoctor))) fail('RESOURCE_SCOPE_DENIED', 403);
+  await assertWorkdaysOpenOrFuture(client, { datesJalali: [current.date_jalali, nextDate] });
   const scheduleChanged = nextDoctor !== current.doctor_staff_id || nextDate !== current.date_jalali
     || nextTime !== current.start_time || nextDuration !== current.duration_minutes;
   if (scheduleChanged) {
