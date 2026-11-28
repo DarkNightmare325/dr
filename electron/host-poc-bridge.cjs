@@ -16,6 +16,7 @@ const SESSION_FIELDS = [
   'username',
   'displayName',
   'isManager',
+  'effectivePermissions',
 ];
 
 class HostPocBridgeError extends Error {
@@ -107,8 +108,50 @@ function serializeSession(value) {
     throw new HostPocBridgeError('INVALID_HOST_SESSION');
   }
 
+  const source = value.effectivePermissions;
+  if (!source || typeof source !== 'object' || Array.isArray(source)
+    || (Object.getPrototypeOf(source) !== Object.prototype && Object.getPrototypeOf(source) !== null)
+    || Object.keys(source).sort().join(',') !== 'grantSetVersion,mode,permissionIds,resourceScopeSetVersion'
+    || !Array.isArray(source.permissionIds) || source.permissionIds.length > 256) {
+    throw new HostPocBridgeError('INVALID_HOST_SESSION');
+  }
+
+  const permissionIds = [];
+  let previousPermissionId = '';
+  for (const permissionId of source.permissionIds) {
+    if (typeof permissionId !== 'string'
+      || !/^[a-z][a-z0-9_]*(?:\\.[a-z0-9_]+)*$/.test(permissionId)
+      || permissionId <= previousPermissionId) {
+      throw new HostPocBridgeError('INVALID_HOST_SESSION');
+    }
+    permissionIds.push(permissionId);
+    previousPermissionId = permissionId;
+  }
+
+  const validVersion = (version) => typeof version === 'string'
+    && /^(0|[1-9][0-9]{0,18})$/.test(version)
+    && BigInt(version) <= 9223372036854775807n;
+  if (value.isManager) {
+    if (source.mode !== 'manager' || permissionIds.length !== 0
+      || source.grantSetVersion !== null || source.resourceScopeSetVersion !== null) {
+      throw new HostPocBridgeError('INVALID_HOST_SESSION');
+    }
+  } else if (source.mode !== 'explicit'
+    || !validVersion(source.grantSetVersion)
+    || !validVersion(source.resourceScopeSetVersion)) {
+    throw new HostPocBridgeError('INVALID_HOST_SESSION');
+  }
+
+  const effectivePermissions = Object.freeze({
+    mode: source.mode,
+    permissionIds: Object.freeze(permissionIds),
+    grantSetVersion: source.grantSetVersion,
+    resourceScopeSetVersion: source.resourceScopeSetVersion,
+  });
   const session = {};
-  for (const field of SESSION_FIELDS) session[field] = value[field];
+  for (const field of SESSION_FIELDS) {
+    session[field] = field === 'effectivePermissions' ? effectivePermissions : value[field];
+  }
   return Object.freeze(session);
 }
 
