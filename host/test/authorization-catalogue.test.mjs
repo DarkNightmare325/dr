@@ -26,7 +26,7 @@ test('retired permission aliases are explicitly non-assignable after canonical r
   ]) assert.ok(migration.includes("'" + id + "'"), 'legacy alias must be retired: ' + id);
 });
 
-test('canonical access matrix has 181 ordered, unique operation IDs with exact permission mapping', async () => {
+test('canonical access matrix has 182 ordered, unique operation IDs with exact permission mapping', async () => {
   const source = await readFile(matrixUrl, 'utf8');
   const rows = source.split('\n').filter((line) => line.startsWith('|'))
     .map((line) => line.split('|').map((cell) => cell.trim()))
@@ -38,7 +38,7 @@ test('canonical access matrix has 181 ordered, unique operation IDs with exact p
     }));
 
   assert.equal(rows.length, 182, 'matrix count must match the live authorization checklist');
-  assert.deepEqual(rows.map((row) => row.ordinal), Array.from({ length: 181 }, (_, index) => index + 1));
+  assert.deepEqual(rows.map((row) => row.ordinal), Array.from({ length: 182 }, (_, index) => index + 1));
   assert.equal(new Set(rows.map((row) => row.operationId)).size, rows.length, 'operation IDs must be unique');
   for (const row of rows) {
     assert.equal(row.operationId, row.permissionId, 'each operation maps to exactly its own permission');

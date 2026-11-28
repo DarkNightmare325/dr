@@ -15,8 +15,9 @@ function exactObject(value, keys, code) {
 function normalizeOptionValue(value, optionSet) {
   if (typeof optionSet !== 'string' || !Object.hasOwn(OPTION_SETS, optionSet) || typeof value !== 'string') fail('INVALID_PATIENT_OPTION_SET');
   const definition = OPTION_SETS[optionSet];
+  if (/[\u0000-\u001f\u007f]/.test(value)) fail(definition.errorCode);
   const normalized = value.normalize('NFC').trim();
-  if (normalized.length < 1 || normalized.length > definition.maxLength || /[\u0000-\u001f\u007f]/.test(normalized)) fail(definition.errorCode);
+  if (normalized.length < 1 || normalized.length > definition.maxLength) fail(definition.errorCode);
   return normalized;
 }
 function normalizeBatch(payload) {

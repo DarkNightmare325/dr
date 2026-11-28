@@ -61,6 +61,7 @@ test('batch edit validates full sets and deactivates instead of deleting histori
     {education:[],maritalStatus:[]},
     {education:['دیپلم',' دیپلم '],maritalStatus:[],acquaintance:[]},
     {education:[],maritalStatus:[],acquaintance:['معرف\nناصحیح']},
+    {education:[],maritalStatus:[],acquaintance:['معرف نامعتبر\n']},
     {education:Array(31).fill('گزینه'),maritalStatus:[],acquaintance:[]},
   ]) await assert.rejects(commandRegistry().get('clinic.options.edit').operation({
     client:{query:async()=>{throw new Error('validation before SQL');}},actor:MANAGER,payload,

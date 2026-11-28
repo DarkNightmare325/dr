@@ -388,8 +388,9 @@ function validatePatientFormOptionsEditRequest(idempotencyKey, payload) {
     const seen = new Set();
     normalized[key] = payload[key].map((raw) => {
       if (typeof raw !== 'string') throw errorWithCode('INVALID_PATIENT_FORM_OPTION_VALUE');
+      if (/[\u0000-\u001f\u007f]/.test(raw)) throw errorWithCode('INVALID_PATIENT_FORM_OPTION_VALUE');
       const value = raw.normalize('NFC').trim();
-      if (value.length < 1 || value.length > limits[key] || /[\u0000-\u001f\u007f]/.test(value)) {
+      if (value.length < 1 || value.length > limits[key]) {
         throw errorWithCode('INVALID_' + key.replace(/[A-Z]/g, (letter) => '_' + letter).toUpperCase());
       }
       const duplicateKey = value.toLowerCase();
