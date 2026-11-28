@@ -31,11 +31,11 @@ test('first Manager bootstrap validates its password and device key before touch
     privateKeyPem: keyPair.privateKeyPem,
   };
   await assert.rejects(
-    () => bootstrapFirstManager(noDatabase, { ...common, password: 'short' }),
+    () => bootstrapFirstManager(noDatabase, { ...common, password: '1234' }),
     (error) => error instanceof IdentityError && error.code === 'INVALID_INPUT',
   );
   await assert.rejects(
-    () => bootstrapFirstManager(noDatabase, { ...common, password: 'valid-password-123', privateKeyPem: 'wrong-key' }),
+    () => bootstrapFirstManager(noDatabase, { ...common, password: '12345', privateKeyPem: 'wrong-key' }),
     (error) => error instanceof IdentityError && error.code === 'INVALID_DEVICE_KEY',
   );
 });
@@ -213,7 +213,7 @@ test('first Manager bootstrap accepts migration-seeded permissions but rejects p
   const common = {
     username: 'owner',
     displayName: 'Clinic Owner',
-    password: 'valid-password-123',
+    password: '12345',
     deviceName: 'Host PC',
     deviceId: '00000000-0000-4000-8000-000000000010',
     publicKeyPem: keyPair.publicKeyPem,
@@ -242,7 +242,7 @@ test('first Manager bootstrap accepts migration-seeded permissions but rejects p
 });
 
 test('Manager device recovery enrolls the local device only after active Manager password verification', async () => {
-  const password = 'existing-manager-password';
+  const password = '12345';
   const passwordHash = await hashPassword(password);
   const pool = createBootstrapMockPool({
     manager: {

@@ -1,4 +1,5 @@
 import { createHash, createPublicKey, randomBytes, randomUUID } from 'node:crypto';
+import { isValidPasswordLength, MIN_PASSWORD_LENGTH } from './password-policy.mjs';
 import {
   createOpaqueToken,
   hashOpaqueToken,
@@ -115,8 +116,8 @@ function normalizeDisplayName(value) {
 }
 
 function validateBootstrapPassword(value) {
-  if (typeof value !== 'string' || Array.from(value).length < 12 || value.length > 1024 || value.trim() === '') {
-    throw new IdentityError('INVALID_INPUT', 'Initial Manager password must contain at least 12 characters.');
+  if (!isValidPasswordLength(value)) {
+    throw new IdentityError('INVALID_INPUT', 'Manager password must contain at least ' + MIN_PASSWORD_LENGTH + ' characters.');
   }
   return value;
 }

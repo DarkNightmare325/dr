@@ -41,15 +41,15 @@ test('Manager reset refuses Manager targets, increments auth version and revokes
   };
   const output = await command.operation({
     client,
-    payload: { userId: TARGET, newPassword: 'A-completely-new-long-passphrase-2026', reason: 'درخواست بازنشانی رمز از طرف کاربر' },
+    payload: { userId: TARGET, newPassword: '12345', reason: 'درخواست بازنشانی رمز از طرف کاربر' },
   });
   assert.equal(output.result.authVersion, 5);
   assert.equal(output.result.revokedSessionCount, 3);
   const passwordWrite = calls.find((entry) => entry.query.startsWith('UPDATE dr.users SET password_hash'));
   assert.ok(passwordWrite);
-  assert.notEqual(passwordWrite.values[1], 'A-completely-new-long-passphrase-2026');
+  assert.notEqual(passwordWrite.values[1], '12345');
   assert.equal(output.auditDetails.reason, 'درخواست بازنشانی رمز از طرف کاربر');
-  assert.equal(JSON.stringify(output).includes('A-completely-new-long-passphrase-2026'), false);
+  assert.equal(JSON.stringify(output).includes('12345'), false);
 });
 
 test('Manager reset cannot reset a Manager account', async () => {
@@ -57,7 +57,7 @@ test('Manager reset cannot reset a Manager account', async () => {
   await assert.rejects(
     command.operation({
       client: { async query() { return { rowCount: 1, rows: [{ user_id: MANAGER, is_manager: true, is_active: true }] }; } },
-      payload: { userId: MANAGER, newPassword: 'A-completely-new-long-passphrase-2026', reason: 'مدیر باید رمز خود را تغییر دهد' },
+      payload: { userId: MANAGER, newPassword: '12345', reason: 'مدیر باید رمز خود را تغییر دهد' },
     }),
     (error) => error.code === 'MANAGER_PASSWORD_RESET_NOT_ALLOWED' && error.status === 403,
   );
@@ -65,7 +65,7 @@ test('Manager reset cannot reset a Manager account', async () => {
 
 test('own password change verifies current password, retains current session and revokes other sessions', async () => {
   const command = commands().get('user.password.change_own');
-  const currentPassword = 'Current-password-long-phrase-2026';
+  const currentPassword = '12345';
   const currentHash = await hashPassword(currentPassword);
   const calls = [];
   const client = {
@@ -86,7 +86,7 @@ test('own password change verifies current password, retains current session and
   const output = await command.operation({
     client,
     actor: { userId: TARGET, sessionId: SESSION },
-    payload: { currentPassword, newPassword: 'Brand-new-password-long-phrase-2026' },
+    payload: { currentPassword, newPassword: 'abcde' },
   });
   assert.equal(output.result.currentSessionPreserved, true);
   assert.equal(output.result.revokedOtherSessionCount, 2);
@@ -112,9 +112,41 @@ test('own password change refuses a wrong current password before any write', as
     command.operation({
       client,
       actor: { userId: TARGET, sessionId: SESSION },
-      payload: { currentPassword: 'Wrong-current-password-2026', newPassword: 'Brand-new-password-long-phrase-2026' },
+      payload: { currentPassword: 'Wrong-current-password-2026', newPassword: 'abcde' },
     }),
     (error) => error.code === 'CURRENT_PASSWORD_INCORRECT' && error.status === 403,
   );
   assert.equal(calls.some((query) => query.startsWith('UPDATE ')), false);
+});
+
+test('password commands reject four-character values before database access', async () => {
+  const reset = commands().get('user.password.reset');
+  const own = commands().get('user.password.change_own');
+  const noDatabase = {
+    async query() { throw new Error('Database must not be reached for invalid password input.'); },
+  };
+
+  await assert.rejects(
+    reset.operation({
+      client: noDatabase,
+      payload: { userId: TARGET, newPassword: '1234', reason: 'درخواست معتبر بازنشانی رمز' },
+    }),
+    (error) => error.code === 'INVALID_NEW_PASSWORD' && error.status === 400,
+  );
+  await assert.rejects(
+    own.operation({
+      client: noDatabase,
+      actor: { userId: TARGET, sessionId: SESSION },
+      payload: { currentPassword: '1234', newPassword: '12345' },
+    }),
+    (error) => error.code === 'INVALID_CURRENT_PASSWORD' && error.status === 400,
+  );
+  await assert.rejects(
+    own.operation({
+      client: noDatabase,
+      actor: { userId: TARGET, sessionId: SESSION },
+      payload: { currentPassword: '12345', newPassword: '1234' },
+    }),
+    (error) => error.code === 'INVALID_NEW_PASSWORD' && error.status === 400,
+  );
 });

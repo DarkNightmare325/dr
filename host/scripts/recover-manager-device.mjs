@@ -14,6 +14,7 @@ import {
 } from '../src/security/device-key-store.mjs';
 import { IdentityError, registerManagerRecoveryDevice } from '../src/security/identity-store.mjs';
 import { readSetupPayload } from '../src/setup-input.mjs';
+import { isValidPasswordLength, MIN_PASSWORD_LENGTH } from '../src/security/password-policy.mjs';
 
 function readHidden(prompt) {
   const input = process.stdin;
@@ -98,8 +99,8 @@ async function runManagerDeviceRecovery() {
     password = await readHidden('Existing Manager password (hidden): ');
   }
 
-  if (typeof password !== 'string' || password.length < 12 || password.length > 1024) {
-    throw new Error('Manager password is empty or outside the supported length.');
+  if (!isValidPasswordLength(password)) {
+    throw new Error('Manager password must contain at least ' + MIN_PASSWORD_LENGTH + ' characters and at most 1024 characters.');
   }
 
   let keyPair;

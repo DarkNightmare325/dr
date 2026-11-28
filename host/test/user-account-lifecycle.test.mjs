@@ -29,7 +29,7 @@ test('account lifecycle handlers are fixed Manager-only permissions', async () =
 
 test('account creation hashes password, requires active staff and assigns no permissions', async () => {
   const command = createRegistry().get('user.account.create');
-  const plainPassword = 'Long-random-installation-password-2026';
+  const plainPassword = '12345';
   const calls = [];
   const client = {
     async query(sql, values = []) {
@@ -157,4 +157,23 @@ test('role label changes are descriptive and never edit effective permission gra
   assert.equal(output.result.roleLabel, 'مسئول فنی');
   assert.equal(output.auditDetails.effectivePermissionsChanged, false);
   assert.equal(calls.some((entry) => entry.query.includes('user_permission_grants')), false);
+});
+
+test('account creation rejects four-character passwords before database access', async () => {
+  const command = createRegistry().get('user.account.create');
+  const client = {
+    async query() { throw new Error('Database must not be reached for invalid password input.'); },
+  };
+  await assert.rejects(
+    command.operation({
+      client,
+      payload: {
+        staffId: STAFF,
+        username: 'short.password',
+        displayName: 'Short Password',
+        initialPassword: '1234',
+      },
+    }),
+    (error) => error.code === 'INVALID_INITIAL_PASSWORD' && error.status === 400,
+  );
 });

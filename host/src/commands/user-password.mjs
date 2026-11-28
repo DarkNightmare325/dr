@@ -1,5 +1,6 @@
 import { hashPassword, verifyPassword } from '../security/identity-crypto.mjs';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
+import { isValidPasswordLength } from '../security/password-policy.mjs';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -33,9 +34,7 @@ function requireReason(value) {
 }
 
 function requirePassword(value, code) {
-  if (typeof value !== 'string' || Array.from(value).length < 12
-    || value.length > 1024 || value.trim() === ''
-    || /[\u0000-\u001f\u007f]/.test(value)) {
+  if (!isValidPasswordLength(value) || /[\u0000-\u001f\u007f]/.test(value)) {
     fail(code);
   }
   return value;

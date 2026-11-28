@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { hashPassword } from '../security/identity-crypto.mjs';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
+import { isValidPasswordLength } from '../security/password-policy.mjs';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -49,8 +50,7 @@ function normalizeReason(value) {
 }
 
 function normalizeInitialPassword(value) {
-  if (typeof value !== 'string' || Array.from(value).length < 12
-    || value.length > 1024 || value.trim() === '') {
+  if (!isValidPasswordLength(value)) {
     fail('INVALID_INITIAL_PASSWORD');
   }
   return value;

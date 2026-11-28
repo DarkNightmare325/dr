@@ -164,3 +164,20 @@ test('bootstrap guard permits migration-seeded canonical permissions but still b
   assert.ok(identityStore.includes("key !== 'permission_count'"));
   assert.ok(identityStore.includes('clinicState.some(([, count]) => count !== \'0\')'));
 });
+
+test('Host password rules preserve the clinic five-character minimum across setup and account operations', async () => {
+  const policy = await read('src/security/password-policy.mjs');
+  const identityStore = await read('src/security/identity-store.mjs');
+  const bootstrap = await read('src/bootstrap-first-manager.mjs');
+  const recovery = await read('scripts/recover-manager-device.mjs');
+  const installer = await read('scripts/install-host-preview.ps1');
+  const userPassword = await read('src/commands/user-password.mjs');
+  const accountLifecycle = await read('src/commands/user-account-lifecycle.mjs');
+
+  assert.match(policy, /MIN_PASSWORD_LENGTH = 5/);
+  for (const source of [identityStore, bootstrap, recovery, userPassword, accountLifecycle]) {
+    assert.ok(source.includes('password-policy.mjs'));
+  }
+  assert.ok(installer.includes('$managerPassword.Length -lt 5'));
+  assert.equal(installer.includes('$managerPassword.Length -lt 12'), false);
+});

@@ -8,6 +8,7 @@ import { loadConfig } from './config.mjs';
 import { createPostgresPool } from './postgres.mjs';
 import { bootstrapFirstManager, IdentityError } from './security/identity-store.mjs';
 import { readSetupPayload } from './setup-input.mjs';
+import { isValidPasswordLength, MIN_PASSWORD_LENGTH } from './security/password-policy.mjs';
 import { createDeviceKeyPair } from './security/identity-crypto.mjs';
 import {
   defaultDeviceKeyFilePath,
@@ -152,11 +153,10 @@ export async function runFirstManagerBootstrap({
   if (existingDeviceKeyFile && visible.reuseExistingDeviceKey !== true) {
     throw new Error('A protected device identity already exists. Re-run and explicitly type REUSE to continue with that key; it was not overwritten.');
   }
-  const password = setupPayload ? setupPayload.password : await promptHidden('Choose Manager password (minimum 12 characters): ');
+  const password = setupPayload ? setupPayload.password : await promptHidden('Choose Manager password (minimum ' + MIN_PASSWORD_LENGTH + ' characters): ');
   const confirmation = setupPayload ? setupPayload.passwordConfirmation : await promptHidden('Confirm Manager password: ');
-  if (typeof password !== 'string' || password.length < 12 || password.length > 1024
-    || typeof confirmation !== 'string' || confirmation.length < 12 || confirmation.length > 1024) {
-    throw new Error('Manager password is empty or outside the supported length.');
+  if (!isValidPasswordLength(password) || !isValidPasswordLength(confirmation)) {
+    throw new Error('Manager password must contain at least ' + MIN_PASSWORD_LENGTH + ' characters and at most 1024 characters.');
   }
   if (password !== confirmation) throw new Error('The passwords do not match.');
 

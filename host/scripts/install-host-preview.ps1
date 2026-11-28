@@ -222,8 +222,8 @@ try {
       if ([string]::IsNullOrWhiteSpace($managerUsername) -or [string]::IsNullOrWhiteSpace($managerDisplayName)) {
         throw 'نام کاربری و نام نمایشی مدیر الزامی است.'
       }
-      if ($managerPassword.Length -lt 12 -or $managerPassword.Length -gt 1024) {
-        throw 'رمز مدیر اولیه باید بین ۱۲ تا ۱۰۲۴ نویسه باشد.'
+      if ($managerPassword.Length -lt 5 -or $managerPassword.Length -gt 1024) {
+        throw 'رمز مدیر اولیه باید بین ۵ تا ۱۰۲۴ نویسه باشد.'
       }
       if ($managerPassword -cne $managerPasswordConfirmation) {
         throw 'رمز و تکرار آن یکسان نیستند.'
@@ -263,8 +263,8 @@ try {
       $managerPasswordSecure = Read-Host 'رمز ورود فعلی همین مدیر در نرم‌افزار (نه رمز PostgreSQL)' -AsSecureString
       $managerPassword = Convert-SecureStringToPlainText $managerPasswordSecure
       if ([string]::IsNullOrWhiteSpace($managerUsername)) { throw 'نام کاربری مدیر الزامی است.' }
-      if ($managerPassword.Length -lt 12 -or $managerPassword.Length -gt 1024) {
-        throw 'رمز مدیر باید بین ۱۲ تا ۱۰۲۴ نویسه باشد.'
+      if ($managerPassword.Length -lt 5 -or $managerPassword.Length -gt 1024) {
+        throw 'رمز مدیر باید بین ۵ تا ۱۰۲۴ نویسه باشد.'
       }
       $payload = @{
         username = $managerUsername
