@@ -30,7 +30,10 @@ test('Host gateway fails closed when the Electron bridge is absent', async () =>
 test('Host gateway forwards patient directory queries without local fallback', async () => {
   let received: unknown;
   installBridge({
-    query: async (queryId, options) => {
+    query: async (
+      queryId: string,
+      options?: { criteria?: Record<string, unknown>; page?: { limit?: number; cursor?: string } },
+    ) => {
       received = { queryId, options };
       return {
         version: 1,
@@ -59,7 +62,10 @@ test('Host gateway forwards patient directory queries without local fallback', a
 test('Host command gateway preserves the caller idempotency key', async () => {
   let received: unknown;
   installBridge({
-    command: async (commandId, options) => {
+    command: async (
+      commandId: string,
+      options: { idempotencyKey: string; payload: Record<string, unknown> },
+    ) => {
       received = { commandId, options };
       return { version: 1, commandId, result: { entityId: 'patient-1' } };
     },
