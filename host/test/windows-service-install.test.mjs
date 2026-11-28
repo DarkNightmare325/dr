@@ -196,3 +196,18 @@ test('Host password rules preserve the clinic five-character minimum across setu
   assert.ok(installer.includes('$managerPassword.Length -lt 5'));
   assert.equal(installer.includes('$managerPassword.Length -lt 12'), false);
 });
+
+test('Host service exit handler uses the event process and ignores stale child-process exit events', async () => {
+  const service = await read('service/DRClinicHostService.cs');
+  const start = service.indexOf('private void OnHostExited');
+  const end = service.indexOf('private void StopChildProcess', start);
+  assert.ok(start >= 0 && end > start, 'Host child exit handler must be present');
+  const handler = service.slice(start, end);
+
+  assert.ok(handler.includes('Process exitedProcess = sender as Process;'));
+  assert.ok(handler.includes('Object.ReferenceEquals(exitedProcess, _hostProcess)'));
+  assert.ok(handler.includes('exitedProcess.ExitCode'));
+  assert.equal(handler.includes('_hostProcess.ExitCode'), false);
+  assert.ok(handler.includes('Ignoring exit event from a superseded Host child process.'));
+  assert.ok(handler.indexOf('Object.ReferenceEquals') < handler.indexOf('Environment.Exit(1)'));
+});

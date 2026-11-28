@@ -248,8 +248,24 @@ internal sealed class DrClinicHostService : ServiceBase
 
     private void OnHostExited(object sender, EventArgs e)
     {
+        Process exitedProcess = sender as Process;
+        if (exitedProcess == null)
+        {
+            WriteLog("Host child process exit event did not include a Process instance.");
+            return;
+        }
+
+        // Exited events can be dispatched after a previous child has been stopped and
+        // a replacement child has already been assigned to _hostProcess. Only the
+        // currently supervised child may trigger SCM recovery.
+        if (!Object.ReferenceEquals(exitedProcess, _hostProcess))
+        {
+            WriteLog("Ignoring exit event from a superseded Host child process.");
+            return;
+        }
+
         int exitCode = -1;
-        try { exitCode = _hostProcess.ExitCode; } catch { }
+        try { exitCode = exitedProcess.ExitCode; } catch { }
         WriteLog("Host child process exited. Exit code: " + exitCode.ToString());
         _ready.Set();
         if (!_stopping)
