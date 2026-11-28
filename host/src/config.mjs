@@ -2,10 +2,11 @@ import { isIP } from 'node:net';
 import { defaultHostTlsIdentityFilePath } from './security/host-tls-identity.mjs';
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
+const SERVER_NAME_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/;
 
 function readPort(value, fallback, name) {
   const raw = value === undefined || value === '' ? String(fallback) : String(value);
-  if (!/^\d+$/.test(raw)) throw new Error(`${name} must be an integer port.`);
+  if (!/^\\d+$/.test(raw)) throw new Error(`${name} must be an integer port.`);
   const port = Number(raw);
   if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
     throw new Error(`${name} must be between 1 and 65535.`);
@@ -20,10 +21,40 @@ function requiredText(value, name) {
   return value;
 }
 
+function isPrivateIpv4(value) {
+  if (isIP(value) !== 4) return false;
+  const [first, second] = value.split('.').map(Number);
+  return first === 10
+    || (first === 172 && second >= 16 && second <= 31)
+    || (first === 192 && second === 168);
+}
+
+function normalizeServerName(value) {
+  if (typeof value !== 'string' || value.length < 1 || value.length > 253
+    || value !== value.trim() || /[\\s/:\\\\]/.test(value)) {
+    throw new Error('DR_HOST_TLS_SERVER_NAME must be a DNS name or IP address without a port.');
+  }
+  const normalized = value.toLowerCase();
+  if (isIP(normalized) !== 0 || SERVER_NAME_PATTERN.test(normalized)) return normalized;
+  throw new Error('DR_HOST_TLS_SERVER_NAME must be a valid DNS name or IP address.');
+}
+
 export function loadConfig(env = process.env) {
   const bindAddress = env.DR_HOST_BIND_ADDRESS || '127.0.0.1';
-  if (!LOOPBACK_HOSTS.has(bindAddress) || (isIP(bindAddress) === 0 && bindAddress !== 'localhost')) {
-    throw new Error('The POC Host may bind only to loopback. LAN exposure is not enabled by this configuration.');
+  const lanEnabled = env.DR_HOST_LAN_ENABLED === '1';
+  const isLoopback = LOOPBACK_HOSTS.has(bindAddress);
+  const isLanBind = bindAddress === '0.0.0.0' || isPrivateIpv4(bindAddress);
+  if (!isLoopback && (!lanEnabled || !isLanBind)) {
+    throw new Error('LAN binding requires DR_HOST_LAN_ENABLED=1 and a private IPv4 address or 0.0.0.0.');
+  }
+
+  const serverNameInput = env.DR_HOST_TLS_SERVER_NAME;
+  if (!isLoopback && (typeof serverNameInput !== 'string' || serverNameInput.trim() === '')) {
+    throw new Error('DR_HOST_TLS_SERVER_NAME is required when the Host listens on the clinic LAN.');
+  }
+  const serverName = normalizeServerName(serverNameInput || '127.0.0.1');
+  if (!isLoopback && LOOPBACK_HOSTS.has(serverName)) {
+    throw new Error('A LAN Host must use its LAN DNS name or private IP as DR_HOST_TLS_SERVER_NAME.');
   }
 
   const postgresHost = env.PGHOST || '127.0.0.1';
@@ -33,7 +64,7 @@ export function loadConfig(env = process.env) {
 
   const sslMode = env.PGSSLMODE || 'disable';
   if (sslMode !== 'disable') {
-    throw new Error('The POC database connection is loopback-only and currently requires PGSSLMODE=disable.');
+    throw new Error('The Host-to-PostgreSQL connection must remain on loopback with PGSSLMODE=disable.');
   }
 
   const tlsIdentityFile = env.DR_HOST_TLS_IDENTITY_FILE || defaultHostTlsIdentityFilePath(env);
@@ -46,6 +77,8 @@ export function loadConfig(env = process.env) {
       bindAddress,
       port: readPort(env.DR_HOST_PORT, 48321, 'DR_HOST_PORT'),
       tlsIdentityFile,
+      serverName,
+      lanEnabled,
     }),
     postgres: Object.freeze({
       host: postgresHost,
