@@ -87,7 +87,7 @@ if ([string]::IsNullOrWhiteSpace($migratorPassword) -or $migratorPassword.Length
 
 $environmentNames = @(
   'PGHOST', 'PGPORT', 'PGDATABASE', 'PGUSER', 'PGPASSWORD',
-  'PGSSLMODE', 'DR_PG_DISPOSABLE_CONFIRM', 'DR_HOST_POC_TRUST_BUNDLE_FILE'
+  'PGSSLMODE', 'DR_PG_DISPOSABLE_CONFIRM', 'DR_HOST_POC_INSTALLER_CONFIRMED', 'DR_HOST_POC_TRUST_BUNDLE_FILE'
 )
 $previousEnvironment = @{}
 foreach ($name in $environmentNames) {
@@ -104,6 +104,21 @@ $runtimeDirectory = Join-Path $env:ProgramFiles 'DR Clinic\Host POC\runtime'
 $runtimeNode = Join-Path $runtimeDirectory 'node.exe'
 
 try {
+  Write-Host ''
+  Write-Host '[0/6] بررسی کد، اسکریپت‌های ویندوز و تست‌های Host'
+  Push-Location $hostDirectory
+  try {
+    & npm run check
+    Assert-ExitCode 'بررسی کد Host'
+    & npm run check:windows-service
+    Assert-ExitCode 'بررسی اسکریپت‌ها و Wrapper سرویس ویندوز'
+    & npm test
+    Assert-ExitCode 'تست‌های Host'
+  }
+  finally {
+    Pop-Location
+  }
+
   Write-Host ''
   Write-Host '[1/6] ساخت نصاب مستقل و جدا از نرم‌افزار SQLite'
   Push-Location $rootDirectory
@@ -128,6 +143,7 @@ try {
   $env:PGPASSWORD = $migratorPassword
   $env:PGSSLMODE = 'disable'
   $env:DR_PG_DISPOSABLE_CONFIRM = 'YES'
+  $env:DR_HOST_POC_INSTALLER_CONFIRMED = 'YES'
 
   Push-Location $hostDirectory
   try {

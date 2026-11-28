@@ -77,7 +77,11 @@ test('single Host Preview installer bootstraps a fresh database and recovers a k
   const recoveryCli = await read('scripts/recover-manager-device.mjs');
   const packageJson = JSON.parse(await read('package.json'));
 
+  assert.ok(installer.includes('npm run check'));
+  assert.ok(installer.includes('npm run check:windows-service'));
+  assert.ok(installer.includes('npm test'));
   assert.ok(installer.includes('npm run migrate'));
+  assert.ok(installer.includes('DR_HOST_POC_INSTALLER_CONFIRMED')); 
   assert.ok(installer.includes('npm run bootstrap:poc'));
   assert.ok(installer.includes('npm run recover:poc:device'));
   assert.ok(installer.includes('HOST_PREVIEW_DEVICE_IDENTITY_READY'));

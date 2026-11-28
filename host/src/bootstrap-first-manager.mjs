@@ -69,8 +69,10 @@ async function readVisibleInputs({ existingDeviceKeyFile = false, databaseName }
     const username = await rl.question('Manager username: ');
     const displayName = await rl.question('Manager display name: ');
     const suggestedDeviceName = hostname().slice(0, 100) || 'Clinic Host PC';
-    const confirmation = await rl.question('Type the exact target database name (' + databaseName + ') to confirm first-run setup: ');
-    if (confirmation.trim() !== databaseName) throw new Error('Target database confirmation did not match. Setup cancelled.');
+    if (process.env.DR_HOST_POC_INSTALLER_CONFIRMED !== 'YES') {
+      const confirmation = await rl.question('Type the exact target database name (' + databaseName + ') to confirm first-run setup: ');
+      if (confirmation.trim() !== databaseName) throw new Error('Target database confirmation did not match. Setup cancelled.');
+    }
     const enteredDeviceName = await rl.question('This device name [' + suggestedDeviceName + ']: ');
     let reuseExistingDeviceKey = false;
     if (existingDeviceKeyFile) {
