@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld('hostPreview', Object.freeze({
   copyText: (value) => ipcRenderer.invoke('dr-host-preview:copy-text', value),
   login: (credentials) => ipcRenderer.invoke('dr-host-preview:login', credentials),
   session: () => ipcRenderer.invoke('dr-host-preview:session'),
-  searchPatients: (search) => ipcRenderer.invoke('dr-host-preview:search-patients', search),
+  searchPatients: (search, cursor = null) => ipcRenderer.invoke('dr-host-preview:search-patients', search, cursor),
   viewPatient: (patientId) => ipcRenderer.invoke('dr-host-preview:view-patient', patientId),
   editPatient: (idempotencyKey, patientId, payload) =>
     ipcRenderer.invoke('dr-host-preview:edit-patient', idempotencyKey, patientId, payload),

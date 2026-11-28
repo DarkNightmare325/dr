@@ -378,12 +378,18 @@ ipcMain.handle('dr-host-preview:session', reply(async () => {
   return activeSession;
 }));
 
-ipcMain.handle('dr-host-preview:search-patients', reply(async (search) => {
+ipcMain.handle('dr-host-preview:search-patients', reply(async (search, cursor = null) => {
   const client = await requireSession();
   const term = normalizeSearch(search);
+  if (cursor !== null && (typeof cursor !== 'string' || cursor.length > 1024
+    || /[\\u0000-\\u001f\\u007f]/.test(cursor))) {
+    const error = new Error('INVALID_QUERY_CURSOR');
+    error.code = 'INVALID_QUERY_CURSOR';
+    throw error;
+  }
   const result = await client.query('patient.directory.search', {
     criteria: term ? { search: term } : {},
-    page: { limit: 50 },
+    page: { limit: 50, cursor },
   });
   if (!Array.isArray(result.items) || !result.page || typeof result.page !== 'object') {
     const error = new Error('INVALID_HOST_RESPONSE');

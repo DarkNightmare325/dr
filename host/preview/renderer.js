@@ -7,6 +7,8 @@ const connectionText = byId('connection-text');
 let pendingCreateKey = null;
 let activePatientEditId = null;
 let patientEditLoadSequence = 0;
+let patientSearchTerm = '';
+let patientSearchNextCursor = null;
 let pendingAppointmentCreateKey = null;
 let pendingAppointmentCreateBody = null;
 let activeAppointment = null;
@@ -496,16 +498,28 @@ byId('calendar-refresh-button').addEventListener('click', async () => {
     'success');
 });
 
-async function searchPatients(search = byId('search-term').value, preserveEditor = false) {
+async function searchPatients(search = byId('search-term').value, options = {}) {
+  const { preserveEditor = false, cursor = null } = options;
   if (!preserveEditor) clearPatientEditor();
+  if (cursor === null) patientSearchTerm = search;
+  const nextButton = byId('patient-next-button');
+  nextButton.disabled = true;
+  byId('patient-page-status').textContent = 'در حال دریافت…';
   message(byId('search-message'), 'در حال دریافت فهرست از Host…');
-  const result = await api.searchPatients(search);
+  const result = await api.searchPatients(patientSearchTerm, cursor);
   if (!result.ok) {
+    patientSearchNextCursor = null;
+    byId('patient-page-status').textContent = '';
     message(byId('search-message'), errorText(result.error), 'error');
     if (result.error === 'AUTHENTICATION_REQUIRED') showLogin();
     return;
   }
   renderPatients(result.value.items);
+  patientSearchNextCursor = result.value.nextCursor || null;
+  nextButton.disabled = !patientSearchNextCursor;
+  byId('patient-page-status').textContent = patientSearchNextCursor
+    ? '۵۰ پرونده در این صفحه · صفحهٔ بعد موجود است.'
+    : result.value.items.length + ' پرونده در این صفحه · پایان نتایج';
   message(byId('search-message'), result.value.items.length + ' پرونده از PostgreSQL دریافت شد.', 'success');
 }
 
@@ -955,6 +969,11 @@ byId('search-form').addEventListener('submit', async (event) => {
   await searchPatients();
 });
 
+byId('patient-next-button').addEventListener('click', async () => {
+  if (!patientSearchNextCursor) return;
+  await searchPatients(patientSearchTerm, { cursor: patientSearchNextCursor });
+});
+
 byId('patient-edit-close').addEventListener('click', clearPatientEditor);
 
 byId('patient-edit-form').addEventListener('submit', async (event) => {
@@ -993,7 +1012,7 @@ byId('patient-edit-form').addEventListener('submit', async (event) => {
     return;
   }
   message(byId('patient-edit-message'), 'تغییرات پرونده با موفقیت در PostgreSQL ذخیره شد.', 'success');
-  await searchPatients(byId('search-term').value, true);
+  await searchPatients(byId('search-term').value, { preserveEditor: true });
 });
 
 byId('create-form').addEventListener('submit', async (event) => {

@@ -165,3 +165,6 @@ footer { text-align: center; margin: 30px 0 18px; color: #9aa2ac; font-size: 11p
 .patient-edit-panel .hint { margin-top: 3px; }
 .patient-edit-panel .appointment-form-actions { margin-top: 6px; }
 .patient-edit-panel [id="patient-edit-national-id"] { direction: ltr; text-align: left; }
+
+.patient-pagination { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.patient-pagination .hint { margin: 0; }
