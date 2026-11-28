@@ -141,7 +141,7 @@ function Start-HostServiceAndCheck([string]$NodePath, [switch]$InjectReadinessFa
   $previousTrust = $env:DR_HOST_POC_TRUST_BUNDLE_FILE
   try {
     $env:DR_HOST_POC_TRUST_BUNDLE_FILE = $trustBundlePath
-    $healthDeadline = [DateTime]::UtcNow.AddSeconds(30)
+    $healthDeadline = [DateTime]::UtcNow.AddMinutes(6)
     do {
       $healthOutput = & $NodePath $healthScript 2>&1
       if ($LASTEXITCODE -eq 0 -and ($healthOutput -join [Environment]::NewLine).Contains('HOST_PREVIEW_PINNED_HTTPS_READY')) { return }

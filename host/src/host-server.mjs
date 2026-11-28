@@ -48,9 +48,13 @@ export function createHostServer({
   readinessTimeoutMs = 1200,
   onReadinessFailure = () => {},
   onIdentityError = () => {},
+  isStartupReady = () => true,
 } = {}) {
   if (!pool || typeof pool.query !== 'function') {
     throw new TypeError('A PostgreSQL-compatible pool with query() is required.');
+  }
+  if (typeof isStartupReady !== 'function') {
+    throw new TypeError('isStartupReady must be a function.');
   }
   if (!Number.isSafeInteger(readinessTimeoutMs) || readinessTimeoutMs < 100 || readinessTimeoutMs > 10_000) {
     throw new RangeError('readinessTimeoutMs must be between 100 and 10000.');
@@ -84,6 +88,14 @@ export function createHostServer({
       return;
     }
 
+    const startupReady = (() => {
+      try { return isStartupReady() === true; } catch { return false; }
+    })();
+    if (!HEALTH_PATHS.has(pathname) && !startupReady) {
+      writeJson(response, 503, { error: 'HOST_STARTING' }, { headOnly: request.method === 'HEAD' });
+      return;
+    }
+
     if (identityApi && await identityApi.handle(request, response)) return;
 
     if (!HEALTH_PATHS.has(pathname)) {
@@ -102,6 +114,11 @@ export function createHostServer({
       return;
     }
 
+    if (!startupReady) {
+      try { onReadinessFailure(); } catch { /* Diagnostics must not alter the health response. */ }
+      writeJson(response, 503, { status: 'not_ready' }, { headOnly: request.method === 'HEAD' });
+      return;
+    }
     const ready = await checkDatabase(pool, readinessTimeoutMs);
     if (!ready) {
       try { onReadinessFailure(); } catch { /* Diagnostics must not alter the health response. */ }

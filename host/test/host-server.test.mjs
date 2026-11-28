@@ -83,6 +83,34 @@ test('ready health returns generic 503 on database failure and does not expose t
   assert.equal(diagnosticCount, 1);
 });
 
+test('Host API and readiness stay closed until startup backfill completes', async () => {
+  let startupReady = false;
+  let queryCalls = 0;
+  await withServer(
+    { query: async () => { queryCalls += 1; return { rows: [{ ready: 1 }] }; } },
+    async (base) => {
+      const live = await fetch(base + '/health/live');
+      assert.equal(live.status, 200);
+
+      const readyBeforeBackfill = await fetch(base + '/health/ready');
+      assert.equal(readyBeforeBackfill.status, 503);
+      assert.deepEqual(await readyBeforeBackfill.json(), { status: 'not_ready' });
+      assert.equal(queryCalls, 0);
+
+      const apiBeforeBackfill = await fetch(base + '/api/v1/patients');
+      assert.equal(apiBeforeBackfill.status, 503);
+      assert.deepEqual(await apiBeforeBackfill.json(), { error: 'HOST_STARTING' });
+
+      startupReady = true;
+      const readyAfterBackfill = await fetch(base + '/health/ready');
+      assert.equal(readyAfterBackfill.status, 200);
+      assert.deepEqual(await readyAfterBackfill.json(), { status: 'ready' });
+      assert.equal(queryCalls, 1);
+    },
+    { isStartupReady: () => startupReady },
+  );
+});
+
 test('unknown routes and unsupported methods fail closed', async () => {
   await withServer({ query: async () => ({ rows: [{ ready: 1 }] }) }, async (base) => {
     const missing = await fetch(`${base}/patients`);

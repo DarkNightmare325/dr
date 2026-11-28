@@ -158,6 +158,21 @@ test('Host service upgrade stages a complete version and retains rollback materi
   assert.equal(upgrade.includes('TRUNCATE TABLE'), false);
 });
 
+test('Host service upgrade waits for bounded database startup recovery readiness', async () => {
+  const main = await read('src/main.mjs');
+  const server = await read('src/host-server.mjs');
+  const retry = await read('src/postgres-startup-retry.mjs');
+  const upgrade = await read('scripts/upgrade-host-service.ps1');
+  assert.ok(main.includes('retryPostgresStartup'));
+  assert.ok(main.includes('isStartupReady: () => startupReady'));
+  assert.ok(main.indexOf('server.listen(') < main.indexOf('backfillDualCalendarDates(pool)'));
+  assert.ok(server.includes("writeJson(response, 503, { error: 'HOST_STARTING' }"));
+  assert.ok(server.includes('if (!startupReady)'));
+  assert.ok(retry.includes('ECONNREFUSED'));
+  assert.ok(retry.includes('timeoutMs = 5 * 60 * 1000'));
+  assert.ok(upgrade.includes('$healthDeadline = [DateTime]::UtcNow.AddMinutes(6)'));
+});
+
 test('failed Host service upgrades print bounded startup diagnostics before rollback', async () => {
   const upgrade = await read('scripts/upgrade-host-service.ps1');
   const catchOffset = upgrade.indexOf('  $upgradeError = $_');
