@@ -1366,6 +1366,7 @@ async function loadInsuranceDirectory() {
   if (currentSession?.isManager !== true) return false; const result = await api.getInsuranceDirectory();
   if (!result.ok) { message(byId('insurance-directory-message'), errorText(result.error), 'error'); if (result.error === 'AUTHENTICATION_REQUIRED') showLogin(); return false; }
   const items = Array.isArray(result.value?.items) ? result.value.items : []; renderInsuranceDirectory(items);
+  renderInsuranceTariffFilters(items);
   message(byId('insurance-directory-message'), items.length ? items.length + ' ردیف دریافت شد.' : 'فهرست خالی است؛ بیمه‌گر جدید ثبت کنید.', 'success'); return true;
 }
 byId('insurance-refresh-button').addEventListener('click', () => void loadInsuranceDirectory());
@@ -1381,5 +1382,251 @@ byId('insurance-contract-form').addEventListener('submit', async event => {
   button.disabled = false; if (!result.ok) { message(byId('insurance-contract-message'), errorText(result.error), 'error'); return; }
   byId('insurance-contract-form').reset(); message(byId('insurance-contract-message'), 'قرارداد ثبت شد.', 'success'); await loadInsuranceDirectory();
 });
+
+
+let insuranceDirectoryItems = [];
+let insuranceTariffVersions = [];
+let insuranceSelectedVersionId = null;
+
+function selectedInsuranceInsurer() {
+  return byId('insurance-tariff-insurer').value || '';
+}
+function selectedInsuranceContract() {
+  return byId('insurance-tariff-contract').value || '';
+}
+function tariffStatusLabel(status) {
+  return status === 'draft' ? 'پیش‌نویس' : status === 'active' ? 'فعال' : 'غیرفعال';
+}
+function renderInsuranceTariffFilters(items) {
+  insuranceDirectoryItems = items;
+  const insurerSelect = byId('insurance-tariff-insurer');
+  const previousInsurer = insurerSelect.value;
+  insurerSelect.replaceChildren();
+  const firstInsurer = document.createElement('option');
+  firstInsurer.value = ''; firstInsurer.textContent = 'انتخاب بیمه‌گر';
+  insurerSelect.appendChild(firstInsurer);
+  const seenInsurers = new Set();
+  for (const item of items) {
+    if (seenInsurers.has(item.insurerId)) continue;
+    seenInsurers.add(item.insurerId);
+    const option = document.createElement('option');
+    option.value = item.insurerId; option.textContent = item.name;
+    insurerSelect.appendChild(option);
+  }
+  if ([...insurerSelect.options].some(option => option.value === previousInsurer)) insurerSelect.value = previousInsurer;
+  renderInsuranceContractsForTariff();
+}
+function renderInsuranceContractsForTariff() {
+  const insurerId = selectedInsuranceInsurer();
+  const select = byId('insurance-tariff-contract');
+  const previous = select.value;
+  select.replaceChildren();
+  const first = document.createElement('option');
+  first.value = ''; first.textContent = 'همه قراردادها / بدون فیلتر';
+  select.appendChild(first);
+  const seen = new Set();
+  for (const item of insuranceDirectoryItems) {
+    const contract = item.contract;
+    if (item.insurerId !== insurerId || !contract || seen.has(contract.contractId)) continue;
+    seen.add(contract.contractId);
+    const option = document.createElement('option');
+    option.value = contract.contractId;
+    option.textContent = (contract.contractNumber || 'قرارداد بدون شماره') + ' · ' + contract.effectiveFromJalali;
+    select.appendChild(option);
+  }
+  if ([...select.options].some(option => option.value === previous)) select.value = previous;
+}
+function rialDisplay(value) {
+  return value == null ? '—' : String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+function renderInsuranceTariffs(items) {
+  const groups = new Map();
+  for (const item of items) {
+    const version = item.tariffVersion;
+    if (!version?.tariffVersionId) continue;
+    if (!groups.has(version.tariffVersionId)) {
+      groups.set(version.tariffVersionId, {
+        version,
+        lines: [],
+      });
+    }
+    if (item.tariffLine) groups.get(version.tariffVersionId).lines.push(item.tariffLine);
+  }
+  insuranceTariffVersions = [...groups.values()];
+  const rows = byId('insurance-tariff-version-rows');
+  rows.replaceChildren();
+  for (const group of insuranceTariffVersions) {
+    const row = document.createElement('tr');
+    const version = group.version;
+    for (const value of [
+      version.label, version.order, version.effectiveFromJalali || '—',
+      version.effectiveToJalali || '—', tariffStatusLabel(version.status), group.lines.length,
+    ]) {
+      const cell = document.createElement('td');
+      cell.textContent = String(value);
+      row.appendChild(cell);
+    }
+    const actions = document.createElement('td');
+    const selectButton = document.createElement('button');
+    selectButton.type = 'button'; selectButton.className = 'secondary compact';
+    selectButton.textContent = 'نمایش ردیف‌ها';
+    selectButton.addEventListener('click', () => {
+      insuranceSelectedVersionId = version.tariffVersionId;
+      renderSelectedTariffLines();
+    });
+    actions.appendChild(selectButton);
+    if (version.status === 'draft') {
+      const activateButton = document.createElement('button');
+      activateButton.type = 'button'; activateButton.className = 'primary compact';
+      activateButton.textContent = 'فعال‌سازی';
+      activateButton.addEventListener('click', () => void activateTariffVersion(version.tariffVersionId));
+      actions.appendChild(activateButton);
+    }
+    row.appendChild(actions);
+    rows.appendChild(row);
+  }
+  if (!insuranceTariffVersions.length) {
+    const row = document.createElement('tr'), cell = document.createElement('td');
+    cell.colSpan = 7; cell.className = 'empty';
+    cell.textContent = 'برای این بیمه‌گر نسخه‌ای ثبت نشده است.';
+    row.appendChild(cell); rows.appendChild(row);
+  }
+  const versionSelect = byId('insurance-tariff-line-version');
+  const previousVersion = versionSelect.value;
+  versionSelect.replaceChildren();
+  const placeholder = document.createElement('option');
+  placeholder.value = ''; placeholder.textContent = 'انتخاب نسخهٔ پیش‌نویس';
+  versionSelect.appendChild(placeholder);
+  for (const group of insuranceTariffVersions) {
+    if (group.version.status !== 'draft') continue;
+    const option = document.createElement('option');
+    option.value = group.version.tariffVersionId;
+    option.textContent = group.version.label + ' · ' + group.version.order;
+    versionSelect.appendChild(option);
+  }
+  if ([...versionSelect.options].some(option => option.value === previousVersion)) versionSelect.value = previousVersion;
+  if (!insuranceSelectedVersionId
+    || !insuranceTariffVersions.some(group => group.version.tariffVersionId === insuranceSelectedVersionId)) {
+    insuranceSelectedVersionId = insuranceTariffVersions[0]?.version.tariffVersionId || null;
+  }
+  renderSelectedTariffLines();
+}
+function renderSelectedTariffLines() {
+  const body = byId('insurance-tariff-line-rows');
+  body.replaceChildren();
+  const group = insuranceTariffVersions.find(item => item.version.tariffVersionId === insuranceSelectedVersionId);
+  const lines = group?.lines || [];
+  for (const line of lines) {
+    const row = document.createElement('tr');
+    const insurerShare = line.insurerShareRial != null
+      ? rialDisplay(line.insurerShareRial) + ' ریال'
+      : line.insurerSharePercent != null ? line.insurerSharePercent + '٪' : '—';
+    const patientShare = line.patientShareRial != null
+      ? rialDisplay(line.patientShareRial) + ' ریال'
+      : line.patientSharePercent != null ? line.patientSharePercent + '٪' : '—';
+    for (const value of [
+      line.serviceCode, line.serviceName, line.tariffType,
+      rialDisplay(line.freePriceRial), insurerShare, patientShare,
+    ]) {
+      const cell = document.createElement('td');
+      cell.textContent = String(value ?? '—');
+      row.appendChild(cell);
+    }
+    body.appendChild(row);
+  }
+  if (!lines.length) {
+    const row = document.createElement('tr'), cell = document.createElement('td');
+    cell.colSpan = 6; cell.className = 'empty';
+    cell.textContent = group ? 'این نسخه هنوز ردیف تعرفه ندارد.' : 'یک نسخه را انتخاب کنید.';
+    row.appendChild(cell); body.appendChild(row);
+  }
+}
+async function loadInsuranceTariffs() {
+  const insurerId = selectedInsuranceInsurer();
+  if (!insurerId) {
+    insuranceTariffVersions = [];
+    renderInsuranceTariffs([]);
+    return false;
+  }
+  const result = await api.getInsuranceTariffs({
+    insurerId,
+    contractId: selectedInsuranceContract() || null,
+  });
+  if (!result.ok) {
+    message(byId('insurance-tariff-version-message'), errorText(result.error), 'error');
+    return false;
+  }
+  const items = Array.isArray(result.value?.items) ? result.value.items : [];
+  renderInsuranceTariffs(items);
+  message(byId('insurance-tariff-version-message'),
+    insuranceTariffVersions.length + ' نسخه دریافت شد.', 'success');
+  return true;
+}
+async function activateTariffVersion(tariffVersionId) {
+  if (!window.confirm('نسخهٔ انتخاب‌شده فعال شود؟ نسخهٔ فعال قبلی همین بیمه‌گر غیرفعال خواهد شد.')) return;
+  const result = await api.activateInsuranceTariffVersion(crypto.randomUUID(), tariffVersionId);
+  if (!result.ok) {
+    message(byId('insurance-tariff-version-message'), errorText(result.error), 'error');
+    return;
+  }
+  message(byId('insurance-tariff-version-message'), 'نسخه فعال شد.', 'success');
+  await loadInsuranceTariffs();
+}
+byId('insurance-tariff-insurer').addEventListener('change', () => {
+  renderInsuranceContractsForTariff();
+  void loadInsuranceTariffs();
+});
+byId('insurance-tariff-contract').addEventListener('change', () => void loadInsuranceTariffs());
+byId('insurance-tariff-refresh').addEventListener('click', () => void loadInsuranceTariffs());
+
+byId('insurance-tariff-version-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = byId('insurance-tariff-version-save');
+  button.disabled = true;
+  const result = await api.createInsuranceTariffVersion(crypto.randomUUID(), {
+    insurerId: selectedInsuranceInsurer(),
+    contractId: selectedInsuranceContract() || null,
+    versionLabel: byId('insurance-tariff-version-label').value,
+    versionOrder: byId('insurance-tariff-version-order').value,
+    effectiveFromJalali: byId('insurance-tariff-version-from').value || null,
+    effectiveToJalali: byId('insurance-tariff-version-to').value || null,
+  });
+  button.disabled = false;
+  if (!result.ok) {
+    message(byId('insurance-tariff-version-message'), errorText(result.error), 'error');
+    return;
+  }
+  byId('insurance-tariff-version-form').reset();
+  message(byId('insurance-tariff-version-message'), 'نسخهٔ پیش‌نویس ایجاد شد.', 'success');
+  await loadInsuranceTariffs();
+});
+byId('insurance-tariff-line-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = byId('insurance-tariff-line-save');
+  button.disabled = true;
+  const field = id => byId(id).value.trim() || null;
+  const result = await api.createInsuranceTariffLine(crypto.randomUUID(), {
+    tariffVersionId: field('insurance-tariff-line-version'),
+    tariffType: field('insurance-tariff-line-type'),
+    serviceCode: field('insurance-tariff-line-code'),
+    serviceName: field('insurance-tariff-line-name'),
+    freePriceRial: field('insurance-tariff-line-free'),
+    contractPriceRial: field('insurance-tariff-line-contract'),
+    insurerShareRial: field('insurance-tariff-line-insurer-rial'),
+    insurerSharePercent: field('insurance-tariff-line-insurer-percent'),
+    patientShareRial: field('insurance-tariff-line-patient-rial'),
+    patientSharePercent: field('insurance-tariff-line-patient-percent'),
+    lineMetadata: field('insurance-tariff-line-metadata'),
+  });
+  button.disabled = false;
+  if (!result.ok) {
+    message(byId('insurance-tariff-line-message'), errorText(result.error), 'error');
+    return;
+  }
+  byId('insurance-tariff-line-form').reset();
+  message(byId('insurance-tariff-line-message'), 'ردیف تعرفه ثبت شد.', 'success');
+  await loadInsuranceTariffs();
+});
+
 
 void refreshStatus();
