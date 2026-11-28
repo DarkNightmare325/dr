@@ -105,8 +105,12 @@ test('loads the complete numbered migration directory in contiguous version orde
     patientDirectoryMigration.sql.trimEnd().endsWith('ON CONFLICT (counter_key) DO NOTHING;'),
     'patient file-number seed must be the final complete statement',
   );
-  assert.equal(loaded.at(-1)?.version, 71);
-  assert.equal(loaded.at(-1)?.name, '0071_patient_installment_ledger.sql');
+  assert.equal(loaded.at(-1)?.version, 72);
+  assert.equal(loaded.at(-1)?.name, '0072_runtime_clinic_timezone_read.sql');
+  assert.ok(loaded.at(-1).sql.includes(
+    'GRANT SELECT (time_zone) ON TABLE dr.clinic_instance TO dr_host_runtime;',
+  ));
+  assert.doesNotMatch(loaded.at(-1).sql, /GRANT SELECT ON TABLE dr\\.clinic_instance/);
   assert.ok(loaded.at(-1).sql.includes('SECURITY DEFINER'));
   assert.ok(loaded.at(-1).sql.includes('SET search_path = pg_catalog, dr'));
   assert.ok(loaded.at(-1).sql.includes('REVOKE ALL ON FUNCTION dr.validate_finance_payment_allocation() FROM PUBLIC;'));
