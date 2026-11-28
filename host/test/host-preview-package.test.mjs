@@ -229,5 +229,5 @@ test('Host Preview exposes tariff version and line workflows through fixed Manag
   assert.match(main, /items\.length > 2000/);
   assert.match(renderer, /renderInsuranceTariffs/);
   assert.match(renderer, /activateTariffVersion/);
-  assert.match(renderer, /سهم بیمار/);
+  assert.match(html, /سهم بیمار/);
 });
