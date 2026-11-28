@@ -496,7 +496,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       .map((line) => line.split('|').map((cell) => cell.trim()))
       .filter((cells) => /^\d+$/.test(cells[1] || ''))
       .map((cells) => (cells[2] || '').replaceAll('`', ''));
-    assert.equal(canonicalPermissionIds.length, 181);
+    assert.equal(canonicalPermissionIds.length, 182);
     assert.equal(new Set(canonicalPermissionIds).size, canonicalPermissionIds.length);
     const canonicalCatalogue = await pool.query(
       'SELECT permission_id FROM dr.permission_catalogue ' +
@@ -1895,6 +1895,81 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         assert.equal(secondPatientPage.items.length, 1);
         assert.equal(secondPatientPage.items[0].fileNumber, '202');
         assert.equal(secondPatientPage.page.nextCursor, null);
+
+        // Exercise the new patient-form option migration using the real Runtime DB role.
+        // Manager-only commands must write through the permission/audit pipeline, while
+        // the read projection must see only active values and preserve ordering.
+        const initialFormOptions = await runtimeClient.query('patient.form_options.view', {
+          criteria: {},
+          page: { limit: 10 },
+        });
+        assert.equal(initialFormOptions.queryId, 'patient.form_options.view');
+        const getOptionValues = (response, optionSet) => {
+          const group = response.items.find((item) => item.optionSet === optionSet);
+          assert.ok(group, 'missing patient option set: ' + optionSet);
+          return group.options.map((option) => option.value);
+        };
+        const initialEducationOptions = getOptionValues(initialFormOptions, 'education');
+        const initialMaritalOptions = getOptionValues(initialFormOptions, 'maritalStatus');
+        const initialAcquaintanceOptions = getOptionValues(initialFormOptions, 'acquaintance');
+        assert.ok(initialEducationOptions.includes('کارشناسی'));
+        assert.ok(initialMaritalOptions.includes('مجرد'));
+        assert.ok(initialAcquaintanceOptions.includes('معرفی بیمار'));
+
+        const addedPatientOption = 'آزمون یکپارچه ' + randomUUID();
+        const addedPatientOptionCommand = await runtimeClient.command('clinic.options.add', {
+          idempotencyKey: randomUUID(),
+          payload: { optionSet: 'education', value: addedPatientOption },
+        });
+        assert.equal(addedPatientOptionCommand.commandId, 'clinic.options.add');
+        assert.equal(addedPatientOptionCommand.result.value, addedPatientOption);
+
+        const afterAddFormOptions = await runtimeClient.query('patient.form_options.view', {
+          criteria: {},
+          page: { limit: 10 },
+        });
+        const educationWithAddedOption = getOptionValues(afterAddFormOptions, 'education');
+        assert.ok(educationWithAddedOption.includes(addedPatientOption));
+        const reorderedEducationOptions = [
+          ...educationWithAddedOption.slice(1),
+          educationWithAddedOption[0],
+        ];
+        const editedPatientOptions = await runtimeClient.command('clinic.options.edit', {
+          idempotencyKey: randomUUID(),
+          payload: {
+            education: reorderedEducationOptions,
+            maritalStatus: getOptionValues(afterAddFormOptions, 'maritalStatus'),
+            acquaintance: getOptionValues(afterAddFormOptions, 'acquaintance'),
+          },
+        });
+        assert.equal(editedPatientOptions.commandId, 'clinic.options.edit');
+        assert.equal(editedPatientOptions.result.updated, true);
+        const afterReorderFormOptions = await runtimeClient.query('patient.form_options.view', {
+          criteria: {},
+          page: { limit: 10 },
+        });
+        assert.deepEqual(getOptionValues(afterReorderFormOptions, 'education'), reorderedEducationOptions);
+
+        const deactivatedPatientOptions = await runtimeClient.command('clinic.options.edit', {
+          idempotencyKey: randomUUID(),
+          payload: {
+            education: reorderedEducationOptions.filter((value) => value !== addedPatientOption),
+            maritalStatus: getOptionValues(afterReorderFormOptions, 'maritalStatus'),
+            acquaintance: getOptionValues(afterReorderFormOptions, 'acquaintance'),
+          },
+        });
+        assert.equal(deactivatedPatientOptions.result.updated, true);
+        const afterDeactivationFormOptions = await runtimeClient.query('patient.form_options.view', {
+          criteria: {},
+          page: { limit: 10 },
+        });
+        assert.equal(getOptionValues(afterDeactivationFormOptions, 'education').includes(addedPatientOption), false);
+        const retainedHistoricalOption = await pool.query(
+          'SELECT is_active FROM dr.patient_profile_options WHERE option_set = $1 AND option_value = $2',
+          ['education', addedPatientOption],
+        );
+        assert.equal(retainedHistoricalOption.rowCount, 1);
+        assert.equal(retainedHistoricalOption.rows[0].is_active, false);
 
         // Create a real patient through the signed HTTPS command route as the least-privilege Runtime role.
         const patientCreatePayload = {
