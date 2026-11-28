@@ -22,6 +22,7 @@ const ERROR_MESSAGES = {
   INVALID_APPOINTMENT_DURATION: 'مدت نوبت باید بین ۵ تا ۱۴۴۰ دقیقه باشد.',
   INVALID_APPOINTMENT_STATUS_TRANSITION: 'تغییر وضعیت انتخاب‌شده مجاز نیست.',
   APPOINTMENT_TIME_CONFLICT: 'این ساعت با نوبت دیگری برای همین پزشک تداخل دارد.',
+  PATIENT_APPOINTMENT_TIME_CONFLICT: 'این بیمار در این بازه نزد پزشک دیگری نوبت فعال دارد.',
   APPOINTMENT_NOT_CANCELLABLE: 'وضعیت فعلی نوبت قابل لغو نیست.',
   APPOINTMENT_NOT_EDITABLE: 'این نوبت دیگر قابل ویرایش نیست.',
   INVALID_CANCELLATION_REASON: 'برای لغو، دلیل حداقل سه‌حرفی وارد کنید.',

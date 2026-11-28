@@ -20,7 +20,8 @@ Each command uses the same transaction, authorization, audit and idempotency bou
 
 - Appointment duration is 5 to 1440 minutes.
 - Active appointments for the same doctor cannot overlap, including appointments crossing midnight.
-- Schedule mutations acquire a transaction-scoped advisory lock per doctor before checking overlaps, preventing two concurrent bookings from occupying the same time.
+- A patient with an existing patient link cannot hold overlapping active appointments with different doctors either; the patient-wide check also includes midnight-crossing intervals.
+- Schedule mutations acquire transaction-scoped advisory locks for the doctor and, when linked, the patient. Namespaced lock keys are acquired in a stable sorted order before conflict checks, so simultaneous cross-doctor bookings serialize without a lock-order cycle.
 - Cancelled, no-show, completed and archived appointments do not reserve a slot.
 - Status transitions are explicit; completed and no-show are terminal, and cancellation is a separate command with a reason.
 - Schedule queries require a Jalali date or range, cap a range at 63 inclusive days, support doctor/patient/status filters and use stable keyset pagination.

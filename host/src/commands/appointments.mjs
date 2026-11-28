@@ -130,11 +130,20 @@ export function normalizeAppointmentEditPayload(payload) {
   return { appointmentId, changes };
 }
 
-async function lockActiveDoctor(client, doctorStaffId) {
-  await client.query(
-    "SELECT pg_advisory_xact_lock(hashtextextended('dr.appointment.doctor:' || $1::text, 0))",
-    [doctorStaffId],
-  );
+async function lockAppointmentScheduleResources(client, { doctorStaffId, patientId = null }) {
+  // A booking occupies both a doctor slot and (when linked) a patient slot.
+  // Sort namespaced lock keys so every command acquires shared resources in
+  // the same order and concurrent cross-doctor bookings cannot deadlock.
+  const lockKeys = [
+    'dr.appointment.doctor:' + doctorStaffId,
+    ...(patientId ? ['dr.appointment.patient:' + patientId] : []),
+  ].sort();
+  for (const lockKey of lockKeys) {
+    await client.query(
+      'SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))',
+      [lockKey],
+    );
+  }
   const doctor = await client.query(
     "SELECT id FROM dr.staff_members WHERE id = $1::uuid AND status = 'active'",
     [doctorStaffId],
@@ -143,7 +152,7 @@ async function lockActiveDoctor(client, doctorStaffId) {
 }
 
 async function assertNoScheduleConflict(client, {
-  doctorStaffId, dateGregorian, startTime, durationMinutes, excludeAppointmentId = null,
+  doctorStaffId, patientId = null, dateGregorian, startTime, durationMinutes, excludeAppointmentId = null,
 }) {
   const conflict = await client.query(
     "SELECT id FROM dr.appointments WHERE doctor_staff_id = $1::uuid " +
@@ -156,6 +165,20 @@ async function assertNoScheduleConflict(client, {
     [doctorStaffId, dateGregorian, startTime, durationMinutes, excludeAppointmentId],
   );
   if (conflict.rowCount) fail('APPOINTMENT_TIME_CONFLICT', 409);
+
+  if (patientId) {
+    const patientConflict = await client.query(
+      "SELECT id FROM dr.appointments WHERE patient_id = $1::uuid " +
+      "AND archived_at_utc IS NULL AND status NOT IN ('cancelled','no_show','completed') " +
+      "AND appointment_date_gregorian BETWEEN $2::date - 1 AND $2::date + 1 " +
+      "AND (appointment_date_gregorian + start_time_local) < " +
+      "($2::date + $3::time + ($4::integer * INTERVAL '1 minute')) " +
+      "AND (appointment_date_gregorian + start_time_local + (duration_minutes * INTERVAL '1 minute')) > " +
+      "($2::date + $3::time) AND ($5::uuid IS NULL OR id <> $5::uuid) LIMIT 1",
+      [patientId, dateGregorian, startTime, durationMinutes, excludeAppointmentId],
+    );
+    if (patientConflict.rowCount) fail('PATIENT_APPOINTMENT_TIME_CONFLICT', 409);
+  }
 }
 
 async function appendEvent(client, {
@@ -182,12 +205,13 @@ async function createAppointment({ client, actor, payload }) {
     const patient = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR SHARE', [value.patientId]);
     if (patient.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
   }
-  await lockActiveDoctor(client, value.doctorStaffId);
+  await lockAppointmentScheduleResources(client, { doctorStaffId: value.doctorStaffId, patientId: value.patientId });
   await assertNoScheduleConflict(client, {
     doctorStaffId: value.doctorStaffId,
     dateGregorian: value.appointmentDateGregorian,
     startTime: value.startTimeLocal,
     durationMinutes: value.durationMinutes,
+    patientId: value.patientId,
   });
   const id = randomUUID();
   const inserted = await client.query(
@@ -238,11 +262,15 @@ async function editAppointment({ client, actor, payload }) {
   const scheduleChanged = nextDoctor !== current.doctor_staff_id || nextDate !== current.date_jalali
     || nextTime !== current.start_time || nextDuration !== current.duration_minutes;
   if (scheduleChanged) {
-    await lockActiveDoctor(client, nextDoctor);
+    await lockAppointmentScheduleResources(client, {
+      doctorStaffId: nextDoctor,
+      patientId: current.patient_id,
+    });
     if (nextStatus !== 'cancelled' && nextStatus !== 'no_show') {
       await assertNoScheduleConflict(client, {
         doctorStaffId: nextDoctor, dateGregorian: nextGregorian, startTime: nextTime,
-        durationMinutes: nextDuration, excludeAppointmentId: appointmentId,
+        durationMinutes: nextDuration, patientId: current.patient_id,
+        excludeAppointmentId: appointmentId,
       });
     }
   }
@@ -345,7 +373,10 @@ async function linkAppointmentPatient({ client, actor, payload }) {
   const id = uuid(payload.appointmentId, 'INVALID_APPOINTMENT_ID');
   const patientId = uuid(payload.patientId, 'INVALID_PATIENT_ID');
   const appointment = await client.query(
-    'SELECT patient_id::text AS patient_id, doctor_staff_id::text AS doctor_staff_id, archived_at_utc FROM dr.appointments WHERE id = $1::uuid FOR UPDATE',
+    'SELECT patient_id::text AS patient_id, doctor_staff_id::text AS doctor_staff_id, ' +
+    'appointment_date_jalali::text AS date_jalali, appointment_date_gregorian::text AS date_gregorian, ' +
+    'start_time_local::text AS start_time, duration_minutes, status, archived_at_utc ' +
+    'FROM dr.appointments WHERE id = $1::uuid FOR UPDATE',
     [id],
   );
   if (appointment.rowCount !== 1) fail('APPOINTMENT_NOT_FOUND', 404);
@@ -355,6 +386,20 @@ async function linkAppointmentPatient({ client, actor, payload }) {
   if (appointment.rows[0].patient_id) fail('APPOINTMENT_ALREADY_LINKED', 409);
   const patient = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR SHARE', [patientId]);
   if (patient.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
+  await lockAppointmentScheduleResources(client, {
+    doctorStaffId: appointment.rows[0].doctor_staff_id,
+    patientId,
+  });
+  if (!['cancelled', 'no_show', 'completed'].includes(appointment.rows[0].status)) {
+    await assertNoScheduleConflict(client, {
+      doctorStaffId: appointment.rows[0].doctor_staff_id,
+      dateGregorian: appointment.rows[0].date_gregorian,
+      startTime: appointment.rows[0].start_time,
+      durationMinutes: appointment.rows[0].duration_minutes,
+      patientId,
+      excludeAppointmentId: id,
+    });
+  }
   await client.query('UPDATE dr.appointments SET patient_id = $2::uuid WHERE id = $1::uuid', [id, patientId]);
   await appendEvent(client, { appointmentId: id, kind: 'patient_linked', actor, linkedPatientId: patientId });
   return { entityId: id, patientId, status: 'linked' };

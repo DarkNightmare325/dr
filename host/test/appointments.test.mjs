@@ -3,10 +3,247 @@ import assert from 'node:assert/strict';
 import {
   normalizeAppointmentCreatePayload,
   normalizeAppointmentEditPayload,
+  registerAppointmentCommands,
 } from '../src/commands/appointments.mjs';
 
 const doctorId = '11111111-1111-4111-8111-111111111111';
 const appointmentId = '22222222-2222-4222-8222-222222222222';
+
+
+const patientId = '33333333-3333-4333-8333-333333333333';
+const otherAppointmentId = '44444444-4444-4444-8444-444444444444';
+const manager = {
+  userId: '55555555-5555-4555-8555-555555555555',
+  displayName: 'مدیر مطب',
+  isManager: true,
+};
+
+function appointmentCommand(id) {
+  const commands = registerAppointmentCommands(new Map());
+  const command = commands.get(id);
+  assert.ok(command, 'expected registered appointment command');
+  return command;
+}
+
+test('appointment create locks patient and doctor slots and rejects a cross-doctor patient overlap', async () => {
+  const calls = [];
+  const locks = [];
+  const client = {
+    async query(sql, params = []) {
+      const statement = String(sql);
+      calls.push({ statement, params });
+      if (statement.includes('FROM dr.patients') && statement.includes('FOR SHARE')) {
+        return { rowCount: 1, rows: [{ id: patientId }] };
+      }
+      if (statement.includes('pg_advisory_xact_lock')) {
+        locks.push(params[0]);
+        return { rowCount: 1, rows: [] };
+      }
+      if (statement.includes('FROM dr.staff_members')) {
+        return { rowCount: 1, rows: [{ id: doctorId }] };
+      }
+      if (statement.includes('WHERE doctor_staff_id = $1::uuid')) {
+        return { rowCount: 0, rows: [] };
+      }
+      if (statement.includes('WHERE patient_id = $1::uuid')) {
+        return { rowCount: 1, rows: [{ id: otherAppointmentId }] };
+      }
+      throw new Error('Unexpected SQL in appointment create test: ' + statement);
+    },
+  };
+
+  await assert.rejects(
+    () => appointmentCommand('appointment.create').operation({
+      client,
+      actor: manager,
+      payload: {
+        patientId,
+        doctorStaffId: doctorId,
+        appointmentDateJalali: '1405-01-01',
+        startTimeLocal: '09:30',
+        durationMinutes: 30,
+      },
+    }),
+    (error) => error.code === 'PATIENT_APPOINTMENT_TIME_CONFLICT' && error.status === 409,
+  );
+
+  assert.equal(locks.length, 2);
+  assert.deepEqual(locks, [...locks].sort());
+  const patientConflict = calls.find((call) => call.statement.includes('WHERE patient_id = $1::uuid'));
+  assert.ok(patientConflict, 'expected a patient-wide overlap query');
+  assert.match(patientConflict.statement, /appointment_date_gregorian/);
+  assert.doesNotMatch(patientConflict.statement, /doctor_staff_id/);
+  assert.deepEqual(patientConflict.params.slice(0, 4), [
+    patientId, '2026-03-21', '09:30:00', 30,
+  ]);
+  assert.equal(calls.some((call) => call.statement.includes('INSERT INTO dr.appointments')), false);
+});
+
+test('linking a prospect to a patient rechecks the patient schedule before changing the link', async () => {
+  const calls = [];
+  const locks = [];
+  const client = {
+    async query(sql, params = []) {
+      const statement = String(sql);
+      calls.push({ statement, params });
+      if (statement.includes('FROM dr.appointments') && statement.includes('FOR UPDATE')) {
+        return {
+          rowCount: 1,
+          rows: [{
+            patient_id: null,
+            doctor_staff_id: doctorId,
+            date_jalali: '1405-01-01',
+            date_gregorian: '2026-03-21',
+            start_time: '09:30:00',
+            duration_minutes: 30,
+            status: 'scheduled',
+            archived_at_utc: null,
+          }],
+        };
+      }
+      if (statement.includes('FROM dr.patients') && statement.includes('FOR SHARE')) {
+        return { rowCount: 1, rows: [{ id: patientId }] };
+      }
+      if (statement.includes('pg_advisory_xact_lock')) {
+        locks.push(params[0]);
+        return { rowCount: 1, rows: [] };
+      }
+      if (statement.includes('FROM dr.staff_members')) {
+        return { rowCount: 1, rows: [{ id: doctorId }] };
+      }
+      if (statement.includes('WHERE doctor_staff_id = $1::uuid')) {
+        return { rowCount: 0, rows: [] };
+      }
+      if (statement.includes('WHERE patient_id = $1::uuid')) {
+        return { rowCount: 1, rows: [{ id: otherAppointmentId }] };
+      }
+      throw new Error('Unexpected SQL in patient-link test: ' + statement);
+    },
+  };
+
+  await assert.rejects(
+    () => appointmentCommand('appointment.patient_link').operation({
+      client,
+      actor: manager,
+      payload: { appointmentId, patientId },
+    }),
+    (error) => error.code === 'PATIENT_APPOINTMENT_TIME_CONFLICT' && error.status === 409,
+  );
+
+  assert.equal(locks.length, 2);
+  assert.deepEqual(locks, [...locks].sort());
+  assert.equal(calls.some((call) => call.statement.startsWith('UPDATE dr.appointments SET patient_id')), false);
+});
+
+
+
+test('prospect booking locks only the doctor resource and persists without a patient lookup', async () => {
+  const calls = [];
+  const locks = [];
+  const createdId = '77777777-7777-4777-8777-777777777777';
+  const client = {
+    async query(sql, params = []) {
+      const statement = String(sql);
+      calls.push({ statement, params });
+      if (statement.includes('pg_advisory_xact_lock')) {
+        locks.push(params[0]);
+        return { rowCount: 1, rows: [] };
+      }
+      if (statement.includes('FROM dr.staff_members')) {
+        return { rowCount: 1, rows: [{ id: doctorId }] };
+      }
+      if (statement.includes('WHERE doctor_staff_id = $1::uuid')) {
+        return { rowCount: 0, rows: [] };
+      }
+      if (statement.includes('INSERT INTO dr.appointments')) {
+        return { rowCount: 1, rows: [{ id: createdId }] };
+      }
+      if (statement.includes('INSERT INTO dr.appointment_events')) {
+        return { rowCount: 1, rows: [] };
+      }
+      throw new Error('Unexpected SQL in prospect booking test: ' + statement);
+    },
+  };
+
+  const result = await appointmentCommand('appointment.create').operation({
+    client,
+    actor: manager,
+    payload: {
+      prospectName: 'مراجع بدون پرونده',
+      doctorStaffId: doctorId,
+      appointmentDateJalali: '1405-01-01',
+      startTimeLocal: '09:30',
+      durationMinutes: 30,
+    },
+  });
+
+  assert.equal(result.entityId, createdId);
+  assert.deepEqual(locks, ['dr.appointment.doctor:' + doctorId]);
+  assert.equal(calls.some((call) => call.statement.includes('WHERE patient_id = $1::uuid')), false);
+});
+
+test('rescheduling a linked patient checks patient-wide conflicts after changing doctor', async () => {
+  const calls = [];
+  const locks = [];
+  const nextDoctorId = '66666666-6666-4666-8666-666666666666';
+  const client = {
+    async query(sql, params = []) {
+      const statement = String(sql);
+      calls.push({ statement, params });
+      if (statement.includes('FROM dr.appointments') && statement.includes('FOR UPDATE')) {
+        return {
+          rowCount: 1,
+          rows: [{
+            id: appointmentId,
+            patient_id: patientId,
+            doctor_staff_id: doctorId,
+            date_jalali: '1405-01-01',
+            date_gregorian: '2026-03-21',
+            start_time: '09:30:00',
+            duration_minutes: 30,
+            status: 'scheduled',
+            archived_at_utc: null,
+            prospect_name_snapshot: null,
+            prospect_phone_snapshot: null,
+            follow_up_text: null,
+            reason: null,
+            estimated_amount_rial: null,
+          }],
+        };
+      }
+      if (statement.includes('pg_advisory_xact_lock')) {
+        locks.push(params[0]);
+        return { rowCount: 1, rows: [] };
+      }
+      if (statement.includes('FROM dr.staff_members')) {
+        return { rowCount: 1, rows: [{ id: nextDoctorId }] };
+      }
+      if (statement.includes('WHERE doctor_staff_id = $1::uuid')) {
+        return { rowCount: 0, rows: [] };
+      }
+      if (statement.includes('WHERE patient_id = $1::uuid')) {
+        return { rowCount: 1, rows: [{ id: otherAppointmentId }] };
+      }
+      throw new Error('Unexpected SQL in appointment edit test: ' + statement);
+    },
+  };
+
+  await assert.rejects(
+    () => appointmentCommand('appointment.edit').operation({
+      client,
+      actor: manager,
+      payload: { appointmentId, doctorStaffId: nextDoctorId },
+    }),
+    (error) => error.code === 'PATIENT_APPOINTMENT_TIME_CONFLICT' && error.status === 409,
+  );
+
+  assert.equal(locks.length, 2);
+  assert.deepEqual(locks, [...locks].sort());
+  const patientConflict = calls.find((call) => call.statement.includes('WHERE patient_id = $1::uuid'));
+  assert.ok(patientConflict);
+  assert.equal(patientConflict.params[0], patientId);
+  assert.equal(calls.some((call) => call.statement.startsWith('UPDATE dr.appointments SET')), false);
+});
 
 test('appointment creation accepts a Jalali date and derives Gregorian storage internally', () => {
   const value = normalizeAppointmentCreatePayload({
