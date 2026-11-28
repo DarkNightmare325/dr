@@ -31,10 +31,12 @@ function isPrivateIpv4(value) {
 
 function normalizeServerName(value) {
   if (typeof value !== 'string' || value.length < 1 || value.length > 253
-    || value !== value.trim() || /[\s/:\\]/.test(value)) {
+    || value !== value.trim() || /[\s/\\]/.test(value)) {
     throw new Error('DR_HOST_TLS_SERVER_NAME must be a DNS name or IP address without a port.');
   }
   const normalized = value.toLowerCase();
+  // Parse IP literals before DNS validation so valid IPv6 addresses reach
+  // the LAN policy check and receive the same explicit rejection as public IPv4.
   if (isIP(normalized) !== 0 || SERVER_NAME_PATTERN.test(normalized)) return normalized;
   throw new Error('DR_HOST_TLS_SERVER_NAME must be a valid DNS name or IP address.');
 }
