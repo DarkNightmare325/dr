@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
 import { hasPatientResourceScope, hasInsurerResourceScope } from '../security/resource-scope.mjs';
-import { assertCurrentWorkdayOpen } from './workdays.mjs';
+import { assertCurrentWorkdayOpen, assertWorkdaysOpen as assertOpenWorkdays } from './workdays.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_RIAL = 9223372036854775807n;
@@ -234,7 +234,7 @@ async function recordInsurerSettlement({ client, actor, payload, assertWorkdayOp
 }
 
 
-function reconcileInsurerSettlementBusinessDate(registry, { assertWorkdaysOpen = async () => {} } = {}) {
+function reconcileInsurerSettlementBusinessDate(registry, { assertWorkdaysOpen = assertOpenWorkdays } = {}) {
   const id='finance.insurer_payment.date.reconcile';
   if(!(registry instanceof Map) || registry.has(id)) throw new TypeError('Insurer settlement date reconciliation registry collision.');
   registry.set(id,Object.freeze({
@@ -281,6 +281,6 @@ export function registerFinanceCommands(registry, { assertWorkdayOpen = assertCu
   register(registry, 'finance.treatment.post', (context) => postTreatment({ ...context, assertWorkdayOpen }));
   register(registry, 'finance.patient_payment.record', (context) => recordPatientPayment({ ...context, assertWorkdayOpen }));
   register(registry, 'finance.insurer_payment.record', (context) => recordInsurerSettlement({ ...context, assertWorkdayOpen }));
-  reconcileInsurerSettlementBusinessDate(registry, { assertWorkdaysOpen: (client, options) => import('./workdays.mjs').then(({ assertWorkdaysOpen }) => assertWorkdaysOpen(client, options)) });
+  reconcileInsurerSettlementBusinessDate(registry, { assertWorkdaysOpen: assertOpenWorkdays });
   return registry;
 }

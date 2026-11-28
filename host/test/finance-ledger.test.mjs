@@ -6,7 +6,7 @@ import { registerPatientFinanceQuery, registerInsurerReceivablesQuery } from '..
 const patientId = '123e4567-e89b-12d3-a456-426614174000';
 const treatmentId = '223e4567-e89b-12d3-a456-426614174000';
 const actorId = '323e4567-e89b-12d3-a456-426614174000';
-const financeRegistry = () => registerFinanceCommands(new Map(), { assertWorkdayOpen: async () => {} });
+const financeRegistry = () => registerFinanceCommands(new Map(), { assertWorkdayOpen: async () => {}, assertWorkdaysOpen: async () => {} });
 
 test('finance commands register exact per-user permissions without manager-only scope', async () => {
   const registry = financeRegistry();

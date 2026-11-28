@@ -91,7 +91,7 @@ test('closing creates a versioned database-derived snapshot and changes the stat
     },
   };
   const close = fixedRegistry().get('workday.close');
-  const result = await close.operation({ client, actor, payload: {} });
+  const result = await close.operation({ client, actor, payload: { dateJalali: '1405-01-01' } });
   assert.equal(result.businessDateJalali, '1405-01-01');
   assert.equal(result.state, 'closed');
   assert.equal(result.snapshotVersion, 1);
@@ -122,8 +122,8 @@ test('reopening requires a reason and retains the prior snapshot version', async
     },
   };
   const reopen = fixedRegistry().get('workday.reopen');
-  await assert.rejects(reopen.operation({ client, actor, payload: { reason: '  x  ' } }), { code: 'INVALID_WORKDAY_REOPEN_REASON' });
-  const result = await reopen.operation({ client, actor, payload: { reason: 'اصلاح ثبت دریافت وجه' } });
+  await assert.rejects(reopen.operation({ client, actor, payload: { dateJalali: '1405-01-01', reason: '  x  ' } }), { code: 'INVALID_WORKDAY_REOPEN_REASON' });
+  const result = await reopen.operation({ client, actor, payload: { dateJalali: '1405-01-01', reason: 'اصلاح ثبت دریافت وجه' } });
   assert.equal(result.state, 'open');
   assert.equal(result.snapshotVersion, 2);
   assert.equal(result.reason, 'اصلاح ثبت دریافت وجه');
@@ -137,7 +137,52 @@ test('reopening requires a reason and retains the prior snapshot version', async
 test('workday handlers reject a caller that bypasses the Manager scope guard', async () => {
   const close = fixedRegistry().get('workday.close');
   await assert.rejects(
-    close.operation({ client: { query: async () => { throw new Error('No SQL expected'); } }, actor: { isManager: false }, payload: {} }),
+    close.operation({ client: { query: async () => { throw new Error('No SQL expected'); } }, actor: { isManager: false }, payload: { dateJalali: '1405-01-01' } }),
     { code: 'MANAGER_REQUIRED', status: 403 },
   );
+});
+
+test('workday date guard locks historical business dates and rejects future dates', async () => {
+  const { assertCurrentWorkdayOpen } = await import('../src/commands/workdays.mjs');
+  const seen = [];
+  const client = {
+    async query(sql, params) {
+      const statement = String(sql);
+      if (statement.includes('SELECT time_zone FROM dr.clinic_instance')) {
+        return { rowCount: 1, rows: [{ time_zone: 'Asia/Tehran' }] };
+      }
+      if (statement.includes('INSERT INTO dr.work_days')) {
+        seen.push(params[1]);
+        return { rowCount: 0, rows: [] };
+      }
+      if (statement.includes('FROM dr.work_days') && statement.includes('FOR SHARE')) {
+        return { rowCount: 1, rows: [{ id: DAY, state: 'open' }] };
+      }
+      throw new Error('Unexpected SQL: ' + statement);
+    },
+  };
+  const result = await assertCurrentWorkdayOpen(client, { clock, dateJalali: '1404-12-29' });
+  assert.equal(result.businessDateJalali, '1404-12-29');
+  assert.deepEqual(seen, ['1404-12-29']);
+  await assert.rejects(
+    assertCurrentWorkdayOpen(client, { clock, dateJalali: '1406-01-01' }),
+    { code: 'WORKDAY_DATE_IN_FUTURE', status: 409 },
+  );
+});
+
+test('multiple-date workday locks are acquired in canonical ascending order', async () => {
+  const { assertWorkdaysOpen } = await import('../src/commands/workdays.mjs');
+  const seen = [];
+  const client = {
+    async query(sql, params) {
+      const statement = String(sql);
+      if (statement.includes('SELECT time_zone FROM dr.clinic_instance')) return { rowCount: 1, rows: [{ time_zone: 'Asia/Tehran' }] };
+      if (statement.includes('INSERT INTO dr.work_days')) { seen.push(params[1]); return { rowCount: 0, rows: [] }; }
+      if (statement.includes('FROM dr.work_days') && statement.includes('FOR SHARE')) return { rowCount: 1, rows: [{ id: DAY, state: 'open' }] };
+      throw new Error('Unexpected SQL: ' + statement);
+    },
+  };
+  const dates = await assertWorkdaysOpen(client, { clock, datesJalali: ['1405-01-02', '1405-01-01', '1405-01-02'] });
+  assert.deepEqual(dates, ['1405-01-01', '1405-01-02']);
+  assert.deepEqual(seen, ['1405-01-01', '1405-01-02']);
 });
