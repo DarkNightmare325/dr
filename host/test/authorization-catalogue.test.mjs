@@ -207,6 +207,7 @@ test('workday lifecycle permissions are fixed Manager-only and Runtime history i
   assert.match(migration, /CREATE TABLE dr\.workday_events/);
   assert.match(migration, /CREATE TABLE dr\.workday_close_totals/);
   assert.match(migration, /CREATE FUNCTION dr\.validate_workday_transition\(\)[\s\S]*?AS \$\$/);
+  assert.match(migration, /CREATE FUNCTION dr\\.prevent_workday_history_mutation\\(\\)[\\s\\S]*?AS \\$\\$/);
   assert.match(migration, /workday_lifecycle_transition_guard/);
   assert.match(migration, /workday_events_append_only/);
   assert.match(migration, /workday_close_totals_append_only/);

@@ -145,7 +145,7 @@ CREATE TRIGGER workday_lifecycle_transition_guard
   FOR EACH ROW EXECUTE FUNCTION dr.validate_workday_transition();
 
 CREATE FUNCTION dr.prevent_workday_history_mutation()
-RETURNS TRIGGER LANGUAGE plpgsql AS $
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'Workday events and close snapshots are append-only.'
     USING ERRCODE = '55000';
