@@ -552,6 +552,75 @@ ipcMain.handle('dr-host-preview:insurance-contract-create', reply(async (key, pa
   if (typeof key !== 'string' || !uuid.test(key) || !payload || Object.getPrototypeOf(payload) !== Object.prototype || Object.keys(payload).some((k) => !allowed.includes(k)) || typeof payload.insurerId !== 'string' || !uuid.test(payload.insurerId) || typeof payload.effectiveFromJalali !== 'string' || !dates.test(payload.effectiveFromJalali) || typeof payload.expiryDateJalali !== 'string' || !dates.test(payload.expiryDateJalali) || (payload.contractNumber != null && (typeof payload.contractNumber !== 'string' || payload.contractNumber.length > 120)) || (payload.notes != null && (typeof payload.notes !== 'string' || payload.notes.length > 4000))) { const error = new Error('INVALID_INSURANCE_CONTRACT_PAYLOAD'); error.code = 'INVALID_INSURANCE_CONTRACT_PAYLOAD'; throw error; }
   return client.command('insurance.contract.create', { idempotencyKey: key, payload: { insurerId: payload.insurerId, contractNumber: payload.contractNumber?.trim() || null, effectiveFromJalali: payload.effectiveFromJalali, expiryDateJalali: payload.expiryDateJalali, notes: payload.notes?.trim() || null } });
 }));
+
+function insuranceTariffUuid(value) {
+  return typeof value === 'string'
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+ipcMain.handle('dr-host-preview:insurance-tariffs', reply(async (criteria) => {
+  const client = await requireInsuranceManager();
+  if (!criteria || Object.getPrototypeOf(criteria) !== Object.prototype
+    || Object.keys(criteria).some((k) => !['insurerId', 'contractId', 'status'].includes(k))
+    || !insuranceTariffUuid(criteria.insurerId)
+    || (criteria.contractId != null && criteria.contractId !== '' && !insuranceTariffUuid(criteria.contractId))
+    || (criteria.status != null && !['draft', 'active', 'inactive'].includes(criteria.status))) {
+    const error = new Error('INVALID_INSURANCE_TARIFF_QUERY');
+    error.code = 'INVALID_INSURANCE_TARIFF_QUERY';
+    throw error;
+  }
+  const items = [];
+  let cursor = null;
+  do {
+    const result = await client.query('insurance.tariff.view', {
+      criteria: { insurerId: criteria.insurerId, contractId: criteria.contractId || null, status: criteria.status || null },
+      page: { limit: 100, cursor },
+    });
+    if (!Array.isArray(result.items) || !result.page) {
+      const error = new Error('INVALID_HOST_RESPONSE');
+      error.code = 'INVALID_HOST_RESPONSE';
+      throw error;
+    }
+    items.push(...result.items);
+    cursor = result.page.nextCursor ?? null;
+    if (items.length > 2000) {
+      const error = new Error('INSURANCE_TARIFF_RESULT_TOO_LARGE');
+      error.code = 'INSURANCE_TARIFF_RESULT_TOO_LARGE';
+      throw error;
+    }
+  } while (cursor);
+  return { items };
+}));
+
+ipcMain.handle('dr-host-preview:insurance-tariff-version-create', reply(async (key, payload) => {
+  const client = await requireInsuranceManager();
+  const allowed = ['insurerId', 'contractId', 'versionLabel', 'versionOrder', 'effectiveFromJalali', 'effectiveToJalali'];
+  const datePattern = /^[0-9۰-۹٠-٩]{4}[/-][0-9۰-۹٠-٩]{1,2}[/-][0-9۰-۹٠-٩]{1,2}$/;
+  if (!insuranceTariffUuid(key) || !payload || Object.getPrototypeOf(payload) !== Object.prototype
+    || Object.keys(payload).some((k) => !allowed.includes(k))
+    || !insuranceTariffUuid(payload.insurerId)
+    || (payload.contractId != null && payload.contractId !== '' && !insuranceTariffUuid(payload.contractId))
+    || typeof payload.versionLabel !== 'string' || !payload.versionLabel.trim() || payload.versionLabel.length > 120
+    || !/^[0-9]+$/.test(String(payload.versionOrder))
+    || !Number.isSafeInteger(Number(payload.versionOrder)) || Number(payload.versionOrder) < 1 || Number(payload.versionOrder) > 2147483647
+    || (payload.effectiveFromJalali && (typeof payload.effectiveFromJalali !== 'string' || !datePattern.test(payload.effectiveFromJalali)))
+    || (payload.effectiveToJalali && (typeof payload.effectiveToJalali !== 'string' || !datePattern.test(payload.effectiveToJalali)))) {
+    const error = new Error('INVALID_INSURANCE_TARIFF_VERSION_PAYLOAD');
+    error.code = 'INVALID_INSURANCE_TARIFF_VERSION_PAYLOAD';
+    throw error;
+  }
+  return client.command('insurance.tariff_version.create', {
+    idempotencyKey: key,
+    payload: {
+      insurerId: payload.insurerId,
+      contractId: payload.contractId || null,
+      versionLabel: payload.versionLabel.normalize('NFC').trim(),
+      versionOrder: Number(payload.versionOrder),
+      effectiveFromJalali: payload.effectiveFromJalali || null,
+      effectiveToJalali: payload.effectiveToJalali || null,
+    },
+  });
+}));
+
 ipcMain.handle('dr-host-preview:appointment-doctors', reply(async () => {
   const client = await requireSession();
   const result = await client.query('staff.directory.view', {
