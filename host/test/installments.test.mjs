@@ -46,7 +46,7 @@ test('plan creation rejects malformed or unsafe financial terms before database 
   }), { code: 'INVALID_INSTALLMENT_PLAN_TERMS' });
   await assert.rejects(command.operation({
     client, actor, payload: {
-      patientId, totalAmountRial: '9007199254740992', downpaymentAmountRial: '0',
+      patientId, totalAmountRial: '9223372036854775808', downpaymentAmountRial: '0',
       installmentCount: 2, firstDueDateJalali: '1405-02-01',
     },
   }), { code: 'INVALID_INSTALLMENT_TOTAL' });
@@ -141,7 +141,8 @@ test('plan creation transfers the full debt once and credits its down-payment in
   assert.equal(allocations.length, 1);
   assert.equal(allocations[0][3], '5000');
   assert.equal(receipts.length, 1);
-  assert.equal(receipts[0].params[3], 'downpayment');
+  assert.ok(receipts[0].statement.includes("'downpayment'"));
+  assert.equal(receipts[0].params[3], '1000');
   assert.equal(calls.filter((x) => x.statement.includes("'patient_payment'")).length, 0);
 });
 
