@@ -170,3 +170,5 @@ footer { text-align: center; margin: 30px 0 18px; color: #9aa2ac; font-size: 11p
 .patient-pagination .hint { margin: 0; }
 
 .insurance-panel{border-inline-start:4px solid #536a82}.insurance-forms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0 20px}.panel-subform{min-width:0;border:1px solid #e0e5eb;border-radius:10px;padding:14px;background:#fafbfd}.panel-subform h3{margin:0 0 12px;color:#344356;font-size:15px}.panel-subform label{display:block;margin:9px 0}.insurance-list-heading{margin-top:20px}@media(max-width:850px){.insurance-forms{grid-template-columns:1fr}}
+
+.insurance-tariff-section{border-top:1px solid #e3e7ec;margin-top:22px;padding-top:16px}.insurance-tariff-section h3,.insurance-tariff-section h4{margin:0 0 10px;color:#344356}.insurance-tariff-filters{grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:end}.insurance-tariff-section .panel-subform{margin:14px 0}.insurance-tariff-line-form{margin-top:16px}@media(max-width:850px){.insurance-tariff-filters{grid-template-columns:1fr}}
