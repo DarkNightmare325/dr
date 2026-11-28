@@ -621,6 +621,93 @@ ipcMain.handle('dr-host-preview:insurance-tariff-version-create', reply(async (k
   });
 }));
 
+
+function insuranceTariffRial(value) {
+  if (value == null || value === '') return null;
+  if (typeof value !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(value)
+    || BigInt(value) > 9223372036854775807n) {
+    const error = new Error('INVALID_INSURANCE_TARIFF_AMOUNT');
+    error.code = 'INVALID_INSURANCE_TARIFF_AMOUNT';
+    throw error;
+  }
+  return value;
+}
+function insuranceTariffPercent(value) {
+  if (value == null || value === '') return null;
+  if (typeof value !== 'string'
+    || !/^(100(?:\.00?)?|(?:[0-9]{1,2})(?:\.[0-9]{1,2})?)$/.test(value)
+    || Number(value) > 100) {
+    const error = new Error('INVALID_INSURANCE_TARIFF_PERCENT');
+    error.code = 'INVALID_INSURANCE_TARIFF_PERCENT';
+    throw error;
+  }
+  return value;
+}
+function insuranceTariffText(value, maxLength) {
+  if (value == null || value === '') return null;
+  if (typeof value !== 'string' || value.length > maxLength || /[\u0000-\u001f\u007f]/.test(value)) {
+    const error = new Error('INVALID_INSURANCE_TARIFF_LINE_PAYLOAD');
+    error.code = 'INVALID_INSURANCE_TARIFF_LINE_PAYLOAD';
+    throw error;
+  }
+  return value.normalize('NFC').trim() || null;
+}
+ipcMain.handle('dr-host-preview:insurance-tariff-line-create', reply(async (key, payload) => {
+  const client = await requireInsuranceManager();
+  const allowed = ['tariffVersionId', 'tariffType', 'serviceCode', 'serviceName', 'freePriceRial',
+    'contractPriceRial', 'insurerShareRial', 'insurerSharePercent', 'patientShareRial',
+    'patientSharePercent', 'lineMetadata'];
+  if (!insuranceTariffUuid(key) || !payload || Object.getPrototypeOf(payload) !== Object.prototype
+    || Object.keys(payload).some((k) => !allowed.includes(k))
+    || !insuranceTariffUuid(payload.tariffVersionId)) {
+    const error = new Error('INVALID_INSURANCE_TARIFF_LINE_PAYLOAD');
+    error.code = 'INVALID_INSURANCE_TARIFF_LINE_PAYLOAD';
+    throw error;
+  }
+  const tariffType = insuranceTariffText(payload.tariffType, 80);
+  const serviceCode = insuranceTariffText(payload.serviceCode, 80);
+  const serviceName = insuranceTariffText(payload.serviceName, 240);
+  if (!tariffType || !serviceCode || !serviceName) {
+    const error = new Error('INVALID_INSURANCE_TARIFF_LINE_PAYLOAD');
+    error.code = 'INVALID_INSURANCE_TARIFF_LINE_PAYLOAD';
+    throw error;
+  }
+  const freePriceRial = insuranceTariffRial(payload.freePriceRial);
+  const contractPriceRial = insuranceTariffRial(payload.contractPriceRial);
+  const insurerShareRial = insuranceTariffRial(payload.insurerShareRial);
+  const insurerSharePercent = insuranceTariffPercent(payload.insurerSharePercent);
+  const patientShareRial = insuranceTariffRial(payload.patientShareRial);
+  const patientSharePercent = insuranceTariffPercent(payload.patientSharePercent);
+  if ([freePriceRial, contractPriceRial, insurerShareRial, insurerSharePercent,
+    patientShareRial, patientSharePercent].every((value) => value === null)) {
+    const error = new Error('TARIFF_LINE_AMOUNT_REQUIRED');
+    error.code = 'TARIFF_LINE_AMOUNT_REQUIRED';
+    throw error;
+  }
+  return client.command('insurance.tariff_line.create', {
+    idempotencyKey: key,
+    payload: {
+      tariffVersionId: payload.tariffVersionId,
+      tariffType, serviceCode, serviceName,
+      freePriceRial, contractPriceRial, insurerShareRial,
+      insurerSharePercent, patientShareRial, patientSharePercent,
+      lineMetadata: insuranceTariffText(payload.lineMetadata, 1000),
+    },
+  });
+}));
+ipcMain.handle('dr-host-preview:insurance-tariff-version-activate', reply(async (key, tariffVersionId) => {
+  const client = await requireInsuranceManager();
+  if (!insuranceTariffUuid(key) || !insuranceTariffUuid(tariffVersionId)) {
+    const error = new Error('INVALID_INSURANCE_TARIFF_VERSION_PAYLOAD');
+    error.code = 'INVALID_INSURANCE_TARIFF_VERSION_PAYLOAD';
+    throw error;
+  }
+  return client.command('insurance.tariff_version.activate', {
+    idempotencyKey: key,
+    payload: { tariffVersionId },
+  });
+}));
+
 ipcMain.handle('dr-host-preview:appointment-doctors', reply(async () => {
   const client = await requireSession();
   const result = await client.query('staff.directory.view', {
