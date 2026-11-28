@@ -379,7 +379,6 @@ export function createIdentityApi({ pool, queries = new Map(), commands = new Ma
               permissionId: definition.permissionId,
               requestBodyBytes,
               resource: definition.resource,
-              scopePayload: envelope.payload,
               assertScope: definition.assertScope,
               query: definition.query,
               maxExecutionMs: definition.maxExecutionMs,
