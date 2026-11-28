@@ -234,7 +234,27 @@ function hashHex(bytes) {
 }
 
 
-export async function loadHostTlsIdentity({ filePath = defaultHostTlsIdentityFilePath(), options } = {}) {
+export function assertHostTlsCertificateName(certificate, serverName) {
+  if (!(certificate instanceof X509Certificate)
+    || typeof serverName !== 'string'
+    || serverName.length < 1
+    || serverName.length > 253
+    || serverName !== serverName.trim()) {
+    throw new TypeError('A parsed Host certificate and a valid server name are required.');
+  }
+  const normalized = serverName.toLowerCase();
+  const matches = isIP(normalized) !== 0
+    ? certificate.checkIP(normalized)
+    : certificate.checkHost(normalized);
+  if (!matches) throw new Error('Host TLS certificate does not cover the configured server name.');
+  return true;
+}
+
+export async function loadHostTlsIdentity({
+  filePath = defaultHostTlsIdentityFilePath(),
+  expectedServerName = '127.0.0.1',
+  options,
+} = {}) {
   const { record, certificate } = await readHostTlsIdentityMetadata(filePath);
   const protectedBytes = decodeBase64Strict(record.protectedPfx, 'Protected Host PFX', 96 * 1024);
   const plaintext = protectOrUnprotectLocalMachine(protectedBytes, 'unprotect', options);
@@ -258,7 +278,8 @@ export async function loadHostTlsIdentity({ filePath = defaultHostTlsIdentityFil
     throw new Error('Host TLS certificate is not currently valid.');
   }
   if (!certificate.checkHost('localhost') || !certificate.checkIP('127.0.0.1') || !certificate.checkIP('::1')) {
-    throw new Error('Host TLS certificate must include localhost, 127.0.0.1 and ::1 for the loopback-only POC listener.');
+    throw new Error('Host TLS certificate must retain localhost, 127.0.0.1 and ::1 SAN entries for local administration and single-PC mode.');
   }
+  assertHostTlsCertificateName(certificate, expectedServerName);
   return Object.freeze({ pfx, passphrase: payload.passphrase, certificatePem: record.certificatePem, certificateSha256: record.certificateSha256, spkiPin: record.spkiPin });
 }
