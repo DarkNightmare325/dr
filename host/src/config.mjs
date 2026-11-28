@@ -2,11 +2,11 @@ import { isIP } from 'node:net';
 import { defaultHostTlsIdentityFilePath } from './security/host-tls-identity.mjs';
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
-const SERVER_NAME_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/;
+const SERVER_NAME_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/;
 
 function readPort(value, fallback, name) {
   const raw = value === undefined || value === '' ? String(fallback) : String(value);
-  if (!/^\\d+$/.test(raw)) throw new Error(`${name} must be an integer port.`);
+  if (!/^\d+$/.test(raw)) throw new Error(`${name} must be an integer port.`);
   const port = Number(raw);
   if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
     throw new Error(`${name} must be between 1 and 65535.`);
@@ -31,7 +31,7 @@ function isPrivateIpv4(value) {
 
 function normalizeServerName(value) {
   if (typeof value !== 'string' || value.length < 1 || value.length > 253
-    || value !== value.trim() || /[\\s/:\\\\]/.test(value)) {
+    || value !== value.trim() || /[\s/:\\]/.test(value)) {
     throw new Error('DR_HOST_TLS_SERVER_NAME must be a DNS name or IP address without a port.');
   }
   const normalized = value.toLowerCase();
