@@ -98,7 +98,7 @@ test('Host POC configuration cannot target LAN, plain HTTP or another port', asy
   for (const baseUrl of [
     'http://127.0.0.1:48321',
     'https://192.168.1.10:48321',
-    'https://localhost:48321',
+    'https://example.com:48321',
     'https://127.0.0.1:5432',
     'https://127.0.0.1:48321/api',
   ]) {
