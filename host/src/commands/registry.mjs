@@ -19,6 +19,7 @@ import { registerStaffDirectoryCommand } from './staff-directory.mjs';
 import { registerClinicExpenseCommand, registerClinicExpenseReversalCommand } from './clinic-expenses.mjs';
 import { registerInventoryCommands } from './inventory.mjs';
 import { registerWorkdayCommands } from './workdays.mjs';
+import { registerInstallmentCommands } from './installments.mjs';
 import { registerUserPermissionEditCommand } from './user-permissions.mjs';
 import { registerUserAccountLifecycleCommands } from './user-account-lifecycle.mjs';
 import { registerUserPasswordCommands } from './user-password.mjs';
@@ -48,6 +49,7 @@ export function createCoreCommandRegistry() {
   registerClinicExpenseReversalCommand(registry);
   registerInventoryCommands(registry);
   registerWorkdayCommands(registry);
+  registerInstallmentCommands(registry);
   registerUserPermissionEditCommand(registry);
   registerUserAccountLifecycleCommands(registry);
   registerUserPasswordCommands(registry);

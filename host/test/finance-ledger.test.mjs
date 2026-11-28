@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { registerFinanceCommands } from '../src/commands/finance-ledger.mjs';
 import { registerPatientFinanceQuery, registerInsurerReceivablesQuery } from '../src/queries/patient-finance.mjs';
 
@@ -387,4 +388,99 @@ test('ordinary insurer operator may reconcile only an assigned insurer settlemen
     settlementId, paymentDateJalali: '1405-02-21', reason: 'تاریخ اصلاحی',
   } }), { code: 'RESOURCE_SCOPE_DENIED', status: 403 });
   assert.equal(businessWrites, 0);
+});
+
+
+test('finance allocation queries never lock append-only ledger rows directly', async () => {
+  const source = await readFile(new URL('../src/commands/finance-ledger.mjs', import.meta.url), 'utf8');
+  const lockQueries = source.split(/\r?\n/).filter((line) => /FOR UPDATE/.test(line));
+  assert.ok(lockQueries.length >= 2);
+  assert.ok(lockQueries.every((line) => !/FROM dr\.finance_ledger_entries|FROM dr\.insurer_settlements/.test(line)), lockQueries.join('\n'));
+  assert.ok(lockQueries.some((line) => /FROM dr\.patients/.test(line)));
+  assert.ok(lockQueries.some((line) => /FROM dr\.insurers/.test(line)));
+});
+test('patient finance projection separates ordinary receivable, installment balance and combined total', async () => {
+  const registry = new Map();
+  const { registerPatientFinanceQuery } = await import('../src/queries/patient-finance.mjs');
+  registerPatientFinanceQuery(registry);
+  const calls = [];
+  const result = await registry.get('finance.patient_ledger.view').query({
+    actor: { isManager: true },
+    criteria: { patientId },
+    page: { limit: 20, cursor: null },
+    client: { query: async (sql) => {
+      calls.push(String(sql));
+      if (String(sql).includes('account_type IN')) return {
+        rowCount: 1,
+        rows: [{ entry_id: treatmentId, account_type: 'patient_installment_receivable',
+          entry_type: 'installment_downpayment', direction: 'credit', amount_rial: '1000',
+          treatment_id: null, description_snapshot: 'پیش‌پرداخت', payment_method: 'cash',
+          payment_reference: null, created_at_utc: new Date().toISOString(), allocated_rial: '0' }],
+      };
+      if (String(sql).includes("account_type = 'patient_receivable'")) {
+        return { rowCount: 1, rows: [{ balance_rial: '5000' }] };
+      }
+      return { rowCount: 1, rows: [{ balance_rial: '3000' }] };
+    } },
+  });
+  const row = result.items[0];
+  assert.equal(row.balanceRial, '5000');
+  assert.equal(row.installmentBalanceRial, '3000');
+  assert.equal(row.totalBalanceRial, '8000');
+  assert.equal(row.entries[0].accountType, 'patient_installment_receivable');
+  assert.equal(calls.length, 3);
+});
+
+
+test('daily workday snapshot separates installment receipts, down-payments and reversals', async () => {
+  const snapshot = await readFile(new URL('../src/workday/snapshot.mjs', import.meta.url), 'utf8');
+  for (const metric of [
+    'installment_payment_count',
+    'installment_payment_amount_rial',
+    'installment_downpayment_count',
+    'installment_downpayment_amount_rial',
+    'installment_receipt_reversal_count',
+    'installment_receipt_reversal_amount_rial',
+  ]) assert.ok(snapshot.includes("'" + metric + "'"), 'missing daily metric ' + metric);
+  assert.match(snapshot, /FROM dr\.patient_installment_payment_reversals r[\s\S]*JOIN dr\.finance_ledger_entries reversal/);
+  assert.match(snapshot, /original\.payment_method = 'card'/);
+});
+
+
+test('normal patient payments allocate FIFO to restored installment receivables after a plan is voided', async () => {
+  const registry = financeRegistry();
+  const calls = [];
+  const allocations = [];
+  const result = await registry.get('finance.patient_payment.record').operation({
+    actor: { userId: actorId, isManager: true },
+    payload: { patientId, amountRial: '3000', method: 'cash' },
+    client: { query: async (sql, params = []) => {
+      const statement = String(sql);
+      calls.push({ statement, params });
+      if (statement.includes('SELECT id FROM dr.patients')) return { rowCount: 1, rows: [{ id: patientId }] };
+      if (statement.includes('SELECT e.id::text AS id, e.amount_rial::text AS amount_rial')
+        && statement.includes('charge_entry_id')) return {
+        rowCount: 2,
+        rows: [
+          { id: treatmentId, amount_rial: '3000', allocated: '2000' },
+          { id: '623e4567-e89b-12d3-a456-426614174000', amount_rial: '2000', allocated: '0' },
+        ],
+      };
+      if (statement.includes('INSERT INTO dr.finance_payment_allocations')) {
+        allocations.push(params);
+        return { rowCount: 1, rows: [] };
+      }
+      if (statement.includes('INSERT INTO dr.finance_ledger_entries')) return { rowCount: 1, rows: [{ id: params[0] }] };
+      return { rowCount: 0, rows: [] };
+    } },
+  });
+  const chargeQuery = calls.find((call) => call.statement.includes('charge_entry_id'));
+  assert.ok(chargeQuery.statement.includes("'installment_plan_void_restore'"));
+  assert.equal(allocations.length, 2);
+  assert.deepEqual(allocations.map((values) => [values[2], values[3]]), [
+    [treatmentId, '1000'],
+    ['623e4567-e89b-12d3-a456-426614174000', '2000'],
+  ]);
+  assert.equal(result.allocatedRial, '3000');
+  assert.equal(result.creditRial, '0');
 });

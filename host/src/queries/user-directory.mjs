@@ -22,6 +22,7 @@ import { registerInventoryCatalogQuery, registerInventoryMovementQuery } from '.
 import { registerDashboardQueries } from './dashboard.mjs';
 import { registerUserPermissionViewQuery } from './user-permissions.mjs';
 import { registerWorkdayDateQuery } from './workdays.mjs';
+import { registerInstallmentQueries } from './installments.mjs';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const QUERY_ID = 'user.directory.view';
@@ -146,5 +147,6 @@ export function createCoreQueryRegistry() {
   registerDashboardQueries(registry);
   registerUserPermissionViewQuery(registry);
   registerWorkdayDateQuery(registry);
+  registerInstallmentQueries(registry);
   return registry;
 }

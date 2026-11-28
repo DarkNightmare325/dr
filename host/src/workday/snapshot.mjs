@@ -123,6 +123,135 @@ FROM dr.finance_ledger_entries e
 WHERE e.entry_type = 'patient_payment'
   AND (e.created_at_utc AT TIME ZONE $3::text)::date = $2::date
 
+
+UNION ALL
+SELECT 'installment_payment_count', NULL::bigint, COUNT(*)::bigint, NULL::numeric(24,3)
+FROM dr.finance_ledger_entries e
+WHERE e.entry_type = 'installment_payment'
+  AND (e.created_at_utc AT TIME ZONE $3::text)::date = $2::date
+
+UNION ALL
+SELECT 'installment_payment_amount_rial', COALESCE(SUM(e.amount_rial),0)::bigint,
+  COUNT(*)::bigint, NULL::numeric(24,3)
+FROM dr.finance_ledger_entries e
+WHERE e.entry_type = 'installment_payment'
+  AND (e.created_at_utc AT TIME ZONE $3::text)::date = $2::date
+
+UNION ALL
+SELECT 'installment_payment_cash_rial', COALESCE(SUM(e.amount_rial) FILTER (WHERE e.payment_method = 'cash'),0)::bigint,
+  COUNT(*) FILTER (WHERE e.payment_method = 'cash')::bigint, NULL::numeric(24,3)
+FROM dr.finance_ledger_entries e
+WHERE e.entry_type = 'installment_payment'
+  AND (e.created_at_utc AT TIME ZONE $3::text)::date = $2::date
+
+UNION ALL
+SELECT 'installment_payment_card_rial', COALESCE(SUM(e.amount_rial) FILTER (WHERE e.payment_method = 'card'),0)::bigint,
+  COUNT(*) FILTER (WHERE e.payment_method = 'card')::bigint, NULL::numeric(24,3)
+FROM dr.finance_ledger_entries e
+WHERE e.entry_type = 'installment_payment'
+  AND (e.created_at_utc AT TIME ZONE $3::text)::date = $2::date
+
+UNION ALL
+SELECT 'installment_payment_transfer_rial', COALESCE(SUM(e.amount_rial) FILTER (WHERE e.payment_method = 'transfer'),0)::bigint,
+  COUNT(*) FILTER (WHERE e.payment_method = 'transfer')::bigint, NULL::numeric(24,3)
+FROM dr.finance_ledger_entries e
+WHERE e.entry_type = 'installment_payment'
+  AND (e.created_at_utc AT TIME ZONE $3::text)::date = $2::date
+
+UNION ALL
+SELECT 'installment_payment_other_rial', COALESCE(SUM(e.amount_rial) FILTER (WHERE e.payment_method = 'other'),0)::bigint,
+  COUNT(*) FILTER (WHERE e.payment_method = 'other')::bigint, NULL::numeric(24,3)
+FROM dr.finance_ledger_entries e
+WHERE e.entry_type = 'installment_payment'
+  AND (e.created_at_utc AT TIME ZONE $3::text)::date = $2::date
+
+UNION ALL
+SELECT 'installment_downpayment_count', NULL::bigint, COUNT(*)::bigint, NULL::numeric(24,3)
+FROM dr.finance_ledger_entries e
+WHERE e.entry_type = 'installment_downpayment'
+  AND (e.created_at_utc AT TIME ZONE $3::text)::date = $2::date
+
+UNION ALL
+SELECT 'installment_downpayment_amount_rial', COALESCE(SUM(e.amount_rial),0)::bigint,
+  COUNT(*)::bigint, NULL::numeric(24,3)
+FROM dr.finance_ledger_entries e
+WHERE e.entry_type = 'installment_downpayment'
+  AND (e.created_at_utc AT TIME ZONE $3::text)::date = $2::date
+
+UNION ALL
+SELECT 'installment_downpayment_cash_rial', COALESCE(SUM(e.amount_rial) FILTER (WHERE e.payment_method = 'cash'),0)::bigint,
+  COUNT(*) FILTER (WHERE e.payment_method = 'cash')::bigint, NULL::numeric(24,3)
+FROM dr.finance_ledger_entries e
+WHERE e.entry_type = 'installment_downpayment'
+  AND (e.created_at_utc AT TIME ZONE $3::text)::date = $2::date
+
+UNION ALL
+SELECT 'installment_downpayment_card_rial', COALESCE(SUM(e.amount_rial) FILTER (WHERE e.payment_method = 'card'),0)::bigint,
+  COUNT(*) FILTER (WHERE e.payment_method = 'card')::bigint, NULL::numeric(24,3)
+FROM dr.finance_ledger_entries e
+WHERE e.entry_type = 'installment_downpayment'
+  AND (e.created_at_utc AT TIME ZONE $3::text)::date = $2::date
+
+UNION ALL
+SELECT 'installment_downpayment_transfer_rial', COALESCE(SUM(e.amount_rial) FILTER (WHERE e.payment_method = 'transfer'),0)::bigint,
+  COUNT(*) FILTER (WHERE e.payment_method = 'transfer')::bigint, NULL::numeric(24,3)
+FROM dr.finance_ledger_entries e
+WHERE e.entry_type = 'installment_downpayment'
+  AND (e.created_at_utc AT TIME ZONE $3::text)::date = $2::date
+
+UNION ALL
+SELECT 'installment_downpayment_other_rial', COALESCE(SUM(e.amount_rial) FILTER (WHERE e.payment_method = 'other'),0)::bigint,
+  COUNT(*) FILTER (WHERE e.payment_method = 'other')::bigint, NULL::numeric(24,3)
+FROM dr.finance_ledger_entries e
+WHERE e.entry_type = 'installment_downpayment'
+  AND (e.created_at_utc AT TIME ZONE $3::text)::date = $2::date
+
+
+UNION ALL
+SELECT 'installment_receipt_reversal_count', NULL::bigint, COUNT(*)::bigint, NULL::numeric(24,3)
+FROM dr.patient_installment_payment_reversals r
+WHERE (r.created_at_utc AT TIME ZONE $3::text)::date = $2::date
+
+UNION ALL
+SELECT 'installment_receipt_reversal_amount_rial', COALESCE(SUM(reversal.amount_rial),0)::bigint,
+  COUNT(*)::bigint, NULL::numeric(24,3)
+FROM dr.patient_installment_payment_reversals r
+JOIN dr.finance_ledger_entries reversal ON reversal.id = r.reversal_ledger_entry_id
+WHERE (reversal.created_at_utc AT TIME ZONE $3::text)::date = $2::date
+
+UNION ALL
+SELECT 'installment_receipt_reversal_cash_rial', COALESCE(SUM(reversal.amount_rial) FILTER (WHERE original.payment_method = 'cash'),0)::bigint,
+  COUNT(*) FILTER (WHERE original.payment_method = 'cash')::bigint, NULL::numeric(24,3)
+FROM dr.patient_installment_payment_reversals r
+JOIN dr.finance_ledger_entries original ON original.id = r.original_ledger_entry_id
+JOIN dr.finance_ledger_entries reversal ON reversal.id = r.reversal_ledger_entry_id
+WHERE (reversal.created_at_utc AT TIME ZONE $3::text)::date = $2::date
+
+UNION ALL
+SELECT 'installment_receipt_reversal_card_rial', COALESCE(SUM(reversal.amount_rial) FILTER (WHERE original.payment_method = 'card'),0)::bigint,
+  COUNT(*) FILTER (WHERE original.payment_method = 'card')::bigint, NULL::numeric(24,3)
+FROM dr.patient_installment_payment_reversals r
+JOIN dr.finance_ledger_entries original ON original.id = r.original_ledger_entry_id
+JOIN dr.finance_ledger_entries reversal ON reversal.id = r.reversal_ledger_entry_id
+WHERE (reversal.created_at_utc AT TIME ZONE $3::text)::date = $2::date
+
+UNION ALL
+SELECT 'installment_receipt_reversal_transfer_rial', COALESCE(SUM(reversal.amount_rial) FILTER (WHERE original.payment_method = 'transfer'),0)::bigint,
+  COUNT(*) FILTER (WHERE original.payment_method = 'transfer')::bigint, NULL::numeric(24,3)
+FROM dr.patient_installment_payment_reversals r
+JOIN dr.finance_ledger_entries original ON original.id = r.original_ledger_entry_id
+JOIN dr.finance_ledger_entries reversal ON reversal.id = r.reversal_ledger_entry_id
+WHERE (reversal.created_at_utc AT TIME ZONE $3::text)::date = $2::date
+
+UNION ALL
+SELECT 'installment_receipt_reversal_other_rial', COALESCE(SUM(reversal.amount_rial) FILTER (WHERE original.payment_method = 'other'),0)::bigint,
+  COUNT(*) FILTER (WHERE original.payment_method = 'other')::bigint, NULL::numeric(24,3)
+FROM dr.patient_installment_payment_reversals r
+JOIN dr.finance_ledger_entries original ON original.id = r.original_ledger_entry_id
+JOIN dr.finance_ledger_entries reversal ON reversal.id = r.reversal_ledger_entry_id
+WHERE (reversal.created_at_utc AT TIME ZONE $3::text)::date = $2::date
+
+
 UNION ALL
 SELECT 'insurer_receipt_count', NULL::bigint, COUNT(*)::bigint, NULL::numeric(24,3)
 FROM insurer_settlement_business_dates

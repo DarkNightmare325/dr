@@ -265,3 +265,31 @@ test('expense reversal is a fixed Manager-only command and its database permissi
   assert.match(migration, /Expense reversals cannot exceed the original amount/);
   assert.match(migration, /CREATE TRIGGER expense_reversals_append_only/);
 });
+
+
+test('installment commands and queries are registered under their exact canonical permissions', () => {
+  const commands = createCoreCommandRegistry();
+  const queries = createCoreQueryRegistry();
+  for (const id of [
+    'installment.plan.create',
+    'installment.plan.edit',
+    'installment.plan.void',
+    'installment.payment.record',
+    'installment.payment.reverse',
+  ]) {
+    const command = commands.get(id);
+    assert.equal(command?.permissionId, id);
+    assert.equal(typeof command?.assertScope, 'function');
+    assert.equal(typeof command?.operation, 'function');
+  }
+  for (const id of [
+    'installment.patient.view',
+    'installment.register.view_all',
+    'installment.payment.record',
+  ]) {
+    const query = queries.get(id);
+    assert.equal(query?.permissionId, id);
+    assert.equal(typeof query?.assertScope, 'function');
+    assert.equal(typeof query?.query, 'function');
+  }
+});

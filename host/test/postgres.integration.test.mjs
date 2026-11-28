@@ -14,6 +14,8 @@ import { loadConfig } from '../src/config.mjs';
 import { loadMigrations, runMigrations } from '../src/migrate.mjs';
 import { createHostServer } from '../src/host-server.mjs';
 import { executeAuthorizedCommand } from '../src/security/command-authorization.mjs';
+import { registerInstallmentCommands } from '../src/commands/installments.mjs';
+import { registerFinanceCommands } from '../src/commands/finance-ledger.mjs';
 import { createHostTrustBundle, createPinnedHttpsAgent } from '../src/security/host-trust.mjs';
 import { provisionHostTlsIdentity } from '../src/security/host-tls-identity.mjs';
 import {
@@ -550,6 +552,62 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       assert.equal(retiredById.get(permissionId), false,
         'retired alias must remain non-assignable: ' + permissionId);
     }
+    const installmentObjects = await pool.query(
+      "SELECT to_regclass('dr.patient_installment_plans') AS plans, " +
+      "to_regclass('dr.patient_installments') AS schedule, " +
+      "to_regclass('dr.patient_installment_receipts') AS receipts, " +
+      "to_regclass('dr.patient_installment_payment_reversals') AS reversals, " +
+      "to_regclass('dr.patient_installment_plan_events') AS events, " +
+      "to_regclass('dr.patient_installment_plan_number_seq') AS plan_numbers, " +
+      "to_regclass('dr.patient_installment_receipt_number_seq') AS receipt_numbers, " +
+      "to_regclass('dr.patient_installment_one_downpayment_idx') AS one_downpayment_index",
+    );
+    for (const [name, value] of Object.entries(installmentObjects.rows[0])) {
+      assert.notEqual(value, null, 'installment schema object must exist: ' + name);
+    }
+
+    const installmentFunctions = await pool.query(
+      "SELECT p.proname, p.prosecdef, pg_get_userbyid(p.proowner) AS owner, " +
+      "has_function_privilege('dr_host_runtime', p.oid, 'EXECUTE') AS runtime_execute, " +
+      "EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) acl " +
+      "WHERE acl.grantee = 0 AND acl.privilege_type = 'EXECUTE') AS public_execute " +
+      "FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace " +
+      "WHERE n.nspname = 'dr' AND p.proname = ANY($1::text[]) ORDER BY p.proname",
+      ['validate_finance_payment_allocation', 'validate_insurer_settlement_allocation', 'validate_installment_receipt_insert', 'validate_installment_payment_reversal_insert'],
+    );
+    assert.equal(installmentFunctions.rowCount, 4);
+    for (const fn of installmentFunctions.rows) {
+      assert.equal(fn.prosecdef, true, fn.proname + ' must execute with its restricted owner');
+      assert.equal(fn.owner, 'dr_host_migrator', fn.proname + ' owner must be the migration role');
+      assert.equal(fn.runtime_execute, true, fn.proname + ' must be executable by Host Runtime');
+      assert.equal(fn.public_execute, false, fn.proname + ' must not be executable by PUBLIC');
+    }
+
+    const installmentPrivileges = await pool.query(
+      "SELECT " +
+      "has_table_privilege('dr_host_runtime', 'dr.patient_installment_plans', 'SELECT') AS plan_read, " +
+      "has_column_privilege('dr_host_runtime', 'dr.patient_installment_plans', 'notes', 'UPDATE') AS plan_notes_update, " +
+      "has_column_privilege('dr_host_runtime', 'dr.patient_installment_plans', 'total_amount_rial', 'UPDATE') AS plan_terms_update, " +
+      "has_table_privilege('dr_host_runtime', 'dr.patient_installment_receipts', 'SELECT') AS receipt_read, " +
+      "has_table_privilege('dr_host_runtime', 'dr.patient_installment_receipts', 'UPDATE') AS receipt_update, " +
+      "has_table_privilege('dr_host_runtime', 'dr.patient_installment_receipts', 'DELETE') AS receipt_delete, " +
+      "has_table_privilege('dr_host_runtime', 'dr.patient_installment_plan_events', 'UPDATE') AS event_update, " +
+      "has_table_privilege('dr_host_runtime', 'dr.finance_ledger_entries', 'UPDATE') AS ledger_table_update, " +
+      "has_column_privilege('dr_host_runtime', 'dr.finance_ledger_entries', 'amount_rial', 'UPDATE') AS ledger_amount_update, " +
+      "has_column_privilege('dr_host_runtime', 'dr.finance_ledger_entries', 'entry_type', 'INSERT') AS ledger_entry_type_insert",
+    );
+    const installmentPrivilege = installmentPrivileges.rows[0];
+    assert.equal(installmentPrivilege.plan_read, true);
+    assert.equal(installmentPrivilege.plan_notes_update, true);
+    assert.equal(installmentPrivilege.plan_terms_update, false);
+    assert.equal(installmentPrivilege.receipt_read, true);
+    assert.equal(installmentPrivilege.receipt_update, false);
+    assert.equal(installmentPrivilege.receipt_delete, false);
+    assert.equal(installmentPrivilege.event_update, false);
+    assert.equal(installmentPrivilege.ledger_table_update, false);
+    assert.equal(installmentPrivilege.ledger_amount_update, false);
+    assert.equal(installmentPrivilege.ledger_entry_type_insert, true);
+
     const identityTables = await pool.query(
       "SELECT to_regclass('dr.device_enrollment_challenges') AS challenges, " +
       "to_regclass('dr.devices') AS devices, " +
@@ -2282,7 +2340,424 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
           assert.match(processOutput, /received SERVICE_CONTROL; shutting down/);
           assert.match(processOutput, /shutdown complete/);
           assert.equal(shutdownResult.exitCode, 0);
-        }
+        }      // Exercise the installment domain through the real Runtime PostgreSQL role,
+      // authorization/idempotency/audit executor and the migrated append-only ledger.
+      // The workday callback is deliberately disabled only in this isolated DB test;
+      // production registration retains assertCurrentWorkdayOpen.
+      const installmentPermissionRows = [
+        ['installment.patient.view', 'Read full installment plan details'],
+        ['installment.register.view_all', 'Read the clinic-wide installment register'],
+        ['installment.plan.create', 'Create a patient installment plan'],
+        ['installment.plan.edit', 'Edit allowed installment plan notes'],
+        ['installment.plan.void', 'Void an installment plan'],
+        ['installment.payment.record', 'Record installment and down-payment receipts'],
+        ['installment.payment.reverse', 'Reverse an installment receipt'],
+        ['finance.patient_ledger.view', 'Read ordinary and installment patient finance balances'],
+        ['finance.patient_payment.record', 'Record an ordinary patient receipt'],
+      ];
+      for (const [permissionId, description] of installmentPermissionRows) {
+        await pool.query(
+          'INSERT INTO dr.permission_catalogue (permission_id, description, assignable, catalogue_version) ' +
+          'VALUES ($1, $2, TRUE, $3) ON CONFLICT (permission_id) DO NOTHING',
+          [permissionId, description, 'v1.0'],
+        );
+      }
+
+      const installmentDoctorId = randomUUID();
+      const installmentTreatmentId = randomUUID();
+      await pool.query(
+        'INSERT INTO dr.staff_members (id, full_name, position_code, status) ' +
+        "VALUES ($1::uuid, 'Integration Doctor', 'doctor', 'active')",
+        [installmentDoctorId],
+      );
+      await pool.query(
+        'INSERT INTO dr.treatment_events ' +
+        '(id, patient_id, doctor_staff_id, performed_service_code, performed_service_name_snapshot, ' +
+        'service_date_jalali, service_date_gregorian, treatment_mode, created_by_user_id, creator_label_snapshot) ' +
+        "VALUES ($1::uuid, $2::uuid, $3::uuid, 'INT-01', 'Integration treatment', " +
+        "'1405-01-10'::dr.jalali_date, '2026-03-30'::date, 'A', $4::uuid, 'Clinic Owner')",
+        [installmentTreatmentId, firstPatientId, installmentDoctorId, firstRun.managerUserId],
+      );
+      await pool.query(
+        'INSERT INTO dr.finance_ledger_entries ' +
+        '(id, patient_id, account_type, entry_type, direction, amount_rial, treatment_id, source_key, description_snapshot, created_by_user_id) ' +
+        "VALUES ($1::uuid, $2::uuid, 'patient_receivable', 'treatment_charge', 'debit', 10000, $3::uuid, $4, 'Integration debt', $5::uuid)",
+        [randomUUID(), firstPatientId, installmentTreatmentId,
+          'installment-integration-treatment:' + installmentTreatmentId, firstRun.managerUserId],
+      );
+
+      const installmentCommands = registerInstallmentCommands(new Map(), {
+        assertWorkdayOpen: async () => {},
+        clock: () => new Date('2026-03-10T09:00:00.000Z'),
+      });
+      const runInstallmentCommand = async (commandId, payload) => {
+        const definition = installmentCommands.get(commandId);
+        assert.ok(definition, 'missing installment command: ' + commandId);
+        return executeAuthorizedCommand(runtimeIdentityPool, {
+          accessToken: runtimeSession.accessToken,
+          deviceId: initialDeviceId,
+          commandId,
+          permissionId: commandId,
+          scopePayload: payload,
+          idempotencyKey: randomUUID(),
+          requestBodyBytes: Buffer.from(JSON.stringify(payload), 'utf8'),
+          entityType: 'installment',
+          resource: definition.resource,
+          maxExecutionMs: definition.maxExecutionMs,
+          assertScope: (scopeContext) => definition.assertScope(scopeContext),
+          operation: ({ client, actor }) => definition.operation({ client, actor, payload }),
+        });
+      };
+      const createInstallmentPlan = await runInstallmentCommand('installment.plan.create', {
+        patientId: firstPatientId,
+        totalAmountRial: '8000',
+        downpaymentAmountRial: '2000',
+        installmentCount: 3,
+        firstDueDateJalali: '1405-02-20',
+        downpaymentMethod: 'cash',
+      });
+      assert.equal(createInstallmentPlan.totalAmountRial, '8000');
+      assert.equal(createInstallmentPlan.downpaymentAmountRial, '2000');
+      assert.equal(createInstallmentPlan.installmentAmountRial, '6000');
+      assert.equal(createInstallmentPlan.installmentCount, 3);
+
+      const installmentSchedule = await pool.query(
+        'SELECT id::text AS id, amount_rial::text AS amount_rial ' +
+        'FROM dr.patient_installments WHERE plan_id = $1::uuid ORDER BY installment_index',
+        [createInstallmentPlan.planId],
+      );
+      assert.equal(installmentSchedule.rowCount, 3);
+      assert.deepEqual(installmentSchedule.rows.map((row) => row.amount_rial), ['2000','2000','2000']);
+      const downpaymentReceipt = await pool.query(
+        "SELECT ledger_entry_id::text AS receipt_id FROM dr.patient_installment_receipts " +
+        "WHERE plan_id = $1::uuid AND receipt_kind = 'downpayment'",
+        [createInstallmentPlan.planId],
+      );
+      assert.equal(downpaymentReceipt.rowCount, 1);
+
+      // The database trigger must reject a receipt larger than its installment,
+      // even when Runtime inserts a syntactically valid ledger row first.
+      const invalidReceiptClient = await runtimeIdentityPool.connect();
+      try {
+        await invalidReceiptClient.query('BEGIN');
+        await invalidReceiptClient.query('SAVEPOINT invalid_installment_receipt');
+        const invalidReceiptLedgerId = randomUUID();
+        const invalidReceiptNumber = await invalidReceiptClient.query(
+          "SELECT nextval('dr.patient_installment_receipt_number_seq')::text AS receipt_number",
+        );
+        await invalidReceiptClient.query(
+          "INSERT INTO dr.finance_ledger_entries " +
+          "(id, patient_id, account_type, entry_type, direction, amount_rial, source_key, description_snapshot, created_by_user_id, payment_method) " +
+          "VALUES ($1::uuid, $2::uuid, 'patient_installment_receivable', 'installment_payment', 'credit', 2001, $3, 'Invalid receipt fixture', $4::uuid, 'cash')",
+          [invalidReceiptLedgerId, firstPatientId, 'invalid-installment-receipt:' + invalidReceiptLedgerId, firstRun.managerUserId],
+        );
+        await assert.rejects(
+          () => invalidReceiptClient.query(
+            'INSERT INTO dr.patient_installment_receipts ' +
+            '(ledger_entry_id, receipt_number, plan_id, installment_id, receipt_kind, amount_rial) ' +
+            "VALUES ($1::uuid, $2::bigint, $3::uuid, $4::uuid, 'installment', 2001)",
+            [invalidReceiptLedgerId, invalidReceiptNumber.rows[0].receipt_number,
+              createInstallmentPlan.planId, installmentSchedule.rows[0].id],
+          ),
+          (error) => error.code === '23514',
+        );
+        await invalidReceiptClient.query('ROLLBACK TO SAVEPOINT invalid_installment_receipt');
+        await invalidReceiptClient.query('COMMIT');
+      } finally {
+        try { await invalidReceiptClient.query('ROLLBACK'); } catch { /* transaction already ended */ }
+        invalidReceiptClient.release();
+      }
+
+      const installmentPaymentOptions = await runtimeClient.query('installment.payment.record', {
+        criteria: { patientId: firstPatientId },
+        page: { limit: 20 },
+      });
+      assert.equal(installmentPaymentOptions.queryId, 'installment.payment.record');
+      assert.equal(installmentPaymentOptions.items.length, 3);
+      assert.deepEqual(
+        Object.keys(installmentPaymentOptions.items[0]).sort(),
+        ['installmentId','planId','remainingAmountRial'],
+      );
+      assert.equal(installmentPaymentOptions.items.every((item) =>
+        item.planId === createInstallmentPlan.planId && item.remainingAmountRial === '2000'), true);
+
+      const partialInstallmentPayment = await runInstallmentCommand('installment.payment.record', {
+        planId: createInstallmentPlan.planId,
+        installmentId: installmentSchedule.rows[0].id,
+        amountRial: '500',
+        method: 'card',
+        reference: 'INTEGRATION-POS-1',
+      });
+      assert.equal(partialInstallmentPayment.amountRial, '500');
+      assert.equal(partialInstallmentPayment.remainingAmountRial, '1500');
+      const installmentBalancesAfterPayment = await pool.query(
+        'SELECT account_type, COALESCE(sum(CASE WHEN direction = \'debit\' THEN amount_rial ELSE -amount_rial END),0)::text AS balance_rial ' +
+        'FROM dr.finance_ledger_entries WHERE patient_id = $1::uuid ' +
+        "AND account_type IN ('patient_receivable','patient_installment_receivable') GROUP BY account_type",
+        [firstPatientId],
+      );
+      const balanceByAccount = new Map(installmentBalancesAfterPayment.rows.map((row) => [row.account_type, row.balance_rial]));
+      assert.equal(balanceByAccount.get('patient_receivable'), '2000');
+      assert.equal(balanceByAccount.get('patient_installment_receivable'), '5500');
+
+      const patientFinanceAfterPartial = await runtimeClient.query('finance.patient_ledger.view', {
+        criteria: { patientId: firstPatientId },
+        page: { limit: 20 },
+      });
+      assert.equal(patientFinanceAfterPartial.items[0].balanceRial, '2000');
+      assert.equal(patientFinanceAfterPartial.items[0].installmentBalanceRial, '5500');
+      assert.equal(patientFinanceAfterPartial.items[0].totalBalanceRial, '7500');
+      assert.equal(patientFinanceAfterPartial.items[0].entries.some((entry) =>
+        entry.entryType === 'installment_downpayment'), true);
+
+
+      const installmentPaymentReceipt = await pool.query(
+        "SELECT ledger_entry_id::text AS receipt_id FROM dr.patient_installment_receipts " +
+        "WHERE plan_id = $1::uuid AND receipt_kind = 'installment'",
+        [createInstallmentPlan.planId],
+      );
+      assert.equal(installmentPaymentReceipt.rowCount, 1);
+
+      // A reversal row must match the original receipt amount and patient exactly.
+      const invalidReversalClient = await runtimeIdentityPool.connect();
+      try {
+        await invalidReversalClient.query('BEGIN');
+        await invalidReversalClient.query('SAVEPOINT invalid_installment_reversal');
+        const invalidReversalLedgerId = randomUUID();
+        await invalidReversalClient.query(
+          "INSERT INTO dr.finance_ledger_entries " +
+          "(id, patient_id, account_type, entry_type, direction, amount_rial, source_key, description_snapshot, created_by_user_id) " +
+          "VALUES ($1::uuid, $2::uuid, 'patient_installment_receivable', 'installment_payment_reversal', 'debit', 501, $3, 'Invalid reversal fixture', $4::uuid)",
+          [invalidReversalLedgerId, firstPatientId, 'invalid-installment-reversal:' + invalidReversalLedgerId, firstRun.managerUserId],
+        );
+        await assert.rejects(
+          () => invalidReversalClient.query(
+            'INSERT INTO dr.patient_installment_payment_reversals ' +
+            '(original_ledger_entry_id, reversal_ledger_entry_id, reason, actor_user_id, actor_label_snapshot) ' +
+            'VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5)',
+            [installmentPaymentReceipt.rows[0].receipt_id, invalidReversalLedgerId,
+              'Invalid amount fixture', firstRun.managerUserId, 'Clinic Owner'],
+          ),
+          (error) => error.code === '23514',
+        );
+        await invalidReversalClient.query('ROLLBACK TO SAVEPOINT invalid_installment_reversal');
+        await invalidReversalClient.query('COMMIT');
+      } finally {
+        try { await invalidReversalClient.query('ROLLBACK'); } catch { /* transaction already ended */ }
+        invalidReversalClient.release();
+      }
+
+      const fullInstallmentPlan = await runtimeClient.query('installment.patient.view', {
+        criteria: { patientId: firstPatientId },
+        page: { limit: 20 },
+      });
+      assert.equal(fullInstallmentPlan.items.length, 1);
+      assert.equal(fullInstallmentPlan.items[0].receipts.length, 2);
+      assert.equal(fullInstallmentPlan.items[0].receipts.some((receipt) =>
+        receipt.receiptKind === 'downpayment' && receipt.reversed === false), true);
+
+      const reverseDownpayment = await runInstallmentCommand('installment.payment.reverse', {
+        receiptId: downpaymentReceipt.rows[0].receipt_id,
+        reason: 'Integration down-payment reversal',
+      });
+      assert.equal(reverseDownpayment.status, 'downpayment_reversed_and_plan_voided');
+      assert.equal(reverseDownpayment.restoredPatientDebtRial, '7500');
+      const installmentBalancesAfterDownpaymentReversal = await pool.query(
+        'SELECT account_type, COALESCE(sum(CASE WHEN direction = \'debit\' THEN amount_rial ELSE -amount_rial END),0)::text AS balance_rial ' +
+        'FROM dr.finance_ledger_entries WHERE patient_id = $1::uuid ' +
+        "AND account_type IN ('patient_receivable','patient_installment_receivable') GROUP BY account_type",
+        [firstPatientId],
+      );
+      const reversedDownpaymentBalances = new Map(installmentBalancesAfterDownpaymentReversal.rows.map((row) => [row.account_type, row.balance_rial]));
+      assert.equal(reversedDownpaymentBalances.get('patient_receivable'), '9500');
+      assert.equal(reversedDownpaymentBalances.get('patient_installment_receivable'), '0');
+
+      const reverseVoidedInstallment = await runInstallmentCommand('installment.payment.reverse', {
+        receiptId: installmentPaymentReceipt.rows[0].receipt_id,
+        reason: 'Integration voided-plan receipt reversal',
+      });
+      assert.equal(reverseVoidedInstallment.status, 'reversed');
+      const finalInstallmentBalances = await pool.query(
+        'SELECT account_type, COALESCE(sum(CASE WHEN direction = \'debit\' THEN amount_rial ELSE -amount_rial END),0)::text AS balance_rial ' +
+        'FROM dr.finance_ledger_entries WHERE patient_id = $1::uuid ' +
+        "AND account_type IN ('patient_receivable','patient_installment_receivable') GROUP BY account_type",
+        [firstPatientId],
+      );
+      const finalBalances = new Map(finalInstallmentBalances.rows.map((row) => [row.account_type, row.balance_rial]));
+      assert.equal(finalBalances.get('patient_receivable'), '10000');
+      assert.equal(finalBalances.get('patient_installment_receivable'), '0');
+      const patientFinanceAfterReversals = await runtimeClient.query('finance.patient_ledger.view', {
+        criteria: { patientId: firstPatientId },
+        page: { limit: 20 },
+      });
+      assert.equal(patientFinanceAfterReversals.items[0].balanceRial, '10000');
+      assert.equal(patientFinanceAfterReversals.items[0].installmentBalanceRial, '0');
+      assert.equal(patientFinanceAfterReversals.items[0].totalBalanceRial, '10000');
+      const finalPlanQuery = await runtimeClient.query('installment.patient.view', {
+        criteria: { patientId: firstPatientId, includeVoided: true },
+        page: { limit: 20 },
+      });
+      assert.equal(finalPlanQuery.items[0].status, 'voided');
+      assert.equal(finalPlanQuery.items[0].receipts.every((receipt) => receipt.reversed), true);
+      // Exercise the standalone edit and void commands with no down-payment.
+      const secondTreatmentId = randomUUID();
+      await pool.query(
+        'INSERT INTO dr.treatment_events ' +
+        '(id, patient_id, doctor_staff_id, performed_service_code, performed_service_name_snapshot, ' +
+        'service_date_jalali, service_date_gregorian, treatment_mode, created_by_user_id, creator_label_snapshot) ' +
+        "VALUES ($1::uuid, $2::uuid, $3::uuid, 'INT-02', 'Second integration treatment', " +
+        "'1405-01-10'::dr.jalali_date, '2026-03-30'::date, 'A', $4::uuid, 'Clinic Owner')",
+        [secondTreatmentId, secondPatientId, installmentDoctorId, firstRun.managerUserId],
+      );
+      await pool.query(
+        'INSERT INTO dr.finance_ledger_entries ' +
+        '(id, patient_id, account_type, entry_type, direction, amount_rial, treatment_id, source_key, description_snapshot, created_by_user_id) ' +
+        "VALUES ($1::uuid, $2::uuid, 'patient_receivable', 'treatment_charge', 'debit', 3000, $3::uuid, $4, 'Second integration debt', $5::uuid)",
+        [randomUUID(), secondPatientId, secondTreatmentId,
+          'installment-integration-treatment:' + secondTreatmentId, firstRun.managerUserId],
+      );
+      const secondPlan = await runInstallmentCommand('installment.plan.create', {
+        patientId: secondPatientId,
+        totalAmountRial: '2000',
+        downpaymentAmountRial: '0',
+        installmentCount: 2,
+        firstDueDateJalali: '1405-02-20',
+      });
+      assert.equal(secondPlan.downpaymentAmountRial, '0');
+      const editedSecondPlan = await runInstallmentCommand('installment.plan.edit', {
+        planId: secondPlan.planId,
+        notes: 'یادداشت طرح دوم',
+      });
+      assert.equal(editedSecondPlan.status, 'updated');
+      const voidedSecondPlan = await runInstallmentCommand('installment.plan.void', {
+        planId: secondPlan.planId,
+        reason: 'لغو سناریوی یکپارچه‌سازی',
+      });
+      assert.equal(voidedSecondPlan.status, 'voided');
+      assert.equal(voidedSecondPlan.restoredPatientDebtRial, '2000');
+      const secondPatientFinance = await runtimeClient.query('finance.patient_ledger.view', {
+        criteria: { patientId: secondPatientId },
+        page: { limit: 20 },
+      });
+      assert.equal(secondPatientFinance.items[0].balanceRial, '3000');
+      assert.equal(secondPatientFinance.items[0].installmentBalanceRial, '0');
+      assert.equal(secondPatientFinance.items[0].totalBalanceRial, '3000');
+      const financeCommands = registerFinanceCommands(new Map(), {
+        assertWorkdayOpen: async () => {},
+        assertWorkdaysOpen: async () => {},
+      });
+      const patientPaymentDefinition = financeCommands.get('finance.patient_payment.record');
+      assert.ok(patientPaymentDefinition);
+      const ordinaryReceipt = await executeAuthorizedCommand(runtimeIdentityPool, {
+        accessToken: runtimeSession.accessToken,
+        deviceId: initialDeviceId,
+        commandId: 'finance.patient_payment.record',
+        permissionId: 'finance.patient_payment.record',
+        scopePayload: { patientId: secondPatientId, amountRial: '3000', method: 'cash' },
+        idempotencyKey: randomUUID(),
+        requestBodyBytes: Buffer.from(JSON.stringify({
+          patientId: secondPatientId, amountRial: '3000', method: 'cash',
+        }), 'utf8'),
+        entityType: 'payment',
+        resource: patientPaymentDefinition.resource,
+        maxExecutionMs: patientPaymentDefinition.maxExecutionMs,
+        assertScope: (scopeContext) => patientPaymentDefinition.assertScope(scopeContext),
+        operation: ({ client, actor }) => patientPaymentDefinition.operation({
+          client, actor,
+          payload: { patientId: secondPatientId, amountRial: '3000', method: 'cash' },
+        }),
+      });
+      assert.equal(ordinaryReceipt.allocatedRial, '3000');
+      assert.equal(ordinaryReceipt.creditRial, '0');
+      const secondPatientFinanceAfterPayment = await runtimeClient.query('finance.patient_ledger.view', {
+        criteria: { patientId: secondPatientId },
+        page: { limit: 20 },
+      });
+      assert.equal(secondPatientFinanceAfterPayment.items[0].balanceRial, '0');
+      assert.equal(secondPatientFinanceAfterPayment.items[0].installmentBalanceRial, '0');
+      assert.equal(secondPatientFinanceAfterPayment.items[0].totalBalanceRial, '0');
+      assert.equal(secondPatientFinanceAfterPayment.items[0].entries.some((entry) =>
+        entry.entryType === 'installment_plan_void_restore' && entry.allocatedRial === '2000'), true);
+      const secondPlanDetails = await runtimeClient.query('installment.patient.view', {
+        criteria: { patientId: secondPatientId, includeVoided: true },
+        page: { limit: 20 },
+      });
+      assert.equal(secondPlanDetails.items.length, 1);
+      assert.equal(secondPlanDetails.items[0].status, 'voided');
+      assert.equal(secondPlanDetails.items[0].notes, 'یادداشت طرح دوم');
+      assert.deepEqual(secondPlanDetails.items[0].receipts, []);
+      assert.ok(secondPlanDetails.items[0].events.some((event) => event.eventKind === 'plan_edited'));
+      const registerPlans = await runtimeClient.query('installment.register.view_all', {
+        criteria: { includeVoided: true },
+        page: { limit: 20 },
+      });
+      assert.equal(registerPlans.items.some((plan) => plan.planId === secondPlan.planId), true);
+      // An accountant with the explicit clinic-wide register permission can
+      // browse all plans without patient/doctor scopes. No account title is inferred.
+      const accountantUserId = randomUUID();
+      const accountantStaffId = randomUUID();
+      const accountantUsername = 'installment-accountant-' + randomUUID().replaceAll('-', '').slice(0, 10);
+      const accountantPassword = 'Installment-register-test-password-2026';
+      await pool.query(
+        'INSERT INTO dr.staff_members (id, full_name, position_code, status) ' +
+        "VALUES ($1::uuid, 'Integration Accountant', 'accountant', 'active')",
+        [accountantStaffId],
+      );
+      await pool.query(
+        'INSERT INTO dr.users ' +
+        '(user_id, username, username_normalized, display_name, password_hash, is_manager, staff_id) ' +
+        'VALUES ($1::uuid, $2, $2, $3, $4, FALSE, $5::uuid)',
+        [accountantUserId, accountantUsername, 'Integration Accountant',
+          await hashPassword(accountantPassword), accountantStaffId],
+      );
+      await pool.query(
+        'INSERT INTO dr.user_permission_grants (user_id, permission_id, granted_by_user_id) ' +
+        'VALUES ($1::uuid, $2, $3::uuid)',
+        [accountantUserId, 'installment.register.view_all', firstRun.managerUserId],
+      );
+      const accountantScopes = await pool.query(
+        'SELECT ' +
+        '(SELECT count(*) FROM dr.user_patient_scope_grants WHERE user_id=$1::uuid)::integer AS patient_scopes, ' +
+        '(SELECT count(*) FROM dr.user_doctor_scope_grants WHERE user_id=$1::uuid)::integer AS doctor_scopes',
+        [accountantUserId],
+      );
+      assert.deepEqual(accountantScopes.rows[0], { patient_scopes: 0, doctor_scopes: 0 });
+
+      const accountantClient = new HostIdentityClient({
+        baseUrl: runtimeBase,
+        trustBundle: runtimeTrustBundle,
+        deviceIdentity: {
+          deviceId: initialDeviceId,
+          privateKeyPem: initialDeviceKeyPair.privateKeyPem,
+        },
+      });
+      const accountantSession = await accountantClient.login({
+        username: accountantUsername,
+        password: accountantPassword,
+      });
+      assert.equal(accountantSession.isManager, false);
+      const accountantRegister = await accountantClient.query('installment.register.view_all', {
+        criteria: { includeVoided: true },
+        page: { limit: 50 },
+      });
+      assert.equal(accountantRegister.items.some((plan) => plan.planId === createInstallmentPlan.planId), true);
+      assert.equal(accountantRegister.items.some((plan) => plan.planId === secondPlan.planId), true);
+      await assert.rejects(
+        () => accountantClient.query('installment.patient.view', {
+          criteria: { patientId: firstPatientId },
+          page: { limit: 20 },
+        }),
+        (error) => error.code === 'PERMISSION_DENIED' && error.status === 403,
+      );
+      await accountantClient.logout();
+
+      const noPayableInstallments = await runtimeClient.query('installment.payment.record', {
+        criteria: { patientId: firstPatientId },
+        page: { limit: 20 },
+      });
+      assert.equal(noPayableInstallments.items.length, 0);
+
+
         await rm(temporaryHostRoot, { recursive: true, force: true });
       }
     } finally {

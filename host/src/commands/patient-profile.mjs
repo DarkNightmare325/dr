@@ -233,7 +233,9 @@ export function registerPatientProfileCreateCommand(registry) {
     resource: 'patient_collection',
     maxExecutionMs: 5000,
     // The exact assignable patient.profile.create permission is the authority boundary.
-    assertScope: async () => true,
+    // The Identity API supplies this parsed payload before checking an idempotency replay.
+    assertScope: async ({ actor, payload }) => actor?.isManager === true
+      || (!!payload && typeof payload === 'object' && !Array.isArray(payload)),
     operation: createPatient,
   }));
   return registry;

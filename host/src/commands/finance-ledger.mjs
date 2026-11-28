@@ -120,7 +120,7 @@ async function postTreatment({ client, actor, payload, assertWorkdayOpen = asser
     createdIds.push(id);
     let remaining = BigInt(amounts.patient);
     const credits = await client.query(
-      "SELECT e.id::text AS id, e.amount_rial::text AS amount_rial, COALESCE((SELECT sum(a.amount_rial) FROM dr.finance_payment_allocations a WHERE a.payment_entry_id = e.id),0)::text AS allocated FROM dr.finance_ledger_entries e WHERE e.patient_id = $1::uuid AND e.account_type = 'patient_receivable' AND e.entry_type = 'patient_payment' ORDER BY e.created_at_utc, e.id FOR UPDATE",
+      "SELECT e.id::text AS id, e.amount_rial::text AS amount_rial, COALESCE((SELECT sum(a.amount_rial) FROM dr.finance_payment_allocations a WHERE a.payment_entry_id = e.id),0)::text AS allocated FROM dr.finance_ledger_entries e WHERE e.patient_id = $1::uuid AND e.account_type = 'patient_receivable' AND e.entry_type = 'patient_payment' ORDER BY e.created_at_utc, e.id",
       [treatment.patient_id],
     );
     for (const credit of credits.rows) {
@@ -159,7 +159,7 @@ async function recordPatientPayment({ client, actor, payload, assertWorkdayOpen 
   const patientLock = await client.query('SELECT id FROM dr.patients WHERE id = $1::uuid AND is_active = TRUE FOR UPDATE', [payload.patientId]);
   if (patientLock.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
   if (reference !== null) {
-    const duplicate = await client.query('SELECT id FROM dr.finance_ledger_entries WHERE patient_id = $1::uuid AND entry_type = \'patient_payment\' AND payment_reference = $2 FOR UPDATE', [payload.patientId, reference]);
+    const duplicate = await client.query('SELECT id FROM dr.finance_ledger_entries WHERE patient_id = $1::uuid AND entry_type = \'patient_payment\' AND payment_reference = $2', [payload.patientId, reference]);
     if (duplicate.rowCount) fail('DUPLICATE_PAYMENT_REFERENCE', 409);
   }
   const id = randomUUID();
@@ -170,7 +170,7 @@ async function recordPatientPayment({ client, actor, payload, assertWorkdayOpen 
   if (result.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
   let remaining = BigInt(amount);
   const charges = await client.query(
-    "SELECT e.id::text AS id, e.amount_rial::text AS amount_rial, COALESCE((SELECT sum(a.amount_rial) FROM dr.finance_payment_allocations a WHERE a.charge_entry_id = e.id),0)::text AS allocated FROM dr.finance_ledger_entries e WHERE e.patient_id = $1::uuid AND e.account_type = 'patient_receivable' AND e.entry_type = 'treatment_charge' ORDER BY e.created_at_utc, e.id FOR UPDATE",
+    "SELECT e.id::text AS id, e.amount_rial::text AS amount_rial, COALESCE((SELECT sum(a.amount_rial) FROM dr.finance_payment_allocations a WHERE a.charge_entry_id = e.id),0)::text AS allocated FROM dr.finance_ledger_entries e WHERE e.patient_id = $1::uuid AND e.account_type = 'patient_receivable' AND e.entry_type IN ('treatment_charge','installment_plan_void_restore') ORDER BY e.created_at_utc, e.id",
     [payload.patientId],
   );
   let allocatedTotal = 0n;
@@ -205,7 +205,7 @@ async function recordInsurerSettlement({ client, actor, payload, assertWorkdayOp
   const insurer = await client.query("SELECT id FROM dr.insurers WHERE id = $1::uuid AND status = 'active' FOR UPDATE", [payload.insurerId]);
   if (insurer.rowCount !== 1) fail('ACTIVE_INSURER_NOT_FOUND', 404);
   if (reference !== null) {
-    const duplicate = await client.query('SELECT id FROM dr.insurer_settlements WHERE insurer_id = $1::uuid AND payment_reference = $2 FOR UPDATE', [payload.insurerId, reference]);
+    const duplicate = await client.query('SELECT id FROM dr.insurer_settlements WHERE insurer_id = $1::uuid AND payment_reference = $2', [payload.insurerId, reference]);
     if (duplicate.rowCount) fail('DUPLICATE_INSURER_PAYMENT_REFERENCE', 409);
   }
   const id = randomUUID();
@@ -216,7 +216,7 @@ async function recordInsurerSettlement({ client, actor, payload, assertWorkdayOp
   let remaining = BigInt(amount);
   let allocatedTotal = 0n;
   const receivables = await client.query(
-    "SELECT e.id::text AS id, e.amount_rial::text AS amount_rial, COALESCE((SELECT sum(a.amount_rial) FROM dr.insurer_settlement_allocations a WHERE a.receivable_entry_id = e.id),0)::text AS allocated FROM dr.finance_ledger_entries e JOIN dr.treatment_events t ON t.id = e.treatment_id WHERE t.insurer_id = $1::uuid AND e.account_type = 'insurer_receivable' AND e.entry_type = 'treatment_charge' ORDER BY e.created_at_utc, e.id FOR UPDATE OF e",
+    "SELECT e.id::text AS id, e.amount_rial::text AS amount_rial, COALESCE((SELECT sum(a.amount_rial) FROM dr.insurer_settlement_allocations a WHERE a.receivable_entry_id = e.id),0)::text AS allocated FROM dr.finance_ledger_entries e JOIN dr.treatment_events t ON t.id = e.treatment_id WHERE t.insurer_id = $1::uuid AND e.account_type = 'insurer_receivable' AND e.entry_type = 'treatment_charge' ORDER BY e.created_at_utc, e.id",
     [payload.insurerId],
   );
   for (const receivable of receivables.rows) {

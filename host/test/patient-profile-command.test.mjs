@@ -26,7 +26,7 @@ test('patient create uses its exact assignable permission without a hidden Manag
   assert.equal(command.permissionId, 'patient.profile.create');
   assert.equal(command.entityType, 'patient');
   assert.equal(await command.assertScope({ actor: { isManager: true } }), true);
-  assert.equal(await command.assertScope({ actor: { isManager: false } }), true);
+  assert.equal(await command.assertScope({ actor: { isManager: false }, payload: { firstName: 'Test' } }), true);
 });
 
 test('patient create normalizes Persian digits and canonical Jalali birth date', () => {

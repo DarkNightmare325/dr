@@ -246,3 +246,47 @@ test('command executor stores trusted handler audit details once without returni
   assert.equal(details.outcome, 'committed');
   assert.equal(mock.statements.filter((entry) => entry.sql.includes('INSERT INTO dr.audit_events')).length, 1);
 });
+
+
+test('scope evaluator receives the validated payload before idempotency replay is read', async () => {
+  const hash = createHash('sha256').update(BODY).digest('hex');
+  const mock = mockPool({ previous: {
+    request_sha256: hash, response_snapshot: { entityId: ENTITY_ID, fileNumber: '1' },
+  } });
+  const scopePayload = { patientId: ENTITY_ID, amountRial: '1000' };
+  const order = [];
+  const result = await executeAuthorizedCommand(mock.pool, input({
+    scopePayload,
+    assertScope: async ({ payload }) => {
+      order.push('scope');
+      assert.deepEqual(payload, scopePayload);
+      return true;
+    },
+  }));
+  order.push('response');
+  assert.equal(result.fileNumber, '1');
+  assert.deepEqual(order, ['scope','response']);
+  assert.ok(mock.statements.findIndex((entry) => entry.sql.includes('FROM dr.idempotency_records'))
+    > mock.statements.findIndex((entry) => entry.sql.includes('pg_advisory_xact_lock')));
+});
+
+test('revoked resource scope blocks an idempotency replay before the stored response is returned', async () => {
+  const hash = createHash('sha256').update(BODY).digest('hex');
+  const mock = mockPool({ previous: {
+    request_sha256: hash, response_snapshot: { entityId: ENTITY_ID, fileNumber: '1' },
+  } });
+  const scopePayload = { patientId: ENTITY_ID };
+  let operationCalled = false;
+  await assert.rejects(executeAuthorizedCommand(mock.pool, input({
+    scopePayload,
+    assertScope: async ({ payload }) => {
+      assert.deepEqual(payload, scopePayload);
+      return false;
+    },
+    operation: async () => { operationCalled = true; return { entityId: ENTITY_ID }; },
+  })), (error) => error instanceof CommandAuthorizationError
+    && error.code === 'RESOURCE_SCOPE_DENIED' && error.status === 403);
+  assert.equal(operationCalled, false);
+  assert.equal(mock.statements.some((entry) => entry.sql.includes('FROM dr.idempotency_records')), false);
+  assert.equal(mock.rolledBack, true);
+});

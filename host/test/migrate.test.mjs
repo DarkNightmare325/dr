@@ -105,6 +105,22 @@ test('loads the complete numbered migration directory in contiguous version orde
     patientDirectoryMigration.sql.trimEnd().endsWith('ON CONFLICT (counter_key) DO NOTHING;'),
     'patient file-number seed must be the final complete statement',
   );
+  assert.equal(loaded.at(-1)?.version, 71);
+  assert.equal(loaded.at(-1)?.name, '0071_patient_installment_ledger.sql');
+  assert.ok(loaded.at(-1).sql.includes('SECURITY DEFINER'));
+  assert.ok(loaded.at(-1).sql.includes('SET search_path = pg_catalog, dr'));
+  assert.ok(loaded.at(-1).sql.includes('REVOKE ALL ON FUNCTION dr.validate_finance_payment_allocation() FROM PUBLIC;'));
+  assert.ok(loaded.at(-1).sql.includes('REVOKE ALL ON FUNCTION dr.validate_insurer_settlement_allocation() FROM PUBLIC;'));
+  assert.ok(loaded.at(-1).sql.includes('patient_installment_one_downpayment_idx'));
+  assert.ok(loaded.at(-1).sql.includes('patient_installment_receipt_validate'));
+  assert.ok(loaded.at(-1).sql.includes('patient_installment_payment_reversal_validate'));
+  assert.ok(loaded.at(-1).sql.includes('INSTALLMENT_RECEIPT_EXCEEDS_SCHEDULE_BALANCE'));
+  assert.ok(loaded.at(-1).sql.includes('INSTALLMENT_REVERSAL_LEDGER_MISMATCH'));
+  assert.ok(loaded.at(-1).sql.includes("charge_row.entry_type NOT IN ('treatment_charge','installment_plan_void_restore')"));
+  assert.equal((loaded.at(-1).sql.match(/SECURITY DEFINER/g) || []).length, 4);
+  assert.ok(loaded.at(-1).sql.includes('FOR UPDATE;'));
+  assert.ok(loaded.at(-1).sql.includes("'installment_downpayment'"));
+  assert.ok(loaded.at(-1).sql.includes('AS BIGINT START WITH 1 MINVALUE 1'));
   for (const migration of loaded) {
     assert.match(migration.checksum, /^[0-9a-f]{64}$/);
     assert.ok(migration.sql.trim().length > 0);

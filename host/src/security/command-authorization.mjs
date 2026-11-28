@@ -209,6 +209,7 @@ export async function executeAuthorizedCommand(pool, input = {}) {
       actor,
       commandId,
       resource: input.resource === undefined ? null : input.resource,
+      payload: input.scopePayload === undefined ? null : input.scopePayload,
     });
     if (scopeAllowed !== true) {
       throw new CommandAuthorizationError('RESOURCE_SCOPE_DENIED', 403);
