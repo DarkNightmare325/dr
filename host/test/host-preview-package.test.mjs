@@ -81,7 +81,7 @@ test('Host Preview NSIS config packages only its isolated Electron application',
     '      arch:',
     '        - x64',
   ]);
-  assert.match(builder, /^nsis:\n\s+oneClick: false$/m);
+  assert.match(builder.replace(/\r\n/g, '\n'), /^nsis:\n\s+oneClick: false$/m);
   assert.match(builder, /^\s+allowToChangeInstallationDirectory: true$/m);
   assert.match(builder, /^\s+createDesktopShortcut: true$/m);
   assert.match(builder, /^\s+createStartMenuShortcut: true$/m);
