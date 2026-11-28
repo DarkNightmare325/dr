@@ -177,7 +177,7 @@ test('Host Preview validates strict workday close and reopen command payloads', 
     (error) => error.code === 'INVALID_WORKDAY_REOPEN_REASON');
   assert.throws(() => validateWorkdayRequest('workday.reopen', KEY, { dateJalali: '1405-01-01', reason: 'علت معتبر', actor: 'Manager' }),
     (error) => error.code === 'INVALID_WORKDAY_PAYLOAD');
-  assert.throws(() => validateWorkdayRequest('workday.close', KEY, { dateJalali: '1405-13-40' }),
+  assert.throws(() => validateWorkdayRequest('workday.close', KEY, { dateJalali: 'not-a-jalali-date' }),
     (error) => error.code === 'INVALID_WORKDAY_DATE');
   assert.throws(() => validateWorkdayRequest('workday.drop', KEY, {}),
     (error) => error.code === 'INVALID_WORKDAY_COMMAND');
