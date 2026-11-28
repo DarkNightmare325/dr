@@ -64,6 +64,26 @@ test('full plan query requires an explicit patient identifier', async () => {
   }), { code: 'INVALID_PATIENT_ID' });
 });
 
+test('explicit patient-detail permission can read a selected patient without a patient/doctor row scope', async () => {
+  const registry = makeRegistry();
+  assert.equal(await registry.get('installment.patient.view').assertScope({
+    actor: { userId: '423e4567-e89b-12d3-a456-426614174000', isManager: false },
+  }), true);
+  let params = [];
+  const result = await registry.get('installment.patient.view').query({
+    client: { query: async (_sql, values) => {
+      params = values;
+      return { rowCount: 0, rows: [] };
+    } },
+    actor: { userId: '423e4567-e89b-12d3-a456-426614174000', isManager: false },
+    criteria: { patientId },
+    page: { limit: 25, cursor: null },
+  });
+  assert.deepEqual(result.items, []);
+  assert.equal(params[0], patientId);
+  assert.equal(params[2], true);
+});
+
 test('full patient plan query contains installment schedule details', async () => {
   const registry = makeRegistry();
   let sql = '';

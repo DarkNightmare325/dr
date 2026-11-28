@@ -119,15 +119,14 @@ function planProjectionSql() {
   `;
 }
 
-async function readPlanList({ client, criteria, page, actor, clinicWide }) {
+async function readPlanList({ client, criteria, page, actor, clinicWide, requirePatient = false }) {
   const allowed = ['patientId','includeVoided'];
   exactCriteria(criteria, allowed);
   const patientId = criteria.patientId ?? null;
-  if (!clinicWide && patientId === null) fail('INVALID_PATIENT_ID');
+  if (requirePatient && patientId === null) fail('INVALID_PATIENT_ID');
   if (patientId !== null && (typeof patientId !== 'string' || !UUID.test(patientId))) fail('INVALID_PATIENT_ID');
   const includeVoided = criteria.includeVoided ?? false;
   if (typeof includeVoided !== 'boolean') fail('INVALID_QUERY_CRITERIA');
-  if (!clinicWide && patientId && !(await hasPatientResourceScope(client, actor, patientId))) fail('RESOURCE_SCOPE_DENIED', 403);
   const cursor = decodeCursor(page.cursor);
   const result = await client.query(
     planProjectionSql() +
@@ -177,8 +176,10 @@ export function registerInstallmentQueries(registry) {
     permissionId: patientViewId,
     resource: 'patient_installment',
     maxExecutionMs: 5000,
-    assertScope: async ({ client, actor, criteria }) => hasPatientResourceScope(client, actor, criteria?.patientId),
-    query: (context) => readPlanList({ ...context, clinicWide: false }),
+    // This is a separate, explicitly assignable full-detail permission. The accountant
+    // preset grants it intentionally; the permission gate runs before this scope hook.
+    assertScope: async () => true,
+    query: (context) => readPlanList({ ...context, clinicWide: true, requirePatient: true }),
   }));
 
   const registerId = 'installment.register.view_all';

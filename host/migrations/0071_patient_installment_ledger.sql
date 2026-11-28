@@ -231,6 +231,65 @@ $$;
 REVOKE ALL ON FUNCTION dr.validate_insurer_settlement_allocation() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION dr.validate_insurer_settlement_allocation() TO dr_host_runtime;
 
+CREATE OR REPLACE FUNCTION dr.validate_installment_plan_schedule()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, dr
+AS $installment$
+DECLARE
+  target_plan_id UUID;
+  expected_total BIGINT;
+  expected_downpayment BIGINT;
+  expected_count INTEGER;
+  actual_count INTEGER;
+  actual_total BIGINT;
+  actual_min_index INTEGER;
+  actual_max_index INTEGER;
+BEGIN
+  IF TG_ARGV[0] = 'plan' THEN
+    target_plan_id := NEW.id;
+  ELSIF TG_ARGV[0] = 'installment' THEN
+    target_plan_id := NEW.plan_id;
+  ELSE
+    RAISE EXCEPTION 'INVALID_INSTALLMENT_SCHEDULE_TRIGGER' USING ERRCODE = '23514';
+  END IF;
+
+  SELECT p.total_amount_rial, p.downpayment_amount_rial, p.installment_count
+    INTO expected_total, expected_downpayment, expected_count
+    FROM dr.patient_installment_plans p
+    WHERE p.id = target_plan_id;
+
+  IF expected_total IS NULL OR expected_downpayment IS NULL OR expected_count IS NULL THEN
+    RAISE EXCEPTION 'INSTALLMENT_PLAN_SCHEDULE_PARENT_MISSING' USING ERRCODE = '23514';
+  END IF;
+
+  SELECT count(*)::integer, COALESCE(sum(i.amount_rial), 0)::bigint,
+         min(i.installment_index), max(i.installment_index)
+    INTO actual_count, actual_total, actual_min_index, actual_max_index
+    FROM dr.patient_installments i
+    WHERE i.plan_id = target_plan_id;
+
+  IF actual_count <> expected_count
+    OR actual_total <> expected_total - expected_downpayment
+    OR actual_min_index IS DISTINCT FROM 1
+    OR actual_max_index IS DISTINCT FROM expected_count THEN
+    RAISE EXCEPTION 'INSTALLMENT_PLAN_SCHEDULE_TOTAL_MISMATCH' USING ERRCODE = '23514';
+  END IF;
+  RETURN NULL;
+END;
+$installment$;
+REVOKE ALL ON FUNCTION dr.validate_installment_plan_schedule() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION dr.validate_installment_plan_schedule() TO dr_host_runtime;
+CREATE CONSTRAINT TRIGGER patient_installment_plan_schedule_check
+  AFTER INSERT ON dr.patient_installment_plans
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION dr.validate_installment_plan_schedule('plan');
+CREATE CONSTRAINT TRIGGER patient_installment_schedule_rows_check
+  AFTER INSERT ON dr.patient_installments
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION dr.validate_installment_plan_schedule('installment');
+
 CREATE OR REPLACE FUNCTION dr.validate_installment_receipt_insert()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -251,7 +310,8 @@ BEGIN
   SELECT p.patient_id, p.downpayment_amount_rial, p.status
     INTO plan_patient_id, plan_downpayment, plan_status
     FROM dr.patient_installment_plans p
-    WHERE p.id = NEW.plan_id;
+    WHERE p.id = NEW.plan_id
+    FOR UPDATE;
   SELECT e.patient_id, e.account_type, e.entry_type, e.direction, e.amount_rial
     INTO ledger_patient_id, ledger_account_type, ledger_entry_type, ledger_direction, ledger_amount
     FROM dr.finance_ledger_entries e

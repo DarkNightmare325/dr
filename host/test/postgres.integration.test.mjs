@@ -560,7 +560,10 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       "to_regclass('dr.patient_installment_plan_events') AS events, " +
       "to_regclass('dr.patient_installment_plan_number_seq') AS plan_numbers, " +
       "to_regclass('dr.patient_installment_receipt_number_seq') AS receipt_numbers, " +
-      "to_regclass('dr.patient_installment_one_downpayment_idx') AS one_downpayment_index",
+      "to_regclass('dr.patient_installment_one_downpayment_idx') AS one_downpayment_index, " +
+      "(SELECT count(*)::integer FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid " +
+      "JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='dr' " +
+      "AND t.tgname IN ('patient_installment_plan_schedule_check','patient_installment_schedule_rows_check')) AS schedule_trigger_count",
     );
     for (const [name, value] of Object.entries(installmentObjects.rows[0])) {
       assert.notEqual(value, null, 'installment schema object must exist: ' + name);
@@ -573,9 +576,10 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       "WHERE acl.grantee = 0 AND acl.privilege_type = 'EXECUTE') AS public_execute " +
       "FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace " +
       "WHERE n.nspname = 'dr' AND p.proname = ANY($1::text[]) ORDER BY p.proname",
-      ['validate_finance_payment_allocation', 'validate_insurer_settlement_allocation', 'validate_installment_receipt_insert', 'validate_installment_payment_reversal_insert', 'validate_installment_ledger_links_deferred'],
+      ['validate_finance_payment_allocation', 'validate_insurer_settlement_allocation', 'validate_installment_receipt_insert', 'validate_installment_payment_reversal_insert', 'validate_installment_ledger_links_deferred', 'validate_installment_plan_schedule'],
     );
-    assert.equal(installmentFunctions.rowCount, 5);
+    assert.equal(installmentFunctions.rowCount, 6);
+    assert.equal(installmentObjects.rows[0].schedule_trigger_count, 2);
     for (const fn of installmentFunctions.rows) {
       assert.equal(fn.prosecdef, true, fn.proname + ' must execute with its restricted owner');
       assert.equal(fn.owner, 'dr_host_migrator', fn.proname + ' owner must be the migration role');
@@ -591,8 +595,16 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       "has_table_privilege('dr_host_runtime', 'dr.patient_installment_receipts', 'SELECT') AS receipt_read, " +
       "has_table_privilege('dr_host_runtime', 'dr.patient_installment_receipts', 'UPDATE') AS receipt_update, " +
       "has_table_privilege('dr_host_runtime', 'dr.patient_installment_receipts', 'DELETE') AS receipt_delete, " +
+      "has_table_privilege('dr_host_runtime', 'dr.patient_installment_payment_reversals', 'UPDATE') AS reversal_update, " +
+      "has_table_privilege('dr_host_runtime', 'dr.patient_installment_payment_reversals', 'DELETE') AS reversal_delete, " +
       "has_table_privilege('dr_host_runtime', 'dr.patient_installment_plan_events', 'UPDATE') AS event_update, " +
+      "has_table_privilege('dr_host_runtime', 'dr.patient_installment_plan_events', 'DELETE') AS event_delete, " +
+      "has_column_privilege('dr_host_runtime', 'dr.patient_installments', 'paid_amount_rial', 'UPDATE') AS installment_paid_update, " +
+      "has_column_privilege('dr_host_runtime', 'dr.patient_installments', 'amount_rial', 'UPDATE') AS installment_amount_update, " +
+      "has_column_privilege('dr_host_runtime', 'dr.patient_installments', 'due_date_jalali', 'UPDATE') AS installment_due_date_update, " +
+      "has_table_privilege('dr_host_runtime', 'dr.patient_installments', 'DELETE') AS installment_delete, " +
       "has_table_privilege('dr_host_runtime', 'dr.finance_ledger_entries', 'UPDATE') AS ledger_table_update, " +
+      "has_table_privilege('dr_host_runtime', 'dr.finance_ledger_entries', 'DELETE') AS ledger_table_delete, " +
       "has_column_privilege('dr_host_runtime', 'dr.finance_ledger_entries', 'amount_rial', 'UPDATE') AS ledger_amount_update, " +
       "has_column_privilege('dr_host_runtime', 'dr.finance_ledger_entries', 'entry_type', 'INSERT') AS ledger_entry_type_insert",
     );
@@ -603,8 +615,16 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     assert.equal(installmentPrivilege.receipt_read, true);
     assert.equal(installmentPrivilege.receipt_update, false);
     assert.equal(installmentPrivilege.receipt_delete, false);
+    assert.equal(installmentPrivilege.reversal_update, false);
+    assert.equal(installmentPrivilege.reversal_delete, false);
     assert.equal(installmentPrivilege.event_update, false);
+    assert.equal(installmentPrivilege.event_delete, false);
+    assert.equal(installmentPrivilege.installment_paid_update, true);
+    assert.equal(installmentPrivilege.installment_amount_update, false);
+    assert.equal(installmentPrivilege.installment_due_date_update, false);
+    assert.equal(installmentPrivilege.installment_delete, false);
     assert.equal(installmentPrivilege.ledger_table_update, false);
+    assert.equal(installmentPrivilege.ledger_table_delete, false);
     assert.equal(installmentPrivilege.ledger_amount_update, false);
     assert.equal(installmentPrivilege.ledger_entry_type_insert, true);
 
@@ -2421,6 +2441,58 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       assert.equal(createInstallmentPlan.installmentAmountRial, '6000');
       assert.equal(createInstallmentPlan.installmentCount, 3);
 
+      // Deferred PostgreSQL checks reject absent schedule rows and non-contiguous
+      // installment indexes even when raw SQL bypasses all Host command handlers.
+      const assertInvalidSchedule = async ({ planNumber, planId: invalidPlanId, indices }) => {
+        const connection = await runtimeIdentityPool.connect();
+        try {
+          await connection.query('BEGIN');
+          await connection.query('SAVEPOINT invalid_installment_schedule');
+          await connection.query(
+            'INSERT INTO dr.patient_installment_plans ' +
+            '(id, plan_number, patient_id, total_amount_rial, downpayment_amount_rial, installment_count, ' +
+            'first_due_date_jalali, first_due_date_gregorian, status, created_by_user_id, creator_label_snapshot, created_date_jalali) ' +
+            "VALUES ($1::uuid, $2::bigint, $3::uuid, 1000, 0, 2, '1405-02-20'::dr.jalali_date, '2026-05-10'::date, 'active', $4::uuid, 'Invalid schedule fixture', '1404-12-19'::dr.jalali_date)",
+            [invalidPlanId, planNumber, firstPatientId, firstRun.managerUserId],
+          );
+          for (const index of indices) {
+            await connection.query(
+              'INSERT INTO dr.patient_installments ' +
+              '(id, plan_id, installment_index, due_date_jalali, due_date_gregorian, amount_rial) ' +
+              'VALUES ($1::uuid, $2::uuid, $3, $4::dr.jalali_date, $5::date, 500)',
+              [randomUUID(), invalidPlanId, index, '1405-02-20', '2026-05-10'],
+            );
+          }
+          await assert.rejects(
+            () => connection.query('SET CONSTRAINTS ALL IMMEDIATE'),
+            (error) => error.code === '23514'
+              && /INSTALLMENT_PLAN_SCHEDULE_TOTAL_MISMATCH/.test(error.message),
+          );
+          await connection.query('ROLLBACK TO SAVEPOINT invalid_installment_schedule');
+          await connection.query('COMMIT');
+        } finally {
+          try { await connection.query('ROLLBACK'); } catch { /* transaction already ended */ }
+          connection.release();
+        }
+      };
+      const missingScheduleNumber = await runtimeIdentityPool.query(
+        "SELECT nextval('dr.patient_installment_plan_number_seq')::text AS value",
+      );
+      await assertInvalidSchedule({
+        planNumber: missingScheduleNumber.rows[0].value,
+        planId: randomUUID(),
+        indices: [],
+      });
+      const gappedScheduleNumber = await runtimeIdentityPool.query(
+        "SELECT nextval('dr.patient_installment_plan_number_seq')::text AS value",
+      );
+      await assertInvalidSchedule({
+        planNumber: gappedScheduleNumber.rows[0].value,
+        planId: randomUUID(),
+        indices: [2,3],
+      });
+
+
       // Runtime cannot commit a standalone installment payment ledger entry
       // unless its append-only receipt record is created in the same transaction.
       const orphanPaymentClient = await runtimeIdentityPool.connect();
@@ -2528,6 +2600,44 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       } finally {
         try { await invalidReceiptClient.query('ROLLBACK'); } catch { /* transaction already ended */ }
         invalidReceiptClient.release();
+      }
+
+      // Deferred ledger-link constraints reject a payment credit without its
+      // receipt record and a one-sided plan-transfer posting.
+      const orphanLedgerClient = await runtimeIdentityPool.connect();
+      try {
+        await orphanLedgerClient.query('BEGIN');
+        await orphanLedgerClient.query('SAVEPOINT orphan_installment_payment');
+        const orphanPaymentId = randomUUID();
+        await orphanLedgerClient.query(
+          'INSERT INTO dr.finance_ledger_entries ' +
+          '(id, patient_id, account_type, entry_type, direction, amount_rial, source_key, description_snapshot, created_by_user_id, payment_method) ' +
+          "VALUES ($1::uuid, $2::uuid, 'patient_installment_receivable', 'installment_payment', 'credit', 100, $3, 'Orphan payment fixture', $4::uuid, 'cash')",
+          [orphanPaymentId, firstPatientId, 'orphan-installment-payment:' + orphanPaymentId, firstRun.managerUserId],
+        );
+        await assert.rejects(
+          () => orphanLedgerClient.query('SET CONSTRAINTS ALL IMMEDIATE'),
+          (error) => error.code === '23514'
+            && /INSTALLMENT_PAYMENT_LEDGER_REQUIRES_RECEIPT/.test(error.message),
+        );
+        await orphanLedgerClient.query('ROLLBACK TO SAVEPOINT orphan_installment_payment');
+        await orphanLedgerClient.query('SAVEPOINT orphan_installment_transfer');
+        await orphanLedgerClient.query(
+          'INSERT INTO dr.finance_ledger_entries ' +
+          '(id, patient_id, account_type, entry_type, direction, amount_rial, source_key, description_snapshot, created_by_user_id) ' +
+          "VALUES ($1::uuid, $2::uuid, 'patient_receivable', 'installment_plan_transfer', 'credit', 100, $3, 'Orphan transfer fixture', $4::uuid)",
+          [randomUUID(), firstPatientId, 'orphan-installment-transfer:' + randomUUID(), firstRun.managerUserId],
+        );
+        await assert.rejects(
+          () => orphanLedgerClient.query('SET CONSTRAINTS ALL IMMEDIATE'),
+          (error) => error.code === '23514'
+            && /INSTALLMENT_TRANSFER_REQUIRES_MATCHING_LEDGER_ENTRY/.test(error.message),
+        );
+        await orphanLedgerClient.query('ROLLBACK TO SAVEPOINT orphan_installment_transfer');
+        await orphanLedgerClient.query('COMMIT');
+      } finally {
+        try { await orphanLedgerClient.query('ROLLBACK'); } catch { /* transaction already ended */ }
+        orphanLedgerClient.release();
       }
 
       const installmentPaymentOptions = await runtimeClient.query('installment.payment.record', {
@@ -2811,6 +2921,11 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         'VALUES ($1::uuid, $2, $3::uuid)',
         [accountantUserId, 'installment.register.view_all', firstRun.managerUserId],
       );
+      await pool.query(
+        'INSERT INTO dr.user_permission_grants (user_id, permission_id, granted_by_user_id) ' +
+        'VALUES ($1::uuid, $2, $3::uuid)',
+        [accountantUserId, 'installment.patient.view', firstRun.managerUserId],
+      );
       const accountantScopes = await pool.query(
         'SELECT ' +
         '(SELECT count(*) FROM dr.user_patient_scope_grants WHERE user_id=$1::uuid)::integer AS patient_scopes, ' +
@@ -2838,8 +2953,14 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       });
       assert.equal(accountantRegister.items.some((plan) => plan.planId === createInstallmentPlan.planId), true);
       assert.equal(accountantRegister.items.some((plan) => plan.planId === secondPlan.planId), true);
+      const accountantPatientPlan = await accountantClient.query('installment.patient.view', {
+        criteria: { patientId: firstPatientId },
+        page: { limit: 20 },
+      });
+      assert.equal(accountantPatientPlan.items.some((plan) =>
+        plan.planId === createInstallmentPlan.planId), true);
       await assert.rejects(
-        () => accountantClient.query('installment.patient.view', {
+        () => accountantClient.query('installment.payment.record', {
           criteria: { patientId: firstPatientId },
           page: { limit: 20 },
         }),

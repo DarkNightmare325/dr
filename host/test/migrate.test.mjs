@@ -117,7 +117,12 @@ test('loads the complete numbered migration directory in contiguous version orde
   assert.ok(loaded.at(-1).sql.includes('INSTALLMENT_RECEIPT_EXCEEDS_SCHEDULE_BALANCE'));
   assert.ok(loaded.at(-1).sql.includes('INSTALLMENT_REVERSAL_LEDGER_MISMATCH'));
   assert.ok(loaded.at(-1).sql.includes("charge_row.entry_type NOT IN ('treatment_charge','installment_plan_void_restore')"));
-  assert.equal((loaded.at(-1).sql.match(/SECURITY DEFINER/g) || []).length, 5);
+  assert.equal((loaded.at(-1).sql.match(/SECURITY DEFINER/g) || []).length, 6);
+  assert.ok(loaded.at(-1).sql.includes('patient_installment_plan_schedule_check'));
+  assert.ok(loaded.at(-1).sql.includes('patient_installment_schedule_rows_check'));
+  assert.ok(loaded.at(-1).sql.includes('INSTALLMENT_PLAN_SCHEDULE_TOTAL_MISMATCH'));
+  assert.ok(loaded.at(-1).sql.includes('actual_min_index IS DISTINCT FROM 1'));
+  assert.ok(loaded.at(-1).sql.includes('actual_max_index IS DISTINCT FROM expected_count'));
   assert.ok(loaded.at(-1).sql.includes('finance_ledger_installment_links'));
   assert.ok(loaded.at(-1).sql.includes('INSTALLMENT_PAYMENT_LEDGER_REQUIRES_RECEIPT'));
   assert.ok(loaded.at(-1).sql.includes('INSTALLMENT_TRANSFER_REQUIRES_MATCHING_LEDGER_ENTRY'));
