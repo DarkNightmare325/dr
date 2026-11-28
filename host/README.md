@@ -62,7 +62,7 @@ A remote Electron Client must be explicitly enabled and given the matching trust
 $env:DR_HOST_POC_ENABLED = '1'
 $env:DR_HOST_POC_ALLOW_REMOTE = '1'
 $env:DR_HOST_POC_URL = 'https://clinic-host.lan:48321'
-$env:DR_HOST_POC_TRUST_BUNDLE_FILE = 'C:\\ProgramData\\DR Clinic\\Host\\host-trust.json'
+$env:DR_HOST_POC_TRUST_BUNDLE_FILE = 'C:\ProgramData\DR Clinic\Host\host-trust.json'
 ```
 
 The hostname in the HTTPS URL must exactly match `serverName` in the imported trust bundle. Configure Windows Defender Firewall separately to allow the Host TCP port only from the clinic's trusted local subnet and only on Domain/Private profiles. Do not expose the Host port on Public networks. The current Windows service installer still hardcodes loopback and does not apply a LAN firewall rule, so these steps are not yet a supported service-based clinic rollout.
