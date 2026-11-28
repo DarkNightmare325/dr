@@ -3013,7 +3013,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         assert.equal(accountantRegister.items.some((plan) => plan.planId === createInstallmentPlan.planId), true);
         assert.equal(accountantRegister.items.some((plan) => plan.planId === secondPlan.planId), true);
         const accountantPatientPlan = await accountantClient.query('installment.patient.view', {
-          criteria: { patientId: firstPatientId },
+          criteria: { patientId: firstPatientId, includeVoided: true },
           page: { limit: 20 },
         });
         assert.equal(accountantPatientPlan.items.some((plan) =>
