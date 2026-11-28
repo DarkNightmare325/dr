@@ -105,34 +105,42 @@ test('loads the complete numbered migration directory in contiguous version orde
     patientDirectoryMigration.sql.trimEnd().endsWith('ON CONFLICT (counter_key) DO NOTHING;'),
     'patient file-number seed must be the final complete statement',
   );
-  assert.equal(loaded.at(-1)?.version, 72);
-  assert.equal(loaded.at(-1)?.name, '0072_runtime_clinic_timezone_read.sql');
-  assert.ok(loaded.at(-1).sql.includes(
+  const runtimeTimezoneMigration = loaded.at(-1);
+  assert.equal(runtimeTimezoneMigration?.version, 72);
+  assert.equal(runtimeTimezoneMigration?.name, '0072_runtime_clinic_timezone_read.sql');
+  assert.ok(runtimeTimezoneMigration.sql.includes(
     'GRANT SELECT (singleton, time_zone) ON TABLE dr.clinic_instance TO dr_host_runtime;',
   ));
-  assert.equal(loaded.at(-1).sql.includes('GRANT SELECT ON TABLE dr.clinic_instance TO dr_host_runtime;'), false);
-  assert.ok(loaded.at(-1).sql.includes('SECURITY DEFINER'));
-  assert.ok(loaded.at(-1).sql.includes('SET search_path = pg_catalog, dr'));
-  assert.ok(loaded.at(-1).sql.includes('REVOKE ALL ON FUNCTION dr.validate_finance_payment_allocation() FROM PUBLIC;'));
-  assert.ok(loaded.at(-1).sql.includes('REVOKE ALL ON FUNCTION dr.validate_insurer_settlement_allocation() FROM PUBLIC;'));
-  assert.ok(loaded.at(-1).sql.includes('patient_installment_one_downpayment_idx'));
-  assert.ok(loaded.at(-1).sql.includes('patient_installment_receipt_validate'));
-  assert.ok(loaded.at(-1).sql.includes('patient_installment_payment_reversal_validate'));
-  assert.ok(loaded.at(-1).sql.includes('INSTALLMENT_RECEIPT_EXCEEDS_SCHEDULE_BALANCE'));
-  assert.ok(loaded.at(-1).sql.includes('INSTALLMENT_REVERSAL_LEDGER_MISMATCH'));
-  assert.ok(loaded.at(-1).sql.includes("charge_row.entry_type NOT IN ('treatment_charge','installment_plan_void_restore')"));
-  assert.equal((loaded.at(-1).sql.match(/SECURITY DEFINER/g) || []).length, 6);
-  assert.ok(loaded.at(-1).sql.includes('patient_installment_plan_schedule_check'));
-  assert.ok(loaded.at(-1).sql.includes('patient_installment_schedule_rows_check'));
-  assert.ok(loaded.at(-1).sql.includes('INSTALLMENT_PLAN_SCHEDULE_TOTAL_MISMATCH'));
-  assert.ok(loaded.at(-1).sql.includes('actual_min_index IS DISTINCT FROM 1'));
-  assert.ok(loaded.at(-1).sql.includes('actual_max_index IS DISTINCT FROM expected_count'));
-  assert.ok(loaded.at(-1).sql.includes('finance_ledger_installment_links'));
-  assert.ok(loaded.at(-1).sql.includes('INSTALLMENT_PAYMENT_LEDGER_REQUIRES_RECEIPT'));
-  assert.ok(loaded.at(-1).sql.includes('INSTALLMENT_TRANSFER_REQUIRES_MATCHING_LEDGER_ENTRY'));
-  assert.ok(loaded.at(-1).sql.includes('FOR UPDATE;'));
-  assert.ok(loaded.at(-1).sql.includes("'installment_downpayment'"));
-  assert.ok(loaded.at(-1).sql.includes('AS BIGINT START WITH 1 MINVALUE 1'));
+  assert.equal(
+    runtimeTimezoneMigration.sql.includes('GRANT SELECT ON TABLE dr.clinic_instance TO dr_host_runtime;'),
+    false,
+  );
+
+  const installmentMigration = loaded.find((migration) => migration.version === 71);
+  assert.ok(installmentMigration);
+  assert.equal(installmentMigration.name, '0071_patient_installment_ledger.sql');
+  assert.ok(installmentMigration.sql.includes('SECURITY DEFINER'));
+  assert.ok(installmentMigration.sql.includes('SET search_path = pg_catalog, dr'));
+  assert.ok(installmentMigration.sql.includes('REVOKE ALL ON FUNCTION dr.validate_finance_payment_allocation() FROM PUBLIC;'));
+  assert.ok(installmentMigration.sql.includes('REVOKE ALL ON FUNCTION dr.validate_insurer_settlement_allocation() FROM PUBLIC;'));
+  assert.ok(installmentMigration.sql.includes('patient_installment_one_downpayment_idx'));
+  assert.ok(installmentMigration.sql.includes('patient_installment_receipt_validate'));
+  assert.ok(installmentMigration.sql.includes('patient_installment_payment_reversal_validate'));
+  assert.ok(installmentMigration.sql.includes('INSTALLMENT_RECEIPT_EXCEEDS_SCHEDULE_BALANCE'));
+  assert.ok(installmentMigration.sql.includes('INSTALLMENT_REVERSAL_LEDGER_MISMATCH'));
+  assert.ok(installmentMigration.sql.includes("charge_row.entry_type NOT IN ('treatment_charge','installment_plan_void_restore')"));
+  assert.equal((installmentMigration.sql.match(/SECURITY DEFINER/g) || []).length, 6);
+  assert.ok(installmentMigration.sql.includes('patient_installment_plan_schedule_check'));
+  assert.ok(installmentMigration.sql.includes('patient_installment_schedule_rows_check'));
+  assert.ok(installmentMigration.sql.includes('INSTALLMENT_PLAN_SCHEDULE_TOTAL_MISMATCH'));
+  assert.ok(installmentMigration.sql.includes('actual_min_index IS DISTINCT FROM 1'));
+  assert.ok(installmentMigration.sql.includes('actual_max_index IS DISTINCT FROM expected_count'));
+  assert.ok(installmentMigration.sql.includes('finance_ledger_installment_links'));
+  assert.ok(installmentMigration.sql.includes('INSTALLMENT_PAYMENT_LEDGER_REQUIRES_RECEIPT'));
+  assert.ok(installmentMigration.sql.includes('INSTALLMENT_TRANSFER_REQUIRES_MATCHING_LEDGER_ENTRY'));
+  assert.ok(installmentMigration.sql.includes('FOR UPDATE;'));
+  assert.ok(installmentMigration.sql.includes("'installment_downpayment'"));
+  assert.ok(installmentMigration.sql.includes('AS BIGINT START WITH 1 MINVALUE 1'));
   for (const migration of loaded) {
     assert.match(migration.checksum, /^[0-9a-f]{64}$/);
     assert.ok(migration.sql.trim().length > 0);
