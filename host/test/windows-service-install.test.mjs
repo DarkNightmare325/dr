@@ -210,4 +210,14 @@ test('Host service exit handler uses the event process and ignores stale child-p
   assert.equal(handler.includes('_hostProcess.ExitCode'), false);
   assert.ok(handler.includes('Ignoring exit event from a superseded Host child process.'));
   assert.ok(handler.indexOf('Object.ReferenceEquals') < handler.indexOf('Environment.Exit(1)'));
+
+  const sourceCheck = await read('scripts/check-host-service.ps1');
+  for (const marker of [
+    'Process exitedProcess = sender as Process;',
+    'Object.ReferenceEquals(exitedProcess, _hostProcess)',
+    'exitedProcess.ExitCode',
+    'Ignoring exit event from a superseded Host child process.'
+  ]) {
+    assert.ok(sourceCheck.includes(marker), `Windows source check must enforce: ${marker}`);
+  }
 });

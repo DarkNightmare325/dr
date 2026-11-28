@@ -28,7 +28,11 @@ $requiredWrapperMarkers = @(
   'start.EnvironmentVariables["WINDIR"] = windowsDirectory;',
   'EnvironmentVariableTarget.Process',
   'VerifyNodeCsprng(start);',
-  'NODE_CSPRNG_OK'
+  'NODE_CSPRNG_OK',
+  'Process exitedProcess = sender as Process;',
+  'Object.ReferenceEquals(exitedProcess, _hostProcess)',
+  'exitedProcess.ExitCode',
+  'Ignoring exit event from a superseded Host child process.'
 )
 foreach ($marker in $requiredWrapperMarkers) {
   if (-not $wrapperText.Contains($marker)) {
