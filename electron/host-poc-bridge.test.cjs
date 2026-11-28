@@ -220,6 +220,42 @@ test('Host POC permits a LAN Host only with explicit opt-in and pinned trust mat
   }
 });
 
+test('Host POC keeps a remote origin exact when Main supplies an expected Host URL', async () => {
+  const valid = makeBridge({
+    expectedHostUrl: 'https://clinic-host.lan:48321',
+    env: {
+      DR_HOST_POC_URL: 'https://clinic-host.lan:48321',
+      DR_HOST_POC_ALLOW_REMOTE: '1',
+    },
+  });
+  try {
+    assert.deepEqual(await valid.ipcMain.invoke('clinic-host-poc:status', trustedEvent), {
+      enabled: true,
+      configured: true,
+      authenticated: false,
+    });
+  } finally {
+    valid.bridge.dispose();
+  }
+
+  const mismatch = makeBridge({
+    expectedHostUrl: 'https://clinic-host.lan:48321',
+    env: {
+      DR_HOST_POC_URL: 'https://other-host.lan:48321',
+      DR_HOST_POC_ALLOW_REMOTE: '1',
+    },
+  });
+  try {
+    assert.deepEqual(await mismatch.ipcMain.invoke('clinic-host-poc:status', trustedEvent), {
+      enabled: true,
+      configured: false,
+      authenticated: false,
+    });
+  } finally {
+    mismatch.bridge.dispose();
+  }
+});
+
 test('Host POC passes an explicitly configured LAN origin to the pinned Client factory', async () => {
   let factoryOptions;
   const fakeClient = {
