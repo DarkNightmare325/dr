@@ -88,3 +88,28 @@ test('Host Preview installer supports enrollment on a new Windows profile withou
   assert.ok(installer.includes('No device private key was generated or imported by the installer.'));
   assert.ok(installer.includes('HOST_PREVIEW_DEVICE_IDENTITY_READY'));
 });
+
+test('single Host Preview installer bootstraps a fresh database and recovers a known Manager device without manual enrollment exchange', async () => {
+  const installer = await read('scripts/install-host-preview.ps1');
+  const identityStore = await read('src/security/identity-store.mjs');
+  const recoveryCli = await read('scripts/recover-manager-device.mjs');
+  const packageJson = JSON.parse(await read('package.json'));
+
+  assert.ok(installer.includes('npm run migrate'));
+  assert.ok(installer.includes('npm run bootstrap:poc'));
+  assert.ok(installer.includes('npm run recover:poc:device'));
+  assert.ok(installer.includes('HOST_PREVIEW_DEVICE_IDENTITY_READY'));
+  assert.equal(installer.includes('HOST_PREVIEW_ENROLLMENT_REQUIRED'), false);
+  assert.ok(identityStore.includes('registerManagerRecoveryDevice'));
+  assert.ok(identityStore.includes('MANAGER_CREDENTIALS_INVALID'));
+  assert.ok(recoveryCli.includes('Windows DPAPI'));
+  assert.equal(packageJson.scripts['recover:poc:device'], 'node --import ./src/load-env.mjs scripts/recover-manager-device.mjs');
+});
+
+test('bootstrap guard permits migration-seeded canonical permissions but still blocks pre-existing account/domain data', async () => {
+  const identityStore = await read('src/security/identity-store.mjs');
+  assert.ok(identityStore.includes('Migrations 0006+ seed the immutable permission catalogue'));
+  assert.ok(identityStore.includes('permissionCount < 1'));
+  assert.ok(identityStore.includes("key !== 'permission_count'"));
+  assert.ok(identityStore.includes('clinicState.some(([, count]) => count !== \'0\')'));
+});

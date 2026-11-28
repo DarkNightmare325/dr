@@ -1,0 +1,129 @@
+import { pathToFileURL } from 'node:url';
+import { hostname } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { createInterface } from 'node:readline/promises';
+import { StringDecoder } from 'node:string_decoder';
+import { loadConfig } from '../src/config.mjs';
+import { createPostgresPool } from '../src/postgres.mjs';
+import { createDeviceKeyPair } from '../src/security/identity-crypto.mjs';
+import {
+  defaultDeviceKeyFilePath,
+  removeDeviceKeyPairFile,
+  saveDeviceKeyPair,
+} from '../src/security/device-key-store.mjs';
+import { IdentityError, registerManagerRecoveryDevice } from '../src/security/identity-store.mjs';
+
+function readHidden(prompt) {
+  const input = process.stdin;
+  if (!input.isTTY || typeof input.setRawMode !== 'function') {
+    throw new Error('Run the Host Preview installer from an interactive Windows PowerShell terminal.');
+  }
+  return new Promise((resolve, reject) => {
+    const decoder = new StringDecoder('utf8');
+    let value = '';
+    let settled = false;
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      input.removeListener('data', onData);
+      try { input.setRawMode(false); } catch {}
+      input.pause();
+      process.stdout.write('\\n');
+      if (error) reject(error);
+      else resolve(value);
+    };
+    const onData = (chunk) => {
+      for (const byte of chunk) {
+        if (byte === 3) return finish(new Error('Device recovery cancelled.'));
+        if (byte === 13 || byte === 10) {
+          if (byte === 13) return finish();
+          continue;
+        }
+        if (byte === 8 || byte === 127) {
+          value = Array.from(value).slice(0, -1).join('');
+          continue;
+        }
+        if (byte >= 32) value += decoder.write(Buffer.from([byte]));
+      }
+    };
+    process.stdout.write(prompt);
+    input.setRawMode(true);
+    input.on('data', onData);
+    input.resume();
+  });
+}
+
+async function runManagerDeviceRecovery() {
+  const config = loadConfig();
+  if (config.postgres.user !== 'dr_host_migrator'
+    || !config.postgres.database.endsWith('_poc')
+    || config.postgres.database === 'dr_host_integration_poc') {
+    throw new Error('Manager device recovery is restricted to the persistent Host POC database and migration role.');
+  }
+
+  const keyFilePath = defaultDeviceKeyFilePath();
+  const { access } = await import('node:fs/promises');
+  try {
+    await access(keyFilePath);
+    throw new Error('A device identity already exists for this Windows user. It will not be overwritten.');
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
+
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  let username;
+  let deviceName;
+  try {
+    username = await rl.question('Existing Manager username: ');
+    const suggestedName = hostname().slice(0, 100) || 'Clinic Host PC';
+    deviceName = (await rl.question('This device name [' + suggestedName + ']: ')).trim() || suggestedName;
+  } finally {
+    rl.close();
+  }
+  const password = await readHidden('Existing Manager password (hidden): ');
+  if (!password || password.length < 12 || password.length > 1024) {
+    throw new Error('Manager password is empty or outside the supported length.');
+  }
+
+  const keyPair = createDeviceKeyPair();
+  const deviceId = randomUUID();
+  const saved = await saveDeviceKeyPair({
+    filePath: keyFilePath,
+    deviceId,
+    keyPair,
+  });
+  const pool = createPostgresPool(config.postgres);
+  try {
+    let result;
+    try {
+      result = await registerManagerRecoveryDevice(pool, {
+        username,
+        password,
+        deviceId,
+        deviceName,
+        publicKeyPem: saved.publicKeyPem,
+        privateKeyPem: keyPair.privateKeyPem,
+      });
+    } catch (error) {
+      if (error instanceof IdentityError) {
+        await removeDeviceKeyPairFile(keyFilePath);
+      }
+      throw error;
+    }
+    process.stdout.write('HOST_POC_MANAGER_DEVICE_RECOVERED\\n');
+    process.stdout.write(JSON.stringify({
+      managerUserId: result.managerUserId,
+      deviceId: result.deviceId,
+      deviceName: result.deviceName,
+      devicePublicKeyFingerprint: result.devicePublicKeyFingerprint,
+      protectedDeviceKeyFile: keyFilePath,
+    }, null, 2) + '\\n');
+    process.stdout.write('The private key remains protected by Windows DPAPI for this Windows user.\\n');
+  } finally {
+    await pool.end();
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await runManagerDeviceRecovery();
+}

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDeviceKeyPair } from '../src/security/identity-crypto.mjs';
+import { createDeviceKeyPair, hashPassword } from '../src/security/identity-crypto.mjs';
 import {
   authenticateUserSession,
   bootstrapFirstManager,
+  registerManagerRecoveryDevice,
   completeDeviceEnrollment,
   IdentityError,
   issueDeviceAuthenticationChallenge,
@@ -134,4 +135,139 @@ test('device revocation requires structured Manager/device identifiers', async (
     () => revokeDevice(noDatabase, { managerUserId: 'bad', deviceId: 'also-bad' }),
     (error) => error instanceof IdentityError && error.code === 'INVALID_INPUT',
   );
+});
+
+function createBootstrapMockPool({ stateOverrides = {}, manager = null } = {}) {
+  const calls = [];
+  const client = {
+    async query(sql, values = []) {
+      const normalized = sql.replace(/\\s+/g, ' ').trim();
+      calls.push({ sql: normalized, values });
+      if (normalized === 'BEGIN' || normalized === 'COMMIT' || normalized === 'ROLLBACK') {
+        return { rowCount: 0, rows: [] };
+      }
+      if (normalized.startsWith('SELECT current_database()')) {
+        return { rowCount: 1, rows: [{ database_name: 'dr_host_poc', role_name: 'dr_host_migrator' }] };
+      }
+      if (normalized.startsWith('SELECT active_manager_count, manager_state_version')) {
+        return { rowCount: 1, rows: [{ active_manager_count: '0', manager_state_version: '0' }] };
+      }
+      if (normalized.startsWith('SELECT user_id, password_hash, is_manager, is_active')) {
+        return manager ? { rowCount: 1, rows: [manager] } : { rowCount: 0, rows: [] };
+      }
+      if (normalized.startsWith('SELECT active_manager_count FROM dr.security_guard')) {
+        return { rowCount: 1, rows: [{ active_manager_count: '1' }] };
+      }
+      if (normalized.startsWith('SELECT device_id FROM dr.devices')) {
+        return { rowCount: 0, rows: [] };
+      }
+      if (normalized.startsWith('SELECT (SELECT count(*) FROM dr.clinic_instance)')) {
+        return {
+          rowCount: 1,
+          rows: [{
+            clinic_count: '0',
+            user_count: '0',
+            permission_count: '182',
+            grant_count: '0',
+            counter_count: '0',
+            audit_count: '0',
+            idempotency_count: '0',
+            device_count: '0',
+            enrollment_count: '0',
+            device_challenge_count: '0',
+            device_limit_count: '0',
+            user_limit_count: '0',
+            session_count: '0',
+            ...stateOverrides,
+          }],
+        };
+      }
+      return { rowCount: 1, rows: [] };
+    },
+    release() {},
+  };
+  return {
+    calls,
+    async connect() { return client; },
+  };
+}
+
+test('first Manager bootstrap accepts migration-seeded permissions but rejects pre-existing clinic state', async () => {
+  const keyPair = createDeviceKeyPair();
+  const common = {
+    username: 'owner',
+    displayName: 'Clinic Owner',
+    password: 'valid-password-123',
+    deviceName: 'Host PC',
+    deviceId: '00000000-0000-4000-8000-000000000010',
+    publicKeyPem: keyPair.publicKeyPem,
+    privateKeyPem: keyPair.privateKeyPem,
+  };
+  const cleanPool = createBootstrapMockPool();
+  const result = await bootstrapFirstManager(cleanPool, common);
+  assert.equal(result.username, 'owner');
+  assert.ok(cleanPool.calls.some((call) => call.sql.startsWith('INSERT INTO dr.clinic_instance')));
+  assert.ok(cleanPool.calls.some((call) => call.sql.startsWith('INSERT INTO dr.users')));
+  assert.ok(cleanPool.calls.some((call) => call.sql === 'COMMIT'));
+
+  const occupiedPool = createBootstrapMockPool({ stateOverrides: { user_count: '1' } });
+  await assert.rejects(
+    () => bootstrapFirstManager(occupiedPool, common),
+    (error) => error instanceof IdentityError && error.code === 'BOOTSTRAP_ALREADY_COMPLETED',
+  );
+  assert.equal(occupiedPool.calls.some((call) => call.sql.startsWith('INSERT INTO dr.clinic_instance')), false);
+  assert.ok(occupiedPool.calls.some((call) => call.sql === 'ROLLBACK'));
+});
+
+test('Manager device recovery enrolls the local device only after active Manager password verification', async () => {
+  const password = 'existing-manager-password';
+  const passwordHash = await hashPassword(password);
+  const pool = createBootstrapMockPool({
+    manager: {
+      user_id: '00000000-0000-4000-8000-000000000020',
+      password_hash: passwordHash,
+      is_manager: true,
+      is_active: true,
+    },
+  });
+  const keyPair = createDeviceKeyPair();
+  const result = await registerManagerRecoveryDevice(pool, {
+    username: 'OWNER',
+    password,
+    deviceId: '00000000-0000-4000-8000-000000000021',
+    deviceName: 'Clinic PC',
+    publicKeyPem: keyPair.publicKeyPem,
+    privateKeyPem: keyPair.privateKeyPem,
+  });
+  assert.equal(result.deviceName, 'Clinic PC');
+  assert.ok(pool.calls.some((call) => call.sql.startsWith('INSERT INTO dr.device_enrollment_challenges')));
+  assert.ok(pool.calls.some((call) => call.sql.startsWith('INSERT INTO dr.devices')));
+  assert.ok(pool.calls.some((call) => call.sql.includes('host.bootstrap.manager_device_recovery')));
+  assert.ok(pool.calls.some((call) => call.sql === 'COMMIT'));
+});
+
+test('Manager device recovery rejects a wrong password without inserting a device', async () => {
+  const passwordHash = await hashPassword('the-correct-manager-password');
+  const pool = createBootstrapMockPool({
+    manager: {
+      user_id: '00000000-0000-4000-8000-000000000020',
+      password_hash: passwordHash,
+      is_manager: true,
+      is_active: true,
+    },
+  });
+  const keyPair = createDeviceKeyPair();
+  await assert.rejects(
+    () => registerManagerRecoveryDevice(pool, {
+      username: 'owner',
+      password: 'wrong-manager-password',
+      deviceId: '00000000-0000-4000-8000-000000000021',
+      deviceName: 'Clinic PC',
+      publicKeyPem: keyPair.publicKeyPem,
+      privateKeyPem: keyPair.privateKeyPem,
+    }),
+    (error) => error instanceof IdentityError && error.code === 'MANAGER_CREDENTIALS_INVALID',
+  );
+  assert.equal(pool.calls.some((call) => call.sql.startsWith('INSERT INTO dr.devices')), false);
+  assert.ok(pool.calls.some((call) => call.sql === 'ROLLBACK'));
 });

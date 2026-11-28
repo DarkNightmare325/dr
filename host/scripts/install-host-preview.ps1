@@ -142,29 +142,38 @@ try {
   }
 
   Write-Host ''
-  Write-Host '[3/6] بررسی حساب مدیر و کلید امن همین کاربر ویندوز'
-  $enrollmentRequired = $false
+  Write-Host '[3/6] راه‌اندازی مدیر و هویت امن دستگاه'
   if ($state.bootstrapRequired) {
-    Write-Host 'دیتابیس خالی است؛ ساخت اولین مدیر و اعتماد به این دستگاه انجام می‌شود.'
+    Write-Host 'دیتابیس POC هنوز مدیر ندارد؛ مدیر اولیه و کلید امن این دستگاه در همین فرایند ساخته می‌شوند.'
     Push-Location $hostDirectory
     try {
       & npm run bootstrap:poc
-      Assert-ExitCode 'ساخت مدیر اولیه'
+      Assert-ExitCode 'ساخت مدیر اولیه و ثبت اولین دستگاه'
     }
     finally {
       Pop-Location
     }
-    if (-not (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf)) {
-      throw 'Bootstrap completed without creating the DPAPI-protected device identity.'
+  }
+  elseif ($state.managerReady -and -not (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf)) {
+    Write-Host 'مدیر فعال از قبل وجود دارد؛ برای ثبت امن این پروفایل، رمز همان مدیر تأیید می‌شود.'
+    Push-Location $hostDirectory
+    try {
+      & npm run recover:poc:device
+      Assert-ExitCode 'تأیید مدیر و ثبت امن دستگاه'
+    }
+    finally {
+      Pop-Location
     }
   }
-  elseif (-not (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf)) {
-    $enrollmentRequired = $true
-    Write-Host 'دیتابیس از قبل مدیر فعال دارد، اما این پروفایل ویندوز کلید دستگاه ندارد.'
-    Write-Host 'رابط Preview در حالت ثبت دستگاه نصب می‌شود؛ ساخت کلید خصوصی فقط از داخل همین دستگاه و تکمیل ثبت با تأیید یک مدیرِ دستگاهِ مورداعتماد انجام خواهد شد.'
+  elseif ($state.managerReady -and (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf)) {
+    Write-Host 'مدیر و کلید محافظت‌شدهٔ همین دستگاه موجود هستند؛ از همان‌ها استفاده می‌شود.'
   }
   else {
-    Write-Host 'مدیر قبلی و کلید محافظت‌شدهٔ همین دستگاه موجود است.'
+    throw 'Host database state is not eligible for automatic first-run setup or Manager device recovery.'
+  }
+
+  if (-not (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf)) {
+    throw 'راه‌اندازی نتوانست کلید DPAPI همین دستگاه را ایجاد یا بازیابی کند؛ نصب رابط ادامه پیدا نمی‌کند.'
   }
 
   Write-Host ''
@@ -211,8 +220,8 @@ try {
   else {
     Copy-Item -LiteralPath $programDataTrust -Destination $userTrust
   }
-  if (-not (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf) -and -not $enrollmentRequired) {
-    throw 'کلید دستگاه DPAPI بعد از bootstrap پیدا نشد.'
+  if (-not (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf)) {
+    throw 'کلید دستگاه DPAPI بعد از راه‌اندازی اولیه یا بازیابی مدیر پیدا نشد.'
   }
   if (-not (Test-Path -LiteralPath $runtimeNode -PathType Leaf)) {
     throw "Node runtime سرویس پیدا نشد: $runtimeNode"
@@ -238,15 +247,8 @@ try {
   Write-Host 'HOST_PREVIEW_INSTALLED'
   Write-Host "Database: $DatabaseName (persistent POC; no schema reset was performed)"
   Write-Host 'Host URL: https://127.0.0.1:48321 (loopback only)'
-  if ($enrollmentRequired -and -not (Test-Path -LiteralPath $deviceIdentityPath -PathType Leaf)) {
-    Write-Host 'HOST_PREVIEW_ENROLLMENT_REQUIRED'
-    Write-Host 'No device private key was generated or imported by the installer.'
-    Write-Host 'Complete the public enrollment-request and Manager-approved challenge flow in Host Preview.'
-  }
-  else {
-    Write-Host 'HOST_PREVIEW_DEVICE_IDENTITY_READY'
-    Write-Host 'Device private key: Windows DPAPI CurrentUser'
-  }
+  Write-Host 'HOST_PREVIEW_DEVICE_IDENTITY_READY'
+  Write-Host 'Device private key: Windows DPAPI CurrentUser'
   Write-Host 'Host TLS private key and service config: Windows DPAPI LocalMachine'
   Write-Host 'The existing SQLite application and database were not changed.'
   Write-Host 'This preview supports Manager login, patient directory search/create, appointment scheduling and Manager-controlled weekly workday/date-exception policy.'

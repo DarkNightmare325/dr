@@ -196,12 +196,19 @@ export async function bootstrapFirstManager(pool, input) {
       '(SELECT count(*) FROM dr.user_sessions) AS session_count',
     );
     const state = existing.rows[0];
+    // Migrations 0006+ seed the immutable permission catalogue before first-run
+    // bootstrap. Those canonical reference rows are expected baseline data,
+    // not evidence that a clinic or user has already been initialized.
+    const permissionCount = Number(state.permission_count);
+    const clinicState = Object.entries(state)
+      .filter(([key]) => key !== 'permission_count');
     if (
-      Object.values(state).some((count) => count !== '0')
+      !Number.isSafeInteger(permissionCount) || permissionCount < 1
+      || clinicState.some(([, count]) => count !== '0')
       || guard.rows[0].active_manager_count !== '0'
       || guard.rows[0].manager_state_version !== '0'
     ) {
-      throw new IdentityError('BOOTSTRAP_ALREADY_COMPLETED', 'First-run bootstrap is available only for a completely empty clinic database.');
+      throw new IdentityError('BOOTSTRAP_ALREADY_COMPLETED', 'First-run bootstrap is available only before any clinic identity, account, device or operational data exists.');
     }
 
     await client.query(
@@ -252,6 +259,113 @@ export async function bootstrapFirstManager(pool, input) {
       username,
       deviceId,
       deviceName,
+      devicePublicKeyFingerprint: fingerprintValue,
+    });
+  });
+}
+
+
+/**
+ * Locally re-enroll this Windows profile when the Host database already has
+ * an active Manager but this profile has no DPAPI device key. The installer
+ * must prove the existing Manager password through the dedicated Migrator
+ * connection; the private key is generated and retained by the local CLI.
+ * This is a recovery/bootstrap operation, not a Runtime API or permission
+ * bypass available to an ordinary application account.
+ */
+export async function registerManagerRecoveryDevice(pool, input) {
+  const username = normalizeUsername(input?.username);
+  const password = validateBootstrapPassword(input?.password);
+  const deviceId = requireUuid(input?.deviceId, 'deviceId');
+  const deviceName = normalizeDeviceName(input?.deviceName);
+  const publicKeyPem = input?.publicKeyPem;
+  const privateKeyPem = input?.privateKeyPem;
+  const fingerprint = inspectEd25519PublicKey(publicKeyPem);
+  const recoveryToken = createOpaqueToken();
+  let proof;
+  try {
+    proof = signDeviceChallenge(privateKeyPem, recoveryToken);
+  } catch {
+    throw new IdentityError('INVALID_DEVICE_KEY', 'The supplied device private key is invalid.');
+  }
+  if (!verifyDeviceChallenge(publicKeyPem, recoveryToken, proof)) {
+    throw new IdentityError('INVALID_DEVICE_KEY', 'The supplied device public and private keys do not match.');
+  }
+
+  return inTransaction(pool, async (client) => {
+    const dbIdentity = await client.query(
+      'SELECT current_database() AS database_name, current_user AS role_name',
+    );
+    if (!/(?:_poc|_test)$/.test(dbIdentity.rows[0].database_name)
+      || dbIdentity.rows[0].database_name === 'dr_host_integration_poc'
+      || dbIdentity.rows[0].role_name !== 'dr_host_migrator') {
+      throw new IdentityError('BOOTSTRAP_ENVIRONMENT_REJECTED', 'Manager device recovery requires the persistent disposable POC database and migration role.');
+    }
+
+    const selected = await client.query(
+      'SELECT user_id, password_hash, is_manager, is_active FROM dr.users ' +
+      'WHERE username_normalized = $1 FOR UPDATE',
+      [username],
+    );
+    const manager = selected.rows[0];
+    const supportedHash = typeof manager?.password_hash === 'string'
+      && /^scrypt\\$1\\$32768\\$8\\$1\\$[A-Za-z0-9_-]{22}\\$[A-Za-z0-9_-]{86}$/.test(manager.password_hash);
+    const passwordMatches = await verifyPassword(
+      password,
+      supportedHash ? manager.password_hash : await DUMMY_LOGIN_HASH_PROMISE,
+    );
+    if (!manager || !manager.is_manager || !manager.is_active || !supportedHash || !passwordMatches) {
+      throw new IdentityError('MANAGER_CREDENTIALS_INVALID', 'The existing active Manager credentials could not be verified.');
+    }
+
+    const guard = await client.query(
+      'SELECT active_manager_count FROM dr.security_guard WHERE singleton = TRUE FOR UPDATE',
+    );
+    if (guard.rowCount !== 1 || Number(guard.rows[0].active_manager_count) < 1) {
+      throw new IdentityError('BOOTSTRAP_STATE_INVALID', 'No active Manager is available for device recovery.');
+    }
+    const duplicate = await client.query(
+      'SELECT device_id FROM dr.devices WHERE device_public_key_fingerprint = $1 FOR UPDATE',
+      [fingerprint],
+    );
+    if (duplicate.rowCount > 0) {
+      throw new IdentityError('DEVICE_KEY_ALREADY_REGISTERED', 'This device key is already registered.');
+    }
+
+    const challengeId = randomUUID();
+    const requestId = randomUUID();
+    const fingerprintValue = fingerprint;
+    await client.query(
+      'INSERT INTO dr.device_enrollment_challenges ' +
+      '(challenge_id, challenge_token_hash, device_name, device_public_key_pem, ' +
+      'device_public_key_fingerprint, approved_by_user_id, expires_at) ' +
+      'VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp() + ($7 * INTERVAL \'1 second\'))',
+      [challengeId, hashOpaqueToken(recoveryToken), deviceName, publicKeyPem, fingerprintValue, manager.user_id, ENROLLMENT_TTL_SECONDS],
+    );
+    await client.query(
+      'INSERT INTO dr.devices ' +
+      '(device_id, device_name, device_public_key_pem, device_public_key_fingerprint, ' +
+      'status, enrollment_challenge_id, enrolled_by_user_id) ' +
+      'VALUES ($1, $2, $3, $4, \'active\', $5, $6)',
+      [deviceId, deviceName, publicKeyPem, fingerprintValue, challengeId, manager.user_id],
+    );
+    await client.query(
+      'UPDATE dr.device_enrollment_challenges SET consumed_at = clock_timestamp() WHERE challenge_id = $1',
+      [challengeId],
+    );
+    await client.query(
+      'INSERT INTO dr.audit_events ' +
+      '(event_id, actor_user_id, command_id, entity_type, entity_id, request_id, details) ' +
+      'VALUES ($1, $2, \'host.bootstrap.manager_device_recovery\', \'device\', $3, $4, $5::jsonb)',
+      [randomUUID(), manager.user_id, deviceId, requestId, JSON.stringify({
+        deviceName, publicKeyFingerprint: fingerprintValue, recovery: true,
+      })],
+    );
+
+    return Object.freeze({
+      deviceId,
+      deviceName,
+      managerUserId: manager.user_id,
       devicePublicKeyFingerprint: fingerprintValue,
     });
   });

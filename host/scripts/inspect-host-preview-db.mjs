@@ -1,6 +1,7 @@
 import { pathToFileURL } from 'node:url';
 import { loadConfig } from '../src/config.mjs';
 import { createPostgresPool } from '../src/postgres.mjs';
+import { loadMigrations } from '../src/migrate.mjs';
 
 export async function inspectHostPreviewDatabase() {
   const config = loadConfig();
@@ -12,29 +13,39 @@ export async function inspectHostPreviewDatabase() {
     throw new Error('Host Preview may target only a persistent disposable database ending in _poc.');
   }
 
+  const migrations = await loadMigrations();
+  const latestMigration = migrations.at(-1);
+  if (!latestMigration) throw new Error('No Host migrations are available.');
+
   const pool = createPostgresPool(config.postgres);
   try {
     const result = await pool.query(
       'SELECT current_database() AS database_name, current_user AS database_role, ' +
-      '(SELECT count(*)::integer FROM dr_meta.dr_schema_migrations WHERE version = 10) AS migration_10_applied, ' +
+      '(SELECT count(*)::integer FROM dr_meta.dr_schema_migrations WHERE version = $1) AS latest_migration_applied, ' +
       '(SELECT count(*)::integer FROM dr.clinic_instance) AS clinic_count, ' +
       '(SELECT count(*)::integer FROM dr.users) AS user_count, ' +
       '(SELECT count(*)::integer FROM dr.users WHERE is_manager = TRUE AND is_active = TRUE) AS active_manager_count',
+      [latestMigration.version],
     );
     const state = result.rows[0];
     if (state.database_name !== config.postgres.database || state.database_role !== 'dr_host_migrator') {
       throw new Error('Host Preview database identity differs from the configured target.');
     }
-    if (state.migration_10_applied !== 1) {
-      throw new Error('Migration 0010 is not applied; do not bootstrap before all required migrations are present.');
+    if (state.latest_migration_applied !== 1) {
+      throw new Error('The latest Host migration (' + latestMigration.name + ') is not applied; automatic setup refused.');
     }
     if (state.clinic_count === 0 && state.user_count === 0 && state.active_manager_count === 0) {
-      return { ...state, bootstrapRequired: true };
+      return { ...state, bootstrapRequired: true, managerReady: false };
     }
     if (state.clinic_count === 1 && state.user_count >= 1 && state.active_manager_count >= 1) {
-      return { ...state, bootstrapRequired: false };
+      return { ...state, bootstrapRequired: false, managerReady: true };
     }
-    throw new Error('The POC database is partially initialized or violates the expected bootstrap state. Automatic setup stopped.');
+    throw new Error(
+      'Host database bootstrap state is inconsistent (clinic rows: ' + state.clinic_count
+      + ', user rows: ' + state.user_count
+      + ', active Managers: ' + state.active_manager_count
+      + '). No clinic data was changed; automatic setup stopped to preserve the database.',
+    );
   } finally {
     await pool.end();
   }
