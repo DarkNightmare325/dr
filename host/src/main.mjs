@@ -8,7 +8,10 @@ import { backfillDualCalendarDates } from './calendar/dual-date-backfill.mjs';
 const config = loadConfig();
 // Production Host startup is HTTPS-only: missing, expired or damaged TLS identity
 // prevents the server from listening rather than falling back to plain HTTP.
-const tlsIdentity = await loadHostTlsIdentity({ filePath: config.host.tlsIdentityFile });
+const tlsIdentity = await loadHostTlsIdentity({
+  filePath: config.host.tlsIdentityFile,
+  expectedServerName: config.host.serverName,
+});
 const pool = createPostgresPool(config.postgres);
 pool.on('error', (error) => {
   process.stderr.write(`[host] PostgreSQL pool error: ${error.code || 'UNKNOWN'}\n`);
