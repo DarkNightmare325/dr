@@ -10,11 +10,45 @@ WITH insurer_settlement_business_dates AS (
     ORDER BY r.created_at_utc DESC, r.id DESC
     LIMIT 1
   ) reconciled ON TRUE
+), appointment_totals AS (
+  SELECT
+    COUNT(*)::bigint AS total_count,
+    COUNT(*) FILTER (WHERE status = 'scheduled')::bigint AS scheduled_count,
+    COUNT(*) FILTER (WHERE status = 'confirmed')::bigint AS confirmed_count,
+    COUNT(*) FILTER (WHERE status = 'arrived')::bigint AS arrived_count,
+    COUNT(*) FILTER (WHERE status = 'completed')::bigint AS completed_count,
+    COUNT(*) FILTER (WHERE status = 'cancelled')::bigint AS cancelled_count,
+    COUNT(*) FILTER (WHERE status = 'no_show')::bigint AS no_show_count
+  FROM dr.appointments
+  WHERE appointment_date_jalali = $1::dr.jalali_date AND archived_at_utc IS NULL
 )
 SELECT 'appointment_count'::text AS total_code, NULL::bigint AS amount_rial,
-  COUNT(*)::bigint AS record_count, NULL::numeric(24,3) AS quantity_value
-FROM dr.appointments
-WHERE appointment_date_jalali = $1::dr.jalali_date AND archived_at_utc IS NULL
+  total_count AS record_count, NULL::numeric(24,3) AS quantity_value
+FROM appointment_totals
+
+UNION ALL
+SELECT 'appointment_scheduled_count', NULL::bigint, scheduled_count, NULL::numeric(24,3)
+FROM appointment_totals
+
+UNION ALL
+SELECT 'appointment_confirmed_count', NULL::bigint, confirmed_count, NULL::numeric(24,3)
+FROM appointment_totals
+
+UNION ALL
+SELECT 'appointment_arrived_count', NULL::bigint, arrived_count, NULL::numeric(24,3)
+FROM appointment_totals
+
+UNION ALL
+SELECT 'appointment_completed_count', NULL::bigint, completed_count, NULL::numeric(24,3)
+FROM appointment_totals
+
+UNION ALL
+SELECT 'appointment_cancelled_count', NULL::bigint, cancelled_count, NULL::numeric(24,3)
+FROM appointment_totals
+
+UNION ALL
+SELECT 'appointment_no_show_count', NULL::bigint, no_show_count, NULL::numeric(24,3)
+FROM appointment_totals
 
 UNION ALL
 SELECT 'performed_treatment_count', NULL::bigint, COUNT(*)::bigint, NULL::numeric(24,3)

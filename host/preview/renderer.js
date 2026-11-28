@@ -139,7 +139,13 @@ async function refreshStatus() {
 
 
 const WORKDAY_TOTAL_LABELS = Object.freeze({
-  appointment_count: 'تعداد نوبت‌های ثبت‌شده',
+  appointment_count: 'کل نوبت‌های ثبت‌شده',
+  appointment_scheduled_count: 'نوبت‌های در انتظار',
+  appointment_confirmed_count: 'نوبت‌های تأییدشده',
+  appointment_arrived_count: 'نوبت‌های مراجعه‌کرده',
+  appointment_completed_count: 'نوبت‌های تکمیل‌شده',
+  appointment_cancelled_count: 'نوبت‌های لغوشده',
+  appointment_no_show_count: 'عدم مراجعه',
   performed_treatment_count: 'تعداد درمان‌های انجام‌شده',
   performed_treatment_without_financial_snapshot_count: 'درمان انجام‌شده بدون ثبت مالی',
   treatment_gross_amount_rial: 'مبلغ ناخالص درمان‌ها (ریال)',

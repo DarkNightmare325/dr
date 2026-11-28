@@ -98,6 +98,9 @@ test('closing creates a versioned database-derived snapshot and changes the stat
   assert.equal(result.totals[1].amountRial, '2500000');
   assert.equal(result.totals[2].quantity, '1.250');
   const snapshotQuery = calls.find((call) => call.statement.includes('FROM dr.appointments') && call.statement.includes('inventory_correction_out_quantity'));
+  for (const statusTotal of ['appointment_scheduled_count','appointment_confirmed_count','appointment_arrived_count','appointment_completed_count','appointment_cancelled_count','appointment_no_show_count']) {
+    assert.ok(snapshotQuery.statement.includes(statusTotal), statusTotal + ' must be part of the daily snapshot');
+  }
   assert.match(snapshotQuery.statement, /dr\.finance_ledger_entries/);
   assert.match(snapshotQuery.statement, /dr\.insurer_settlements/);
   assert.match(snapshotQuery.statement, /dr\.insurer_settlement_date_reconciliations/);

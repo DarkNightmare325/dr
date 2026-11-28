@@ -345,3 +345,8 @@ The daily close derives insurer receipt business dates from the latest append-on
 ### Live daily-close preview — 2026-11-28
 
 The Manager date query now returns a read-only live aggregate preview for any open or not-yet-initialized date. The close command and preview use the exact same shared SQL module and serializer, including latest insurer date reconciliations, unattributed legacy insurer settlements and performed treatments missing financial snapshots. Closed dates display their persisted snapshot instead of a live preview; reopened dates display both the immutable last snapshot and the current live preview. The Host Preview UI renders the preview before the Manager confirms closing. No source ledger rows are exposed.
+
+
+### Appointment outcome breakdown in daily close preview — 2026-11-28
+
+The shared daily snapshot now reports total appointments and the six stored statuses (scheduled, confirmed, arrived, completed, cancelled and no-show). These counts are derived in one filtered aggregate over non-archived appointments and are included identically in preview and persisted close snapshots.
