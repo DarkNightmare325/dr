@@ -100,6 +100,10 @@ test('closing creates a versioned database-derived snapshot and changes the stat
   const snapshotQuery = calls.find((call) => call.statement.includes('FROM dr.appointments') && call.statement.includes('inventory_correction_out_quantity'));
   assert.match(snapshotQuery.statement, /dr\.finance_ledger_entries/);
   assert.match(snapshotQuery.statement, /dr\.insurer_settlements/);
+  assert.match(snapshotQuery.statement, /dr\.insurer_settlement_date_reconciliations/);
+  assert.match(snapshotQuery.statement, /COALESCE\(reconciled\.payment_date_jalali, st\.payment_date_jalali\)/);
+  assert.match(snapshotQuery.statement, /unassigned_legacy_insurer_settlement_count/);
+  assert.match(snapshotQuery.statement, /performed_treatment_without_financial_snapshot_count/);
   assert.match(snapshotQuery.statement, /dr\.expenses/);
   assert.match(snapshotQuery.statement, /dr\.inventory_movements/);
   const write = calls.find((call) => call.statement.includes('INSERT INTO dr.workday_close_totals'));

@@ -134,6 +134,18 @@ export async function assertWorkdaysOpen(client, { clock = () => new Date(), dat
 }
 
 const CLOSE_SNAPSHOT_SQL = `
+WITH insurer_settlement_business_dates AS (
+  SELECT st.id, st.amount_rial, st.payment_method,
+    COALESCE(reconciled.payment_date_jalali, st.payment_date_jalali) AS payment_date_jalali
+  FROM dr.insurer_settlements st
+  LEFT JOIN LATERAL (
+    SELECT r.payment_date_jalali
+    FROM dr.insurer_settlement_date_reconciliations r
+    WHERE r.settlement_id = st.id
+    ORDER BY r.created_at_utc DESC, r.id DESC
+    LIMIT 1
+  ) reconciled ON TRUE
+)
 SELECT 'appointment_count'::text AS total_code, NULL::bigint AS amount_rial,
   COUNT(*)::bigint AS record_count, NULL::numeric(24,3) AS quantity_value
 FROM dr.appointments
@@ -143,6 +155,12 @@ UNION ALL
 SELECT 'performed_treatment_count', NULL::bigint, COUNT(*)::bigint, NULL::numeric(24,3)
 FROM dr.treatment_events
 WHERE service_date_jalali = $1::dr.jalali_date AND status = 'performed'
+
+UNION ALL
+SELECT 'performed_treatment_without_financial_snapshot_count', NULL::bigint, COUNT(*)::bigint, NULL::numeric(24,3)
+FROM dr.treatment_events t
+WHERE t.service_date_jalali = $1::dr.jalali_date AND t.status = 'performed'
+  AND NOT EXISTS (SELECT 1 FROM dr.treatment_financial_snapshots fs WHERE fs.treatment_id = t.id)
 
 UNION ALL
 SELECT 'treatment_gross_amount_rial', COALESCE(SUM(fs.gross_amount_rial),0)::bigint,
@@ -208,38 +226,49 @@ WHERE e.entry_type = 'patient_payment'
 
 UNION ALL
 SELECT 'insurer_receipt_count', NULL::bigint, COUNT(*)::bigint, NULL::numeric(24,3)
-FROM dr.insurer_settlements
+FROM insurer_settlement_business_dates
 WHERE payment_date_jalali = $1::dr.jalali_date
 
 UNION ALL
 SELECT 'insurer_receipt_amount_rial', COALESCE(SUM(amount_rial),0)::bigint,
   COUNT(*)::bigint, NULL::numeric(24,3)
-FROM dr.insurer_settlements
+FROM insurer_settlement_business_dates
 WHERE payment_date_jalali = $1::dr.jalali_date
 
 UNION ALL
 SELECT 'insurer_receipt_cash_rial', COALESCE(SUM(amount_rial) FILTER (WHERE payment_method = 'cash'),0)::bigint,
   COUNT(*) FILTER (WHERE payment_method = 'cash')::bigint, NULL::numeric(24,3)
-FROM dr.insurer_settlements
+FROM insurer_settlement_business_dates
 WHERE payment_date_jalali = $1::dr.jalali_date
 
 UNION ALL
 SELECT 'insurer_receipt_card_rial', COALESCE(SUM(amount_rial) FILTER (WHERE payment_method = 'card'),0)::bigint,
   COUNT(*) FILTER (WHERE payment_method = 'card')::bigint, NULL::numeric(24,3)
-FROM dr.insurer_settlements
+FROM insurer_settlement_business_dates
 WHERE payment_date_jalali = $1::dr.jalali_date
 
 UNION ALL
 SELECT 'insurer_receipt_transfer_rial', COALESCE(SUM(amount_rial) FILTER (WHERE payment_method = 'transfer'),0)::bigint,
   COUNT(*) FILTER (WHERE payment_method = 'transfer')::bigint, NULL::numeric(24,3)
-FROM dr.insurer_settlements
+FROM insurer_settlement_business_dates
 WHERE payment_date_jalali = $1::dr.jalali_date
 
 UNION ALL
 SELECT 'insurer_receipt_other_rial', COALESCE(SUM(amount_rial) FILTER (WHERE payment_method = 'other'),0)::bigint,
   COUNT(*) FILTER (WHERE payment_method = 'other')::bigint, NULL::numeric(24,3)
-FROM dr.insurer_settlements
+FROM insurer_settlement_business_dates
 WHERE payment_date_jalali = $1::dr.jalali_date
+
+UNION ALL
+SELECT 'unassigned_legacy_insurer_settlement_count', NULL::bigint, COUNT(*)::bigint, NULL::numeric(24,3)
+FROM insurer_settlement_business_dates
+WHERE payment_date_jalali IS NULL
+
+UNION ALL
+SELECT 'unassigned_legacy_insurer_settlement_amount_rial', COALESCE(SUM(amount_rial),0)::bigint,
+  COUNT(*)::bigint, NULL::numeric(24,3)
+FROM insurer_settlement_business_dates
+WHERE payment_date_jalali IS NULL
 
 UNION ALL
 SELECT 'expense_count', NULL::bigint, COUNT(*)::bigint, NULL::numeric(24,3)

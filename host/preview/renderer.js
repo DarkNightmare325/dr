@@ -141,6 +141,7 @@ async function refreshStatus() {
 const WORKDAY_TOTAL_LABELS = Object.freeze({
   appointment_count: 'تعداد نوبت‌های ثبت‌شده',
   performed_treatment_count: 'تعداد درمان‌های انجام‌شده',
+  performed_treatment_without_financial_snapshot_count: 'درمان انجام‌شده بدون ثبت مالی',
   treatment_gross_amount_rial: 'مبلغ ناخالص درمان‌ها (ریال)',
   treatment_patient_share_rial: 'سهم بیماران (ریال)',
   treatment_insurer_share_rial: 'سهم بیمه (ریال)',
@@ -156,6 +157,8 @@ const WORKDAY_TOTAL_LABELS = Object.freeze({
   insurer_receipt_card_rial: 'تسویه کارت‌خوان بیمه (ریال)',
   insurer_receipt_transfer_rial: 'تسویه انتقالی بیمه (ریال)',
   insurer_receipt_other_rial: 'سایر تسویه‌های بیمه (ریال)',
+  unassigned_legacy_insurer_settlement_count: 'تسویه‌های قدیمی بیمه بدون تاریخ (سراسری)',
+  unassigned_legacy_insurer_settlement_amount_rial: 'مبلغ تسویه‌های قدیمی بدون تاریخ (ریال، سراسری)',
   expense_count: 'تعداد هزینه‌ها',
   expense_amount_rial: 'جمع هزینه‌ها (ریال)',
   expense_cash_rial: 'هزینه نقدی (ریال)',

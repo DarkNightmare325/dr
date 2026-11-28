@@ -335,3 +335,8 @@ The Manager-only Host Preview reads the current or a selected historical Jalali 
 ### Closed-day mutation coverage extension — 2026-11-28
 
 The date guard now covers all appointment mutations against the affected current/historical appointment date. Appointment create only acquires a workday lock when its date is today or earlier; future booking dates remain permitted and do not create premature workday rows. Rescheduling checks both original and target dates. Archiving, cancellation and patient-linking on a closed day require reopening first. Clinical edits to performed treatments check both the original and new service dates, preventing a closed-day snapshot from being changed by moving or editing a treatment later. Unit coverage was extended; PostgreSQL execution and concurrency tests remain outstanding.
+
+
+### Workday snapshot reconciliation hardening — 2026-11-28
+
+The daily close derives insurer receipt business dates from the latest append-only `insurer_settlement_date_reconciliations` row, falling back to the original settlement date. Legacy settlements with neither date are surfaced as separate clinic-wide unattributed count/amount totals rather than silently omitted from the snapshot. The close also records a day-specific count of performed treatments missing a financial snapshot, so the Manager can see incomplete charge posting before accepting the daily summary. These metrics do not rewrite or guess legacy dates.
