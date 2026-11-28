@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { normalizeSearch, validateCreateRequest, validateEnrollmentRequest, validateEnrollmentChallenge, validateAppointmentRequest, validateAppointmentSchedulePolicyRequest, validateWorkdayRequest } = require('./host-preview-contract.cjs');
+const { normalizeSearch, validateCreateRequest, validatePatientIdentifier, validatePatientEditRequest, validateEnrollmentRequest, validateEnrollmentChallenge, validateAppointmentRequest, validateAppointmentSchedulePolicyRequest, validateWorkdayRequest } = require('./host-preview-contract.cjs');
 
 const HOST_URL = 'https://127.0.0.1:48321';
 let mainWindow = null;
@@ -391,6 +391,26 @@ ipcMain.handle('dr-host-preview:search-patients', reply(async (search) => {
     throw error;
   }
   return { items: result.items, nextCursor: result.page.nextCursor ?? null };
+}));
+
+ipcMain.handle('dr-host-preview:view-patient', reply(async (patientId) => {
+  const client = await requireSession();
+  const result = await client.query('patient.profile.view', {
+    criteria: { patientId: validatePatientIdentifier(patientId) },
+    page: { limit: 1, cursor: null },
+  });
+  if (!Array.isArray(result.items) || result.items.length > 1) {
+    const error = new Error('INVALID_HOST_RESPONSE');
+    error.code = 'INVALID_HOST_RESPONSE';
+    throw error;
+  }
+  return result.items[0] || null;
+}));
+
+ipcMain.handle('dr-host-preview:edit-patient', reply(async (idempotencyKey, patientId, payload) => {
+  const request = validatePatientEditRequest(idempotencyKey, patientId, payload);
+  const client = await requireSession();
+  return client.command('patient.profile.edit', request);
 }));
 
 

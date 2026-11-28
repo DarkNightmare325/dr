@@ -276,6 +276,70 @@ function validateAppointmentSchedulePolicyRequest(idempotencyKey, payload) {
   return Object.freeze({ idempotencyKey, payload: Object.freeze(result) });
 }
 
+const ALLOWED_EDIT_FIELDS = new Set([
+  'firstName', 'lastName', 'nationalId', 'fatherName', 'birthDateJalali',
+  'gender', 'phone', 'mobile', 'address', 'organizationName', 'job',
+  'education', 'maritalStatus', 'acquaintance', 'referrer',
+  'primaryDoctorId', 'imagingHandedToReception', 'notes',
+]);
+
+function validatePatientIdentifier(patientId) {
+  if (typeof patientId !== 'string' || !UUID_PATTERN.test(patientId)) {
+    throw errorWithCode('INVALID_PATIENT_ID');
+  }
+  return patientId;
+}
+
+function validatePatientEditRequest(idempotencyKey, patientId, payload) {
+  if (typeof idempotencyKey !== 'string' || !UUID_PATTERN.test(idempotencyKey)) {
+    throw errorWithCode('INVALID_IDEMPOTENCY_KEY');
+  }
+  validatePatientIdentifier(patientId);
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)
+    || Object.getPrototypeOf(payload) !== Object.prototype || Object.keys(payload).length === 0) {
+    throw errorWithCode('INVALID_PATIENT_PAYLOAD');
+  }
+  const limits = {
+    firstName: 120, lastName: 120, nationalId: 32, fatherName: 120,
+    birthDateJalali: 24, gender: 12, phone: 40, mobile: 40, address: 1500,
+    organizationName: 160, job: 160, education: 120, maritalStatus: 80,
+    acquaintance: 200, referrer: 200, notes: 4000,
+  };
+  const cleanPayload = {};
+  for (const [field, value] of Object.entries(payload)) {
+    if (!ALLOWED_EDIT_FIELDS.has(field)) throw errorWithCode('UNEXPECTED_PATIENT_FIELD');
+    if (field === 'imagingHandedToReception') {
+      if (typeof value !== 'boolean') throw errorWithCode('INVALID_IMAGING_HANDOFF');
+      cleanPayload[field] = value;
+      continue;
+    }
+    if (field === 'primaryDoctorId') {
+      if (value !== null && value !== '' && (typeof value !== 'string' || !UUID_PATTERN.test(value))) {
+        throw errorWithCode('INVALID_PRIMARY_DOCTOR');
+      }
+      cleanPayload[field] = value === '' ? null : value;
+      continue;
+    }
+    if (value !== null && (typeof value !== 'string'
+      || value.length > limits[field]
+      || /[\\u0000-\\u001f\\u007f]/.test(value))) {
+      throw errorWithCode('INVALID_' + field.replace(/[A-Z]/g, (letter) => '_' + letter).toUpperCase());
+    }
+    if (['firstName', 'lastName', 'nationalId'].includes(field)
+      && (typeof value !== 'string' || !value.trim())) {
+      throw errorWithCode('REQUIRED_PATIENT_FIELDS_MISSING');
+    }
+    if (field === 'gender' && value !== null && !['', 'زن', 'مرد'].includes(value)) {
+      throw errorWithCode('INVALID_GENDER');
+    }
+    cleanPayload[field] = value;
+  }
+  return Object.freeze({
+    idempotencyKey,
+    payload: Object.freeze({ patientId, ...cleanPayload }),
+  });
+}
+
 function validateWorkdayRequest(commandId, idempotencyKey, payload) {
   if (!['workday.close', 'workday.reopen'].includes(commandId)) throw errorWithCode('INVALID_WORKDAY_COMMAND');
   if (typeof idempotencyKey !== 'string' || !UUID_PATTERN.test(idempotencyKey)) {
@@ -296,4 +360,4 @@ function validateWorkdayRequest(commandId, idempotencyKey, payload) {
   return Object.freeze({ idempotencyKey, payload: Object.freeze({ dateJalali, reason }) });
 }
 
-module.exports={normalizeSearch,validateCreateRequest,validateEnrollmentRequest,validateEnrollmentChallenge,validateAppointmentRequest,validateAppointmentSchedulePolicyRequest,validateWorkdayRequest};
+module.exports={normalizeSearch,validateCreateRequest,validatePatientIdentifier,validatePatientEditRequest,validateEnrollmentRequest,validateEnrollmentChallenge,validateAppointmentRequest,validateAppointmentSchedulePolicyRequest,validateWorkdayRequest};

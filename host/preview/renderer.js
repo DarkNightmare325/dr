@@ -5,6 +5,7 @@ const workspace = byId('workspace');
 const indicator = byId('connection-indicator');
 const connectionText = byId('connection-text');
 let pendingCreateKey = null;
+let activePatientEditId = null;
 let pendingAppointmentCreateKey = null;
 let pendingAppointmentCreateBody = null;
 let activeAppointment = null;
@@ -62,6 +63,24 @@ const ERROR_MESSAGES = {
   MANAGER_REQUIRED: 'این عملیات فقط برای مدیر اصلی مجاز است.',
   PERMISSION_DENIED: 'حساب کاربری مجوز این عملیات را ندارد.',
   PATIENT_NATIONAL_ID_EXISTS: 'این کد ملی قبلاً در پرونده دیگری ثبت شده است.',
+  PATIENT_NOT_FOUND: 'پرونده موردنظر پیدا نشد یا دسترسی به آن مجاز نیست.',
+  INVALID_PATIENT_ID: 'شناسه پرونده معتبر نیست.',
+  EMPTY_PATIENT_UPDATE: 'هیچ تغییری برای ذخیره انتخاب نشده است.',
+  INVALID_FIRST_NAME: 'نام بیمار معتبر نیست.',
+  INVALID_LAST_NAME: 'نام خانوادگی معتبر نیست.',
+  INVALID_FATHER_NAME: 'نام پدر معتبر نیست.',
+  INVALID_BIRTH_DATE: 'تاریخ تولد شمسی معتبر نیست.',
+  INVALID_GENDER: 'جنسیت واردشده معتبر نیست.',
+  INVALID_PHONE: 'تلفن ثابت معتبر نیست.',
+  INVALID_MOBILE: 'شماره موبایل معتبر نیست.',
+  INVALID_ADDRESS: 'نشانی معتبر نیست.',
+  INVALID_JOB: 'عنوان شغل معتبر نیست.',
+  INVALID_EDUCATION: 'مقدار تحصیلات معتبر نیست.',
+  INVALID_MARITAL_STATUS: 'وضعیت تأهل معتبر نیست.',
+  INVALID_ORGANIZATION_NAME: 'نام محل کار یا سازمان معتبر نیست.',
+  INVALID_ACQUAINTANCE: 'نحوه آشنایی معتبر نیست.',
+  INVALID_REFERRER: 'اطلاعات معرف معتبر نیست.',
+  INVALID_NOTES: 'یادداشت پرونده معتبر نیست.',
   INVALID_NATIONAL_ID: 'کد ملی باید ده رقم باشد.',
   INVALID_BIRTH_DATE: 'تاریخ تولد شمسی معتبر نیست.',
   INVALID_GENDER: 'جنسیت واردشده معتبر نیست.',
@@ -109,6 +128,8 @@ function showWorkspace(session) {
 }
 function showLogin() {
   currentSession = null;
+  activePatientEditId = null;
+  byId('patient-edit-panel').hidden = true;
   byId('appointment-policy-panel').hidden = true;
   byId('workday-panel').hidden = true;
   workspace.classList.add('hidden');
@@ -298,7 +319,7 @@ function renderPatients(items) {
   if (!items.length) {
     const row = document.createElement('tr');
     const cell = document.createElement('td');
-    cell.colSpan = 4;
+    cell.colSpan = 5;
     cell.className = 'empty';
     cell.textContent = 'پرونده‌ای با این عبارت پیدا نشد.';
     row.appendChild(cell);
@@ -318,8 +339,68 @@ function renderPatients(items) {
       cell.textContent = value == null ? '' : String(value);
       row.appendChild(cell);
     }
+    const actionCell = document.createElement('td');
+    const editButton = document.createElement('button');
+    editButton.type = 'button';
+    editButton.className = 'secondary compact';
+    editButton.textContent = 'مشاهده / ویرایش';
+    editButton.addEventListener('click', () => void openPatientEditor(item.patientId));
+    actionCell.appendChild(editButton);
+    row.appendChild(actionCell);
     tbody.appendChild(row);
   }
+}
+
+async function openPatientEditor(patientId) {
+  const panel = byId('patient-edit-panel');
+  const saveButton = byId('patient-edit-save');
+  panel.hidden = false;
+  saveButton.disabled = true;
+  activePatientEditId = null;
+  message(byId('patient-edit-message'), 'در حال دریافت پرونده از Host…');
+  const result = await api.viewPatient(patientId);
+  saveButton.disabled = false;
+  if (!result.ok) {
+    message(byId('patient-edit-message'), errorText(result.error), 'error');
+    if (result.error === 'AUTHENTICATION_REQUIRED') showLogin();
+    return;
+  }
+  const patient = result.value;
+  if (!patient || patient.patientId !== patientId) {
+    message(byId('patient-edit-message'), errorText('PATIENT_NOT_FOUND'), 'error');
+    return;
+  }
+  activePatientEditId = patientId;
+  const fields = {
+    'first-name': 'firstName',
+    'last-name': 'lastName',
+  };
+  const map = {
+    'patient-edit-first-name': 'firstName',
+    'patient-edit-last-name': 'lastName',
+    'patient-edit-national-id': 'nationalId',
+    'patient-edit-father-name': 'fatherName',
+    'patient-edit-birth-date': 'birthDateJalali',
+    'patient-edit-gender': 'gender',
+    'patient-edit-mobile': 'mobile',
+    'patient-edit-phone': 'phone',
+    'patient-edit-organization': 'organizationName',
+    'patient-edit-job': 'job',
+    'patient-edit-education': 'education',
+    'patient-edit-marital': 'maritalStatus',
+    'patient-edit-acquaintance': 'acquaintance',
+    'patient-edit-referrer': 'referrer',
+    'patient-edit-address': 'address',
+    'patient-edit-notes': 'notes',
+  };
+  for (const [elementId, field] of Object.entries(map)) {
+    byId(elementId).value = patient[field] ?? '';
+  }
+  byId('patient-edit-imaging').value = String(patient.imagingHandedToReception === true);
+  byId('patient-edit-meta').textContent =
+    'شماره پرونده: ' + patient.fileNumber + ' · تاریخ ثبت: ' + (patient.registrationDateJalali || '—');
+  message(byId('patient-edit-message'), 'پرونده بارگذاری شد. مجوز و محدودهٔ دسترسی در Host بررسی شده است.', 'success');
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 function calendarYear() {
@@ -861,6 +942,52 @@ byId('login-form').addEventListener('submit', async (event) => {
 byId('search-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   await searchPatients();
+});
+
+byId('patient-edit-close').addEventListener('click', () => {
+  activePatientEditId = null;
+  byId('patient-edit-panel').hidden = true;
+  byId('patient-edit-form').reset();
+  message(byId('patient-edit-message'), '');
+});
+
+byId('patient-edit-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!activePatientEditId) {
+    message(byId('patient-edit-message'), errorText('PATIENT_NOT_FOUND'), 'error');
+    return;
+  }
+  const button = byId('patient-edit-save');
+  button.disabled = true;
+  const payload = {
+    firstName: byId('patient-edit-first-name').value,
+    lastName: byId('patient-edit-last-name').value,
+    nationalId: byId('patient-edit-national-id').value,
+    fatherName: byId('patient-edit-father-name').value,
+    birthDateJalali: byId('patient-edit-birth-date').value,
+    gender: byId('patient-edit-gender').value,
+    mobile: byId('patient-edit-mobile').value,
+    phone: byId('patient-edit-phone').value,
+    organizationName: byId('patient-edit-organization').value,
+    job: byId('patient-edit-job').value,
+    education: byId('patient-edit-education').value,
+    maritalStatus: byId('patient-edit-marital').value,
+    acquaintance: byId('patient-edit-acquaintance').value,
+    referrer: byId('patient-edit-referrer').value,
+    address: byId('patient-edit-address').value,
+    imagingHandedToReception: byId('patient-edit-imaging').value === 'true',
+    notes: byId('patient-edit-notes').value,
+  };
+  message(byId('patient-edit-message'), 'در حال اعتبارسنجی و ذخیره تغییرات در Host…');
+  const result = await api.editPatient(crypto.randomUUID(), activePatientEditId, payload);
+  button.disabled = false;
+  if (!result.ok) {
+    message(byId('patient-edit-message'), errorText(result.error), 'error');
+    if (result.error === 'AUTHENTICATION_REQUIRED') showLogin();
+    return;
+  }
+  message(byId('patient-edit-message'), 'تغییرات پرونده با موفقیت در PostgreSQL ذخیره شد.', 'success');
+  await searchPatients(byId('search-term').value);
 });
 
 byId('create-form').addEventListener('submit', async (event) => {

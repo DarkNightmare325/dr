@@ -281,7 +281,38 @@
               </tbody>
             </table>
           </div>
-          <p class="hint">این فهرست فقط projection مجاز پرونده را نشان می‌دهد؛ کد ملی، نشانی و اطلاعات پزشکی در پاسخ جست‌وجو قرار ندارند.</p>
+          <p class="hint">این فهرست فقط projection مجاز پرونده را نشان می‌دهد؛ کد ملی، نشانی و اطلاعات پزشکی در پاسخ جست‌وجو قرار ندارند. برای مشاهده یا ویرایش، پرونده را انتخاب کنید؛ مجوز و محدودهٔ دسترسی در Host بررسی می‌شود.</p>
+          <section id="patient-edit-panel" class="patient-edit-panel" hidden>
+            <div class="section-heading">
+              <div><h3>مشاهده و ویرایش پرونده</h3><p id="patient-edit-meta" class="hint"></p></div>
+              <button id="patient-edit-close" class="secondary compact" type="button">بستن</button>
+            </div>
+            <form id="patient-edit-form" class="create-form">
+              <div class="form-grid">
+                <label>نام<input id="patient-edit-first-name" required maxlength="120"></label>
+                <label>نام خانوادگی<input id="patient-edit-last-name" required maxlength="120"></label>
+                <label>کد ملی<input id="patient-edit-national-id" required inputmode="numeric" maxlength="32"></label>
+                <label>نام پدر<input id="patient-edit-father-name" maxlength="120"></label>
+                <label>تاریخ تولد شمسی<input id="patient-edit-birth-date" maxlength="24" placeholder="۱۳۷۵/۰۲/۱۸"></label>
+                <label>جنسیت<select id="patient-edit-gender"><option value="">ثبت نشده</option><option value="زن">زن</option><option value="مرد">مرد</option></select></label>
+                <label>موبایل<input id="patient-edit-mobile" maxlength="40" inputmode="tel"></label>
+                <label>تلفن ثابت<input id="patient-edit-phone" maxlength="40" inputmode="tel"></label>
+                <label>محل کار / سازمان<input id="patient-edit-organization" maxlength="160"></label>
+                <label>شغل<input id="patient-edit-job" maxlength="160"></label>
+                <label>تحصیلات<input id="patient-edit-education" maxlength="120"></label>
+                <label>وضعیت تأهل<input id="patient-edit-marital" maxlength="80"></label>
+                <label>نحوه آشنایی<input id="patient-edit-acquaintance" maxlength="200"></label>
+                <label>معرف<input id="patient-edit-referrer" maxlength="200"></label>
+                <label>وضعیت تحویل تصویربرداری<select id="patient-edit-imaging"><option value="false">تحویل نشده</option><option value="true">تحویل شده</option></select></label>
+              </div>
+              <label>نشانی<textarea id="patient-edit-address" rows="2" maxlength="1500"></textarea></label>
+              <label>یادداشت<textarea id="patient-edit-notes" rows="2" maxlength="4000"></textarea></label>
+              <div class="appointment-form-actions">
+                <button id="patient-edit-save" class="primary" type="submit">ذخیره تغییرات پرونده</button>
+                <span id="patient-edit-message" class="message" role="status"></span>
+              </div>
+            </form>
+          </section>
         </section>
 
         <section class="panel">

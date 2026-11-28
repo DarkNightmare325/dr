@@ -10,6 +10,9 @@ contextBridge.exposeInMainWorld('hostPreview', Object.freeze({
   login: (credentials) => ipcRenderer.invoke('dr-host-preview:login', credentials),
   session: () => ipcRenderer.invoke('dr-host-preview:session'),
   searchPatients: (search) => ipcRenderer.invoke('dr-host-preview:search-patients', search),
+  viewPatient: (patientId) => ipcRenderer.invoke('dr-host-preview:view-patient', patientId),
+  editPatient: (idempotencyKey, patientId, payload) =>
+    ipcRenderer.invoke('dr-host-preview:edit-patient', idempotencyKey, patientId, payload),
   createPatient: (idempotencyKey, payload) =>
     ipcRenderer.invoke('dr-host-preview:create-patient', idempotencyKey, payload),
   listAppointmentDoctors: () => ipcRenderer.invoke('dr-host-preview:appointment-doctors'),

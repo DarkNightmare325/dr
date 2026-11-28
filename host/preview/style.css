@@ -159,3 +159,9 @@ footer { text-align: center; margin: 30px 0 18px; color: #9aa2ac; font-size: 11p
 .workday-date-picker-row label { color: #536274; font-size: 13px; font-weight: 600; }
 .workday-date-picker-row input { min-width: 0; border: 1px solid #d5dce5; border-radius: 8px; padding: 9px 11px; background: #fff; color: #29394b; direction: ltr; text-align: center; }
 @media (max-width: 620px) { .workday-date-picker-row { grid-template-columns: 1fr; } }
+
+.patient-edit-panel { margin-top: 16px; padding: 16px; border: 1px solid #dfe5ec; border-radius: 10px; background: #fbfcfd; }
+.patient-edit-panel h3 { margin: 0 0 5px; font-size: 16px; color: #344356; }
+.patient-edit-panel .hint { margin-top: 3px; }
+.patient-edit-panel .appointment-form-actions { margin-top: 6px; }
+.patient-edit-panel [id="patient-edit-national-id"] { direction: ltr; text-align: left; }

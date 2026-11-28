@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeSearch, validateCreateRequest, validateEnrollmentRequest, validateEnrollmentChallenge, validateAppointmentRequest, validateWorkdayRequest } = require('../preview/host-preview-contract.cjs');
+const { normalizeSearch, validateCreateRequest, validatePatientIdentifier, validatePatientEditRequest, validateEnrollmentRequest, validateEnrollmentChallenge, validateAppointmentRequest, validateWorkdayRequest } = require('../preview/host-preview-contract.cjs');
 const { createHash, generateKeyPairSync } = require('node:crypto');
 function testDeviceKeyPair() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
@@ -183,4 +183,50 @@ test('Host Preview validates strict workday close and reopen command payloads', 
     (error) => error.code === 'INVALID_WORKDAY_DATE');
   assert.throws(() => validateWorkdayRequest('workday.drop', KEY, {}),
     (error) => error.code === 'INVALID_WORKDAY_COMMAND');
+});
+
+
+const EDIT_PATIENT_ID = '20000000-0000-4000-8000-000000000004';
+
+test('Host Preview patient profile read requires a canonical UUID', () => {
+  assert.equal(validatePatientIdentifier(EDIT_PATIENT_ID), EDIT_PATIENT_ID);
+  assert.throws(() => validatePatientIdentifier('not-a-uuid'),
+    (error) => error.code === 'INVALID_PATIENT_ID');
+  assert.throws(() => validatePatientIdentifier(null),
+    (error) => error.code === 'INVALID_PATIENT_ID');
+});
+
+test('Host Preview patient edit accepts only typed, bounded demographic fields', () => {
+  const request = validatePatientEditRequest(KEY, EDIT_PATIENT_ID, {
+    firstName: ' نرگس ',
+    lastName: ' رضایی ',
+    nationalId: '۱۲۳۴۵۶۷۸۹۰',
+    birthDateJalali: '۱۴۰۵/۰۱/۰۲',
+    gender: 'زن',
+    imagingHandedToReception: true,
+    address: null,
+  });
+  assert.equal(request.idempotencyKey, KEY);
+  assert.equal(request.payload.patientId, EDIT_PATIENT_ID);
+  assert.equal(request.payload.nationalId, '۱۲۳۴۵۶۷۸۹۰');
+  assert.equal(request.payload.imagingHandedToReception, true);
+  assert.equal(Object.isFrozen(request), true);
+  assert.equal(Object.isFrozen(request.payload), true);
+});
+
+test('Host Preview patient edit rejects unknown fields, empty updates and invalid field types', () => {
+  assert.throws(() => validatePatientEditRequest(KEY, EDIT_PATIENT_ID, {}),
+    (error) => error.code === 'INVALID_PATIENT_PAYLOAD');
+  assert.throws(() => validatePatientEditRequest(KEY, EDIT_PATIENT_ID, { fileNumber: '99' }),
+    (error) => error.code === 'UNEXPECTED_PATIENT_FIELD');
+  assert.throws(() => validatePatientEditRequest(KEY, EDIT_PATIENT_ID, { firstName: { value: 'Ali' } }),
+    (error) => error.code === 'INVALID_FIRST_NAME');
+  assert.throws(() => validatePatientEditRequest(KEY, EDIT_PATIENT_ID, { imagingHandedToReception: 'true' }),
+    (error) => error.code === 'INVALID_IMAGING_HANDOFF');
+  assert.throws(() => validatePatientEditRequest(KEY, EDIT_PATIENT_ID, { gender: 'نامشخص-غیرمجاز' }),
+    (error) => error.code === 'INVALID_GENDER');
+  assert.throws(() => validatePatientEditRequest('bad-key', EDIT_PATIENT_ID, { firstName: 'A' }),
+    (error) => error.code === 'INVALID_IDEMPOTENCY_KEY');
+  assert.throws(() => validatePatientEditRequest(KEY, EDIT_PATIENT_ID, { notes: 'x'.repeat(4001) }),
+    (error) => error.code === 'INVALID_NOTES');
 });
