@@ -128,7 +128,7 @@ async function createInventoryItem({client,actor,payload,assertWorkdayOpen=asser
     throw error;
   }
   await client.query(
-    'INSERT INTO dr.inventory_balance_projections (item_id,current_quantity,source_movement_version) VALUES ($1::uuid,0,0)',
+    'INSERT INTO dr.inventory_balance_projections (item_id) VALUES ($1::uuid)',
     [id],
   );
   if(hasOpening){
@@ -137,12 +137,13 @@ async function createInventoryItem({client,actor,payload,assertWorkdayOpen=asser
       'VALUES ($1::uuid,$2::uuid,\'opening\',$3::numeric,$3::numeric,$4::dr.jalali_date,$5,$6,$7::uuid,$8,$9::uuid)',
       [randomUUID(),id,opening.sql,openingDate,openingTime,openingReason,actor.userId,actor.displayName,randomUUID()],
     );
-    await client.query(
-      'UPDATE dr.inventory_balance_projections SET current_quantity=$2::numeric,source_movement_version=1,updated_at_utc=clock_timestamp() WHERE item_id=$1::uuid',
-      [id,opening.sql],
-    );
   }
-  return {entityId:id,itemCode:code,name,openingQuantity:opening.sql,status:'created'};
+  const balance=await client.query(
+    'SELECT current_quantity::text AS current_quantity FROM dr.inventory_balance_projections WHERE item_id=$1::uuid',
+    [id],
+  );
+  if(balance.rowCount!==1)fail('INVENTORY_BALANCE_PROJECTION_MISSING',500);
+  return {entityId:id,itemCode:code,name,openingQuantity:balance.rows[0].current_quantity,status:'created'};
 }
 
 async function editInventoryItem({client,payload}){
@@ -183,7 +184,7 @@ async function deactivateInventoryItem({client,payload}){
   const id=uuid(payload.itemId,'INVALID_INVENTORY_ITEM_ID');
   const item=await client.query('SELECT id FROM dr.inventory_items WHERE id=$1::uuid AND is_active=TRUE FOR UPDATE',[id]);
   if(item.rowCount!==1)fail('ACTIVE_INVENTORY_ITEM_NOT_FOUND',404);
-  const balance=await client.query('SELECT current_quantity::text AS current_quantity FROM dr.inventory_balance_projections WHERE item_id=$1::uuid FOR UPDATE',[id]);
+  const balance=await client.query('SELECT current_quantity::text AS current_quantity FROM dr.inventory_balance_projections WHERE item_id=$1::uuid',[id]);
   if(balance.rowCount!==1)fail('INVENTORY_BALANCE_PROJECTION_MISSING',500);
   if(dbMilli(balance.rows[0].current_quantity,'INVALID_INVENTORY_BALANCE')!==0n)fail('INVENTORY_ITEM_HAS_STOCK',409);
   await client.query('UPDATE dr.inventory_items SET is_active=FALSE,updated_at_utc=clock_timestamp() WHERE id=$1::uuid',[id]);
@@ -203,7 +204,7 @@ async function recordInventoryMovement({client,actor,payload,assertWorkdayOpen=a
   await assertWorkdayOpen(client,{dateJalali:date});
   const item=await client.query('SELECT id FROM dr.inventory_items WHERE id=$1::uuid AND is_active=TRUE FOR UPDATE',[itemId]);
   if(item.rowCount!==1)fail('ACTIVE_INVENTORY_ITEM_NOT_FOUND',404);
-  const balance=await client.query('SELECT current_quantity::text AS current_quantity FROM dr.inventory_balance_projections WHERE item_id=$1::uuid FOR UPDATE',[itemId]);
+  const balance=await client.query('SELECT current_quantity::text AS current_quantity FROM dr.inventory_balance_projections WHERE item_id=$1::uuid',[itemId]);
   if(balance.rowCount!==1)fail('INVENTORY_BALANCE_PROJECTION_MISSING',500);
   const currentMilli=dbMilli(balance.rows[0].current_quantity,'INVALID_INVENTORY_BALANCE');
   if(payload.movementKind==='outbound'&&currentMilli<quantity.milli)fail('INVENTORY_INSUFFICIENT_STOCK',409);
@@ -215,16 +216,11 @@ async function recordInventoryMovement({client,actor,payload,assertWorkdayOpen=a
     'VALUES ($1::uuid,$2::uuid,$3,$4::numeric,$5::numeric,$6::dr.jalali_date,$7,$8,$9::uuid,$10,$11::uuid)',
     [movementId,itemId,payload.movementKind,quantity.sql,signed,date,time,reason,actor.userId,actor.displayName,sourceKey],
   );
-  const projection=payload.movementKind==='inbound'
-    ? await client.query(
-      'UPDATE dr.inventory_balance_projections SET current_quantity=current_quantity+$2::numeric,source_movement_version=source_movement_version+1,updated_at_utc=clock_timestamp() WHERE item_id=$1::uuid RETURNING current_quantity::text AS current_quantity',
-      [itemId,quantity.sql],
-    )
-    : await client.query(
-      'UPDATE dr.inventory_balance_projections SET current_quantity=current_quantity-$2::numeric,source_movement_version=source_movement_version+1,updated_at_utc=clock_timestamp() WHERE item_id=$1::uuid AND current_quantity >= $2::numeric RETURNING current_quantity::text AS current_quantity',
-      [itemId,quantity.sql],
-    );
-  if(projection.rowCount!==1)fail('INVENTORY_INSUFFICIENT_STOCK',409);
+  const projection=await client.query(
+    'SELECT current_quantity::text AS current_quantity FROM dr.inventory_balance_projections WHERE item_id=$1::uuid',
+    [itemId],
+  );
+  if(projection.rowCount!==1)fail('INVENTORY_BALANCE_PROJECTION_MISSING',500);
   return {entityId:movementId,itemId,movementKind:payload.movementKind,quantity:quantity.sql,
     signedQuantity:signed,currentQuantity:projection.rows[0].current_quantity,status:'recorded'};
 }

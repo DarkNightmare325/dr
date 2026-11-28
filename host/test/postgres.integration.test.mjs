@@ -1153,6 +1153,102 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         (error) => error.code === '42501',
       );
 
+      const runtimeInventoryProjectionPrivileges = await runtimePool.query(
+        "SELECT has_table_privilege(current_user, 'dr.inventory_balance_projections', 'SELECT') AS can_read, " +
+        "has_column_privilege(current_user, 'dr.inventory_balance_projections', 'item_id', 'INSERT') AS can_create_zero_row, " +
+        "has_column_privilege(current_user, 'dr.inventory_balance_projections', 'current_quantity', 'INSERT') AS can_seed_quantity, " +
+        "has_column_privilege(current_user, 'dr.inventory_balance_projections', 'current_quantity', 'UPDATE') AS can_update_quantity, " +
+        "has_table_privilege(current_user, 'dr.inventory_balance_projections', 'UPDATE') AS can_update_table",
+      );
+      assert.deepEqual(runtimeInventoryProjectionPrivileges.rows[0], {
+        can_read: true, can_create_zero_row: true, can_seed_quantity: false,
+        can_update_quantity: false, can_update_table: false,
+      });
+
+      const inventoryFixtureId = randomUUID();
+      await runtimePool.query(
+        'INSERT INTO dr.inventory_items ' +
+        '(id, item_code, name, normalized_name, category_code, unit_code, is_active, created_by_user_id) ' +
+        'VALUES ($1::uuid, $2, $3, $4, $5, $6, TRUE, $7::uuid)',
+        [inventoryFixtureId, 'INV-' + randomUUID().replaceAll('-', '').slice(0, 12),
+          'Integration stock item', 'integration stock item', 'poc', 'unit', firstRun.managerUserId],
+      );
+      await runtimePool.query(
+        'INSERT INTO dr.inventory_balance_projections (item_id) VALUES ($1::uuid)',
+        [inventoryFixtureId],
+      );
+      const writeInventoryMovement = (kind, quantity, signedQuantity) => runtimePool.query(
+        'INSERT INTO dr.inventory_movements ' +
+        '(id, item_id, movement_kind, quantity, signed_quantity, movement_date_jalali, reason, ' +
+        'actor_user_id, actor_label_snapshot, source_idempotency_key) ' +
+        'VALUES ($1::uuid, $2::uuid, $3, $4::numeric, $5::numeric, $6::dr.jalali_date, $7, $8::uuid, $9, $10::uuid)',
+        [randomUUID(), inventoryFixtureId, kind, quantity, signedQuantity, '1405-01-01',
+          'inventory projection integration fixture', firstRun.managerUserId, 'Clinic Owner', randomUUID()],
+      );
+      await writeInventoryMovement('opening', '10.000', '10.000');
+      await writeInventoryMovement('inbound', '5.000', '5.000');
+      await writeInventoryMovement('outbound', '2.000', '-2.000');
+      await assert.rejects(
+        () => writeInventoryMovement('outbound', '20.000', '-20.000'),
+        (error) => error.code === '23514' && error.constraint === 'inventory_balance_nonnegative_guard',
+      );
+      await assert.rejects(
+        () => writeInventoryMovement('opening', '1.000', '1.000'),
+        (error) => error.code === '23514' && error.constraint === 'inventory_opening_once_guard',
+      );
+      const inventoryProjectionAfterMovements = await runtimePool.query(
+        'SELECT current_quantity::text AS current_quantity, source_movement_version::text AS source_movement_version ' +
+        'FROM dr.inventory_balance_projections WHERE item_id = $1::uuid',
+        [inventoryFixtureId],
+      );
+      assert.deepEqual(inventoryProjectionAfterMovements.rows[0], {
+        current_quantity: '13.000', source_movement_version: '3',
+      });
+      const inventoryMovementCount = await runtimePool.query(
+        'SELECT COUNT(*)::integer AS movement_count FROM dr.inventory_movements WHERE item_id = $1::uuid',
+        [inventoryFixtureId],
+      );
+      assert.equal(inventoryMovementCount.rows[0].movement_count, 3);
+      await assert.rejects(
+        () => runtimePool.query(
+          'UPDATE dr.inventory_balance_projections SET current_quantity = 999.000 WHERE item_id = $1::uuid',
+          [inventoryFixtureId],
+        ),
+        (error) => error.code === '42501',
+      );
+      await assert.rejects(
+        () => runtimePool.query(
+          'INSERT INTO dr.inventory_balance_projections (item_id, current_quantity) VALUES ($1::uuid, 999.000)',
+          [randomUUID()],
+        ),
+        (error) => error.code === '42501',
+      );
+
+      const concurrentOutboundResults = await Promise.allSettled([
+        writeInventoryMovement('outbound', '8.000', '-8.000'),
+        writeInventoryMovement('outbound', '8.000', '-8.000'),
+      ]);
+      const concurrentSuccesses = concurrentOutboundResults.filter((result) => result.status === 'fulfilled');
+      const concurrentFailures = concurrentOutboundResults.filter((result) => result.status === 'rejected');
+      assert.equal(concurrentSuccesses.length, 1,
+        'only one concurrent outbound movement may consume the available stock');
+      assert.equal(concurrentFailures.length, 1);
+      assert.equal(concurrentFailures[0].reason.code, '23514');
+      assert.equal(concurrentFailures[0].reason.constraint, 'inventory_balance_nonnegative_guard');
+      const inventoryProjectionAfterConcurrentMovements = await runtimePool.query(
+        'SELECT current_quantity::text AS current_quantity, source_movement_version::text AS source_movement_version ' +
+        'FROM dr.inventory_balance_projections WHERE item_id = $1::uuid',
+        [inventoryFixtureId],
+      );
+      assert.deepEqual(inventoryProjectionAfterConcurrentMovements.rows[0], {
+        current_quantity: '5.000', source_movement_version: '4',
+      });
+      const inventoryMovementCountAfterConcurrency = await runtimePool.query(
+        'SELECT COUNT(*)::integer AS movement_count FROM dr.inventory_movements WHERE item_id = $1::uuid',
+        [inventoryFixtureId],
+      );
+      assert.equal(inventoryMovementCountAfterConcurrency.rows[0].movement_count, 4);
+
       // The Host startup backfill runs as dr_host_runtime. PostgreSQL requires
       // SELECT as well as UPDATE on each Gregorian target column because its
       // UPDATE predicate checks that the current target value IS NULL.

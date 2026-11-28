@@ -388,14 +388,15 @@ Migration `0060_user_staff_resource_scopes.sql` adds immutable FK-backed `user_s
 
 ## Inventory implementation boundary (Host PostgreSQL POC)
 
-Migration `0063_inventory_ledger_and_balance_projection.sql` adds `inventory_items`, immutable `inventory_movements` and rebuildable `inventory_balance_projections`. Current quantity exists only in the projection, never as an editable item field.
+Migration `0063_inventory_ledger_and_balance_projection.sql` adds `inventory_items`, immutable `inventory_movements` and rebuildable `inventory_balance_projections`. Migration `0069_inventory_projection_guard.sql` makes PostgreSQL derive the balance and movement version from the append-only ledger. Current quantity exists only in the projection, never as an editable item field; Runtime can create a zero-valued projection row but cannot directly seed or update its quantity.
 
 - Initial stock during item creation creates a formal `opening` movement atomically.
-- Ordinary stock movement currently exposes inbound/outbound only; correction/reversal is not granted until its approval policy is confirmed.
+- Ordinary stock movement exposes inbound/outbound only. A database correction guard rejects non-Manager actors, but no correction/reversal command is exposed until its approval policy is confirmed.
+- A database trigger serializes concurrent movements with a lock compatible with the inventory item's foreign-key check, rejects duplicate opening movements, negative results and numeric overflow, and prevents inactive-item movements.
 - Item deactivation requires zero projected quantity; it does not delete the ledger.
 - Export operations return bounded (5,000-row maximum) allowlisted payloads under their own permissions; UI file generation remains pending.
-- The source renderer had a closed-workday movement restriction, but the Host POC still lacks an authoritative workday policy/table for this route. No hidden restriction is currently added; the policy is an owner-review blocker.
-- Unit tests are authored but unexecuted; projection rebuild, concurrency and UI/owner validation remain open.
+- Positive opening movements and dated stock movements now use the authoritative clinic-local workday guard from migration `0067_workday_lifecycle.sql`; writes to a closed day fail closed. Zero-opening catalogue creation does not take a workday write lock.
+- Unit and PostgreSQL regression coverage now includes opening/inbound/outbound, negative-stock rejection, duplicate opening, direct projection-write denial and concurrent outbound contention. These tests are authored but **not yet executed**; projection rebuild/reconciliation, UI file generation and owner acceptance remain open.
 
 
 ## Dashboard aggregate authorization boundaries

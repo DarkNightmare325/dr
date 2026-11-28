@@ -20,23 +20,29 @@ test('inventory commands have one exact permission per operation',async()=>{
 test('item creation stores catalogue metadata and initializes an exact zero balance projection',async()=>{
  const calls=[];
  const result=await registry().get('inventory.item.create').operation({
-  client:{query:async(sql,params)=>{calls.push({sql:String(sql),params});return{rowCount:1,rows:[]};}},
+  client:{query:async(sql,params)=>{calls.push({sql:String(sql),params});
+   if(String(sql).includes('SELECT current_quantity'))return{rowCount:1,rows:[{current_quantity:'0.000'}]};
+   return{rowCount:1,rows:[]};}},
   actor,payload:{itemCode:'GLV-01',name:' دستکش لاتکس ',categoryCode:'consumable',
    categoryLabelSnapshot:'مصرفی',unitCode:'box',reorderThreshold:'2.500'},
  });
  assert.equal(result.status,'created');
  assert.equal(result.itemCode,'GLV-01');
- assert.equal(calls.length,2);
+ assert.equal(result.openingQuantity,'0.000');
+ assert.equal(calls.length,3);
  assert.match(calls[0].sql,/INSERT INTO dr\.inventory_items/);
  assert.equal(calls[0].params[3],'دستکش لاتکس');
- assert.match(calls[1].sql,/inventory_balance_projections/);
+ assert.match(calls[1].sql,/INSERT INTO dr\.inventory_balance_projections \(item_id\)/);
+ assert.match(calls[2].sql,/SELECT current_quantity::text AS current_quantity/);
 });
 
 test('initial quantity is an opening movement in the same transaction as item creation',async()=>{
  const calls=[];let workdayGuardCalls=0;
  const command=registerInventoryCommands(new Map(),{assertWorkdayOpen:async()=>{workdayGuardCalls++;}}).get('inventory.item.create');
  const result=await command.operation({
-  client:{query:async(sql,params)=>{calls.push({sql:String(sql),params});return{rowCount:1,rows:[]};}},
+  client:{query:async(sql,params)=>{calls.push({sql:String(sql),params});
+   if(String(sql).includes('SELECT current_quantity'))return{rowCount:1,rows:[{current_quantity:'2.500'}]};
+   return{rowCount:1,rows:[]};}},
   actor,payload:{name:'سرسوزن',categoryCode:'medical',unitCode:'box',openingQuantity:'2.500',
    openingDateJalali:'1405-02-01',openingReason:'موجودی اولیه هنگام ورود کالا'},
  });
@@ -46,7 +52,7 @@ test('initial quantity is an opening movement in the same transaction as item cr
  assert.match(calls[2].sql,/inventory_movements/);
  assert.equal(calls[2].params[2],'2.500');
  assert.equal(calls[2].params[3],'1405-02-01');
- assert.match(calls[3].sql,/source_movement_version=1/);
+ assert.match(calls[3].sql,/SELECT current_quantity::text AS current_quantity/);
 });
 
 test('opening movement details are mandatory only when a positive opening quantity is supplied',async()=>{
@@ -92,8 +98,10 @@ test('outbound movement atomically decrements exact quantity and appends a signe
  const result=await registry().get('inventory.stock.movement.record').operation({
   client:{query:async(sql,params)=>{calls.push({sql:String(sql),params});
    if(String(sql).includes('SELECT id FROM dr.inventory_items'))return{rowCount:1,rows:[{id:ITEM}]};
-   if(String(sql).includes('SELECT current_quantity'))return{rowCount:1,rows:[{current_quantity:'3.000'}]};
-   if(String(sql).includes('UPDATE dr.inventory_balance_projections'))return{rowCount:1,rows:[{current_quantity:'1.750'}]};
+   if(String(sql).includes('SELECT current_quantity')){
+    const priorReads=calls.filter(c=>c.sql.includes('SELECT current_quantity')).length;
+    return{rowCount:1,rows:[{current_quantity:priorReads===1?'3.000':'1.750'}]};
+   }
    return{rowCount:1,rows:[]};}},
   actor,payload:{itemId:ITEM,movementKind:'outbound',quantity:'1.250',
    movementDateJalali:'1405-02-03',reason:'مصرف در درمانگاه'},
@@ -101,8 +109,9 @@ test('outbound movement atomically decrements exact quantity and appends a signe
  assert.equal(result.currentQuantity,'1.750');
  const insert=calls.find(c=>c.sql.includes('INSERT INTO dr.inventory_movements'));
  assert.equal(insert.params[4],'-1.250');
- const update=calls.find(c=>c.sql.includes('UPDATE dr.inventory_balance_projections'));
- assert.match(update.sql,/current_quantity >= \$2::numeric/);
+ const projectionRead=calls.filter(c=>c.sql.includes('SELECT current_quantity'));
+ assert.equal(projectionRead.length,2);
+ assert.equal(calls.some(c=>c.sql.includes('UPDATE dr.inventory_balance_projections')),false);
 });
 
 test('outbound movement refuses quantities exceeding stock before appending a ledger row',async()=>{
@@ -160,7 +169,8 @@ test('zero opening balance does not take a workday write lock',async()=>{
  let guardCalls=0;
  const command=registerInventoryCommands(new Map(),{assertWorkdayOpen:async()=>{guardCalls++;}}).get('inventory.item.create');
  await command.operation({
-  client:{query:async()=>({rowCount:1,rows:[]})},actor,
+  client:{query:async(sql)=>String(sql).includes('SELECT current_quantity')
+   ? {rowCount:1,rows:[{current_quantity:'0.000'}]} : {rowCount:1,rows:[]}},actor,
   payload:{name:'ماسک',categoryCode:'medical',unitCode:'box',openingQuantity:'0'},
  });
  assert.equal(guardCalls,0);
