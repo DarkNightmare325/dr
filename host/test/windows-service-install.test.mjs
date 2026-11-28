@@ -165,7 +165,12 @@ test('Host service upgrade waits for bounded database startup recovery readiness
   const upgrade = await read('scripts/upgrade-host-service.ps1');
   assert.ok(main.includes('retryPostgresStartup'));
   assert.ok(main.includes('isStartupReady: () => startupReady'));
-  assert.ok(main.indexOf('server.listen(') < main.indexOf('backfillDualCalendarDates(pool)'));
+  const initializationDefinition = main.indexOf('async function initializeDatabase()');
+  const backfillInvocation = main.indexOf('() => backfillDualCalendarDates(pool)');
+  const listenerRegistration = main.indexOf('server.listen(config.host.port');
+  const initializationStart = main.indexOf('startupTask = initializeDatabase();');
+  assert.ok(initializationDefinition >= 0 && backfillInvocation > initializationDefinition);
+  assert.ok(listenerRegistration > backfillInvocation && initializationStart > listenerRegistration);
   assert.ok(server.includes("writeJson(response, 503, { error: 'HOST_STARTING' }"));
   assert.ok(server.includes('if (!startupReady)'));
   assert.ok(retry.includes('ECONNREFUSED'));
