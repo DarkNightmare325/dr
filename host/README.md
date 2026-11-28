@@ -165,6 +165,14 @@ The `npm run service:upgrade` command is a development-machine convenience; the 
 
 The upgrade prepares the new source/dependencies/runtime in a staging directory, stops the service, swaps the staged tree into place, then requires the pinned HTTPS/PostgreSQL readiness check to pass. If startup or readiness fails, it restores the prior Program Files tree and attempts to restart/check the previous version. The previous binary tree is retained for manual rollback. This code upgrade does not run schema migrations; migrations remain a separate approved operation.
 
+For a controlled rollback acceptance test on the existing disposable POC service (the service must already be Running), use:
+
+```powershell
+.\scripts\upgrade-host-service.ps1 -TestForceReadinessFailureAfterSwap
+```
+
+This switch deliberately fails the new version's readiness check after the binary swap. Exit code 0 and `HOST_SERVICE_ROLLBACK_TEST_PASSED` mean the prior binaries were restored and the prior service passed its pinned HTTPS/PostgreSQL readiness check. The failed staged version is retained under the `Host POC.failed-*` folder for inspection. The script still rejects anything except the approved loopback `_poc`/`_test` target and never runs migrations. Do not use this test switch with non-disposable clinic data.
+
 To unregister only the SCM service entry:
 
 ```powershell

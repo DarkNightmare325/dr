@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param([string]$NodeArchivePath)
+param(
+  [string]$NodeArchivePath,
+  [switch]$TestForceReadinessFailureAfterSwap
+)
 
 $ErrorActionPreference = 'Stop'
 $serviceName = 'DRClinicHostPoc'
@@ -63,7 +66,7 @@ function Stop-HostService {
   if ($service.Status -ne 'Stopped') { throw 'The Host service did not stop gracefully; upgrade did not replace any installed files.' }
 }
 
-function Start-HostServiceAndCheck([string]$NodePath) {
+function Start-HostServiceAndCheck([string]$NodePath, [switch]$InjectReadinessFailure) {
   # Start only when Stopped. This also lets a failed pre-swap upgrade recover
   # an original service that was still Running or had reached StopPending.
   $service = Get-Service -Name $serviceName -ErrorAction Stop
@@ -86,6 +89,9 @@ function Start-HostServiceAndCheck([string]$NodePath) {
     if ($service.Status -eq 'Stopped') { throw 'The Host service stopped during startup. Inspect the Host service log.' }
   } while ($service.Status -ne 'Running' -and [DateTime]::UtcNow -lt $deadline)
   if ($service.Status -ne 'Running') { throw 'The Host service did not reach Running state within 45 seconds.' }
+  if ($InjectReadinessFailure) {
+    throw 'Injected readiness failure after the staged swap for the disposable POC rollback acceptance test.'
+  }
   $healthScript = Join-Path $installRoot 'scripts\host-preview-healthcheck.mjs'
   if (-not (Test-Path -LiteralPath $healthScript -PathType Leaf)) { throw 'The pinned HTTPS Host readiness check is missing from the installed version.' }
   $previousTrust = $env:DR_HOST_POC_TRUST_BUNDLE_FILE
@@ -140,6 +146,10 @@ $config['pgPassword'] = $null
 $config = $null
 $originalService = Get-Service -Name $serviceName -ErrorAction Stop
 $originalServiceWasRunning = $originalService.Status -eq 'Running'
+if ($TestForceReadinessFailureAfterSwap -and -not $originalServiceWasRunning) {
+  $originalService.Dispose()
+  throw 'The rollback acceptance switch requires the existing Host service to be Running before the test.'
+}
 $originalService.Dispose()
 $originalService = $null
 
@@ -213,7 +223,7 @@ try {
   Assert-NativeSuccess 'Preserving SCM failure recovery actions'
   & $sc failureflag $serviceName 1 | Out-Null
   Assert-NativeSuccess 'Preserving SCM failure recovery flag'
-  Start-HostServiceAndCheck (Join-Path $installRoot 'runtime\node.exe')
+  Start-HostServiceAndCheck (Join-Path $installRoot 'runtime\node.exe') -InjectReadinessFailure:$TestForceReadinessFailureAfterSwap
 
   Write-Host 'HOST_SERVICE_UPGRADED_AND_READY'
   Write-Host "Service: $serviceName"
@@ -235,6 +245,10 @@ catch {
       }
       Write-Host 'HOST_SERVICE_UPGRADE_ROLLED_BACK'
       Write-Host "Failed upgrade files retained: $failedRoot"
+      if ($TestForceReadinessFailureAfterSwap) {
+        Write-Host 'HOST_SERVICE_ROLLBACK_TEST_PASSED'
+        return
+      }
     }
     catch {
       throw "Host upgrade failed and automatic rollback could not restore a ready service. Original error: $($upgradeError.Exception.Message). Rollback error: $($_.Exception.Message). Previous binaries: $backupRoot"

@@ -27,6 +27,9 @@ test('Host service upgrade stages a complete version and retains rollback materi
   assert.ok(upgrade.includes('Move-Item -LiteralPath $backupRoot -Destination $installRoot'));
   assert.ok(upgrade.includes('HOST_SERVICE_UPGRADED_AND_READY'));
   assert.ok(upgrade.includes('HOST_SERVICE_UPGRADE_ROLLED_BACK'));
+  assert.ok(upgrade.includes('TestForceReadinessFailureAfterSwap'));
+  assert.ok(upgrade.includes('-InjectReadinessFailure:$TestForceReadinessFailureAfterSwap'));
+  assert.ok(upgrade.includes('HOST_SERVICE_ROLLBACK_TEST_PASSED'));
   assert.ok(upgrade.includes('host-preview-healthcheck.mjs'));
   assert.ok(upgrade.includes('service-config.dpapi'));
   assert.equal(upgrade.includes('npm run migrate'), false);
