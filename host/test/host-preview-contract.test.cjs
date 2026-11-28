@@ -230,3 +230,8 @@ test('Host Preview patient edit rejects unknown fields, empty updates and invali
   assert.throws(() => validatePatientEditRequest(KEY, EDIT_PATIENT_ID, { notes: 'x'.repeat(4001) }),
     (error) => error.code === 'INVALID_NOTES');
 });
+
+test('Host Preview patient edit rejects control characters in editable strings', () => {
+  assert.throws(() => validatePatientEditRequest(KEY, EDIT_PATIENT_ID, { notes: 'safe\\nunsafe' }),
+    (error) => error.code === 'INVALID_NOTES');
+});

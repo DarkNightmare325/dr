@@ -322,7 +322,7 @@ function validatePatientEditRequest(idempotencyKey, patientId, payload) {
     }
     if (value !== null && (typeof value !== 'string'
       || value.length > limits[field]
-      || /[\\u0000-\\u001f\\u007f]/.test(value))) {
+      || /[\u0000-\u001f\u007f]/.test(value))) {
       throw errorWithCode('INVALID_' + field.replace(/[A-Z]/g, (letter) => '_' + letter).toUpperCase());
     }
     if (['firstName', 'lastName', 'nationalId'].includes(field)

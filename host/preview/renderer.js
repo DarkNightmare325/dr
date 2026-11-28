@@ -371,10 +371,6 @@ async function openPatientEditor(patientId) {
     return;
   }
   activePatientEditId = patientId;
-  const fields = {
-    'first-name': 'firstName',
-    'last-name': 'lastName',
-  };
   const map = {
     'patient-edit-first-name': 'firstName',
     'patient-edit-last-name': 'lastName',
