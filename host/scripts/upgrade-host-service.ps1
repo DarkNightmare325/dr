@@ -194,7 +194,7 @@ if ([IO.Path]::GetFullPath($config.hostDirectory).TrimEnd('\') -ne [IO.Path]::Ge
     ))) {
   $config['pgPassword'] = $null
   $config = $null
-  throw 'Protected service config does not match the approved loopback _poc/_test target. No files were changed.'
+  throw 'Protected service config does not match the approved POC network policy or disposable _poc/_test target. No files were changed.'
 }
 if ($config.hostLanEnabled -eq '1') {
   . (Join-Path $PSScriptRoot 'host-firewall-policy.ps1')

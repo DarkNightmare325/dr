@@ -125,6 +125,7 @@ test('Windows service keeps loopback legacy configs safe and scopes opt-in LAN t
   assert.ok(firewallPolicy.includes('Get-NetFirewallPortFilter'));
   assert.ok(firewallPolicy.includes('Get-NetFirewallAddressFilter'));
   assert.ok(firewallPolicy.includes('Get-NetFirewallApplicationFilter'));
+  assert.ok(firewallPolicy.includes('-PolicyStore ActiveStore'));
   assert.ok(upgrade.includes("$config.hostLanEnabled -eq '1' -and ("));
   assert.ok(upgrade.includes("$config.hostTlsServerName -match '^(?i:localhost)([.]|$)'"));
   assert.ok(upgrade.includes("$config.hostTlsServerName -notmatch"));

@@ -73,7 +73,7 @@ $env:DR_HOST_POC_URL = 'https://clinic-host.lan:48321'
 $env:DR_HOST_POC_TRUST_BUNDLE_FILE = 'C:\ProgramData\DR Clinic\Host\host-trust.json'
 ```
 
-The hostname in the HTTPS URL must exactly match `serverName` in the imported trust bundle. The service installer creates the subnet-scoped Allow rule and the explicit Public-profile Block rule; confirm that the Host network is classified as Domain or Private and that the Client PC is inside the approved subnet. Do not disable Windows Defender Firewall or manually broaden either rule.
+The hostname in the HTTPS URL must exactly match `serverName` in the imported trust bundle and must resolve to the Host's private LAN address from both the Host and each Client PC. The installer and upgrade/repair checks use the effective Windows Firewall policy (including applied Group Policy), not only the locally stored rule definitions. The installer creates the subnet-scoped Allow rule and the explicit Public-profile Block rule; confirm that the Host network is classified as Domain or Private and that the Client PC is inside the approved subnet. Do not disable Windows Defender Firewall or manually broaden either rule.
 
 ## POC-2 identity primitives and API
 

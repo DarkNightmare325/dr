@@ -99,8 +99,8 @@ function Assert-HostLanFirewallPolicy(
   }
 
   $expectedNode = [IO.Path]::GetFullPath($NodePath)
-  $allowRules = @(Get-NetFirewallRule -DisplayName 'DR Clinic Host POC HTTPS LAN Allow' -ErrorAction Stop)
-  $blockRules = @(Get-NetFirewallRule -DisplayName 'DR Clinic Host POC HTTPS Public Block' -ErrorAction Stop)
+  $allowRules = @(Get-NetFirewallRule -PolicyStore ActiveStore -DisplayName 'DR Clinic Host POC HTTPS LAN Allow' -ErrorAction Stop)
+  $blockRules = @(Get-NetFirewallRule -PolicyStore ActiveStore -DisplayName 'DR Clinic Host POC HTTPS Public Block' -ErrorAction Stop)
   if ($allowRules.Count -ne 1 -or $blockRules.Count -ne 1) {
     throw 'The exact Host LAN Allow and Public Block firewall rules must both exist exactly once.'
   }
@@ -112,9 +112,9 @@ function Assert-HostLanFirewallPolicy(
     if ($profiles.Count -ne $ExpectedProfiles.Count) { return $false }
     foreach ($profile in $ExpectedProfiles) { if ($profiles -notcontains $profile) { return $false } }
 
-    $portFilters = @(Get-NetFirewallPortFilter -AssociatedNetFirewallRule $Rule -ErrorAction Stop)
-    $addressFilters = @(Get-NetFirewallAddressFilter -AssociatedNetFirewallRule $Rule -ErrorAction Stop)
-    $applicationFilters = @(Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $Rule -ErrorAction Stop)
+    $portFilters = @(Get-NetFirewallPortFilter -AssociatedNetFirewallRule $Rule -PolicyStore ActiveStore -ErrorAction Stop)
+    $addressFilters = @(Get-NetFirewallAddressFilter -AssociatedNetFirewallRule $Rule -PolicyStore ActiveStore -ErrorAction Stop)
+    $applicationFilters = @(Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $Rule -PolicyStore ActiveStore -ErrorAction Stop)
     if ($portFilters.Count -ne 1 -or $addressFilters.Count -ne 1 -or $applicationFilters.Count -ne 1) { return $false }
     $port = $portFilters[0]
     $address = $addressFilters[0]
