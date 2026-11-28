@@ -1344,6 +1344,14 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       RESTART IDENTITY CASCADE
     `);
     await pool.query('INSERT INTO dr.security_guard (singleton) VALUES (TRUE)');
+    // Migrations seed immutable reference permissions before first-run bootstrap.
+    // Restore one real canonical permission after the Runtime privilege rehearsal
+    // deliberately cleared the catalogue; bootstrap must never run with an empty catalogue.
+    await pool.query(
+      'INSERT INTO dr.permission_catalogue (permission_id, description, assignable, catalogue_version) ' +
+      'VALUES ($1, $2, TRUE, $3)',
+      ['patient.profile.view', 'View the ordinary patient profile', 'v0.3'],
+    );
 
     await pool.query(`
       CREATE FUNCTION dr.poc_reject_bootstrap_device_audit()
@@ -1381,6 +1389,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         (SELECT count(*) FROM dr.devices) AS device_count,
         (SELECT count(*) FROM dr.device_enrollment_challenges) AS enrollment_count,
         (SELECT count(*) FROM dr.audit_events) AS audit_count,
+        (SELECT count(*) FROM dr.permission_catalogue) AS permission_count,
         (SELECT active_manager_count FROM dr.security_guard WHERE singleton = TRUE) AS manager_count,
         (SELECT manager_state_version FROM dr.security_guard WHERE singleton = TRUE) AS manager_state_version
     `);
@@ -1390,6 +1399,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       device_count: '0',
       enrollment_count: '0',
       audit_count: '0',
+      permission_count: '1',
       manager_count: '0',
       manager_state_version: '0',
     });
