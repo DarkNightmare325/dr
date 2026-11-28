@@ -212,3 +212,22 @@ test('Host Preview exposes Manager-only insurer and contract setup through fixed
   assert.match(renderer, /insurance-contract-form/);
   assert.doesNotMatch(main, /ipcMain\.handle\([^\n]*commandId/);
 });
+
+test('Host Preview exposes tariff version and line workflows through fixed Manager IPC', async () => {
+  const main = await readHost('preview/main.cjs');
+  const preload = await readHost('preview/preload.cjs');
+  const renderer = await readHost('preview/renderer.js');
+  const html = await readHost('preview/index.html');
+  for (const id of ['insurance-tariff-version-form', 'insurance-tariff-line-form', 'insurance-tariff-version-rows', 'insurance-tariff-line-rows']) {
+    assert.ok(html.includes('id="' + id + '"'), 'missing tariff UI element: ' + id);
+  }
+  for (const method of ['getInsuranceTariffs', 'createInsuranceTariffVersion', 'createInsuranceTariffLine', 'activateInsuranceTariffVersion']) assert.ok(preload.includes(method));
+  for (const channel of ['insurance-tariffs', 'insurance-tariff-version-create', 'insurance-tariff-line-create', 'insurance-tariff-version-activate']) assert.ok(main.includes('dr-host-preview:' + channel));
+  for (const command of ['insurance.tariff.view', 'insurance.tariff_version.create', 'insurance.tariff_line.create', 'insurance.tariff_version.activate']) assert.ok(main.includes(command));
+  assert.match(main, /insuranceTariffRial/);
+  assert.match(main, /insuranceTariffPercent/);
+  assert.match(main, /items\.length > 2000/);
+  assert.match(renderer, /renderInsuranceTariffs/);
+  assert.match(renderer, /activateTariffVersion/);
+  assert.match(renderer, /سهم بیمار/);
+});
