@@ -152,7 +152,7 @@ test('Host POC test origin override accepts only its exact trusted loopback HTTP
   for (const invalidExpectedHostUrl of [
     'http://127.0.0.1:49213',
     'https://192.168.1.10:49213',
-    'https://localhost:49213',
+    'https://example.com:49213',
   ]) {
     const invalid = makeBridge({
       expectedHostUrl: invalidExpectedHostUrl,
@@ -167,6 +167,87 @@ test('Host POC test origin override accepts only its exact trusted loopback HTTP
     } finally {
       invalid.bridge.dispose();
     }
+  }
+});
+
+test('Host POC permits a LAN Host only with explicit opt-in and pinned trust material configuration', async () => {
+  const valid = makeBridge({
+    env: {
+      DR_HOST_POC_URL: 'https://clinic-host.lan:48321',
+      DR_HOST_POC_ALLOW_REMOTE: '1',
+      DR_HOST_POC_TRUST_BUNDLE_FILE: path.resolve('trusted-host/host-trust.json'),
+      DR_HOST_POC_DEVICE_IDENTITY_FILE: path.resolve('trusted-device/device-identity.json'),
+    },
+  });
+  try {
+    assert.deepEqual(await valid.ipcMain.invoke('clinic-host-poc:status', trustedEvent), {
+      enabled: true,
+      configured: true,
+      authenticated: false,
+    });
+  } finally {
+    valid.bridge.dispose();
+  }
+
+  for (const env of [
+    {
+      DR_HOST_POC_URL: 'https://clinic-host.lan:48321',
+      DR_HOST_POC_TRUST_BUNDLE_FILE: path.resolve('trusted-host/host-trust.json'),
+    },
+    {
+      DR_HOST_POC_URL: 'http://clinic-host.lan:48321',
+      DR_HOST_POC_ALLOW_REMOTE: '1',
+    },
+    {
+      DR_HOST_POC_URL: 'https://clinic-host.lan:48321/path',
+      DR_HOST_POC_ALLOW_REMOTE: '1',
+    },
+    {
+      DR_HOST_POC_URL: 'https://clinic-host.lan:48321',
+      DR_HOST_POC_ALLOW_REMOTE: 'true',
+    },
+  ]) {
+    const invalid = makeBridge({ env });
+    try {
+      assert.deepEqual(await invalid.ipcMain.invoke('clinic-host-poc:status', trustedEvent), {
+        enabled: true,
+        configured: false,
+        authenticated: false,
+      });
+    } finally {
+      invalid.bridge.dispose();
+    }
+  }
+});
+
+test('Host POC passes an explicitly configured LAN origin to the pinned Client factory', async () => {
+  let factoryOptions;
+  const fakeClient = {
+    async login() { return safeSession; },
+    async getSession() { return safeSession; },
+    async query() { return { version: 1, queryId: 'patient.directory.search', requestId: 'd9428888-1223-4b93-8b85-3e9e6a71caa8', items: [], page: { limit: 50, nextCursor: null } }; },
+    async command(commandId) { return { version: 1, commandId, result: {} }; },
+    async logout() { return true; },
+    close() {},
+  };
+  const { ipcMain, bridge } = makeBridge({
+    env: {
+      DR_HOST_POC_URL: 'https://clinic-host.lan:48321',
+      DR_HOST_POC_ALLOW_REMOTE: '1',
+      DR_HOST_POC_TRUST_BUNDLE_FILE: path.resolve('trusted-host/host-trust.json'),
+    },
+    loadClient: async (options) => { factoryOptions = options; return fakeClient; },
+  });
+  try {
+    const session = await ipcMain.invoke('clinic-host-poc:login', trustedEvent, {
+      username: 'manager',
+      password: 'secret',
+    });
+    assert.deepEqual(session, safeSession);
+    assert.equal(factoryOptions.baseUrl, 'https://clinic-host.lan:48321');
+    assert.equal(factoryOptions.trustBundleFilePath, path.resolve('trusted-host/host-trust.json'));
+  } finally {
+    bridge.dispose();
   }
 });
 
