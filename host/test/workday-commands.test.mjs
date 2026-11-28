@@ -118,7 +118,6 @@ test('reopening requires a reason and retains the prior snapshot version', async
       const statement = String(sql);
       calls.push({ statement, params });
       if (statement.includes('SELECT time_zone FROM dr.clinic_instance')) return { rowCount: 1, rows: [{ time_zone: 'Asia/Tehran' }] };
-      if (statement.includes('INSERT INTO dr.work_days')) return { rowCount: 0, rows: [] };
       if (statement.includes('FROM dr.work_days') && statement.includes('FOR UPDATE')) return { rowCount: 1, rows: [{ id: DAY, state: 'closed' }] };
       if (statement.includes('MAX(snapshot_version)')) return { rowCount: 1, rows: [{ latest_version: '2' }] };
       if (statement.includes('UPDATE dr.work_days SET state')) return { rowCount: 1, rows: [] };
@@ -137,6 +136,7 @@ test('reopening requires a reason and retains the prior snapshot version', async
   assert.equal(event.params[9], 'اصلاح ثبت دریافت وجه');
   assert.equal(event.params[10], 2);
   assert.equal(calls.some((call) => call.statement.includes('DELETE FROM dr.workday_close_totals')), false);
+  assert.equal(calls.some((call) => call.statement.includes('INSERT INTO dr.work_days')), false);
 });
 
 test('workday handlers reject a caller that bypasses the Manager scope guard', async () => {
@@ -210,4 +210,27 @@ test('future appointment dates are not eagerly materialized or locked as workday
   assert.deepEqual(result, ['1405-01-02']);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].statement.includes('SELECT time_zone'), true);
+});
+
+test('reopening a date without a workday record does not initialize or mutate it', async () => {
+  const calls = [];
+  const client = {
+    async query(sql) {
+      const statement = String(sql);
+      calls.push(statement);
+      if (statement.includes('SELECT time_zone FROM dr.clinic_instance')) {
+        return { rowCount: 1, rows: [{ time_zone: 'Asia/Tehran' }] };
+      }
+      if (statement.includes('FROM dr.work_days') && statement.includes('FOR UPDATE')) {
+        return { rowCount: 0, rows: [] };
+      }
+      throw new Error('Unexpected SQL: ' + statement);
+    },
+  };
+  const reopen = fixedRegistry().get('workday.reopen');
+  await assert.rejects(reopen.operation({
+    client, actor, payload: { dateJalali: '1405-01-02', reason: 'درخواست اصلاح' },
+  }), { code: 'WORKDAY_NOT_CLOSED', status: 409 });
+  assert.equal(calls.some((statement) => statement.includes('INSERT INTO dr.work_days')), false);
+  assert.equal(calls.some((statement) => statement.includes('INSERT INTO dr.workday_events')), false);
 });
