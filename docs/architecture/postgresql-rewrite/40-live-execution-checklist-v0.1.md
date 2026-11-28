@@ -20,8 +20,8 @@ A check mark is never awarded for a document alone where the item requires worki
 - Last owner-verified test baseline: `17527e9b100d9b1520595ec516a389bde9aaf9e6` (Windows + PostgreSQL 18 owner run PASSED on 2026-11-27)
 - Current implementation increment: Host Preview appointment flows plus Manager-configured weekly working hours and dated open/closed exceptions enforced by Host; Windows and owner acceptance pending
 - Checklist closure: **23 / 60 items verified (38%)**
-- In progress: **12 items** (02, 09, 24, 25, 26, 34, 35, 41, 42, 44, 55, 57)
-- Not started: **25 items**
+- In progress: **13 items** (02, 09, 24, 25, 26, 31, 34, 35, 41, 42, 44, 55, 57)
+- Not started: **24 items**
 - The latest payroll implementation increment moved items 41 and 42 from NOT STARTED to IN PROGRESS. Item 26 is now IN PROGRESS after adding the separate Host Preview enrollment/trust-transfer workflow; it remains unverified until Windows packaging and owner acceptance. Neither item is closed: staff directory/profile workflows remain incomplete; doctor commission now has source-basis accrual generation, cadence enforcement and append-only payment reversals; insurer settlement date reconciliation is implemented, while the commission UI and broader financial reconciliation remain incomplete.
 - Item 34 now includes owner-validated patient creation, server-generated Jalali registration date, atomic file numbering, duplicate-NID rejection, and transactional audit/idempotency. Patient editing, ordinary-user resource scopes and the remaining patient workflows are open.
 - A separate Host Preview sample is being prepared for real owner feedback. It is not the current SQLite application, not a data cutover, and not a sales-ready product.
@@ -68,7 +68,7 @@ A check mark is never awarded for a document alone where the item requires worki
 
 - [x] **29.** One Borkowski-based Jalali engine provides canonical dates, date arithmetic and day-level round-trip/boundary tests.
 - [x] **30.** PostgreSQL JalaliDate domain/migration enforces valid dates and has passed the real PostgreSQL integration run.
-- [ ] **31.** Official 1405/1406 calendar PDFs are archived and every date, weekday and holiday is represented in reviewed machine-readable vectors and compared against the engine.
+- [~] **31.** The official 1405 source has been identified and 12 published month-start weekday/Gregorian anchors are covered by a 365-day traversal and round-trip regression. The 1406 year-start reference is also covered. The original PDFs are not yet archived or fully inspected, and complete per-day weekday/occasion/holiday vectors for both years remain outstanding.
 - [ ] **32.** Rial and exact percentage values remain exact across PostgreSQL, Host JSON/API and UI calculations, including values beyond JavaScript's safe integer range.
 
 ## E. Clinic business domains
@@ -299,3 +299,13 @@ Payroll period safety: migration 0062 adds the missing canonical `payroll.period
 - Mode D treatment tariff selection now locks the linked active contract and validates the service date against its Jalali effective/expiry dates before locking insurer, tariff version and line.
 - Contract-dependent tariff-version creation, tariff-line creation and patient-referral creation use the same parent-first order. Activation/deactivation serializes on the insurer before the version row.
 - This is still implementation evidence only. Tests and PostgreSQL integration checks have not been run; claim workflows and UI remain open.
+
+
+## Official annual calendar source and anchor regression — 2026-11-28
+
+- The Institute of Geophysics, University of Tehran public-relations channel announced that the official 1405 calendar had been uploaded to the Calendar Center and linked the original PDF: https://calendar.ut.ac.ir/documents/2139738/7092644/Calendar-1405.pdf
+- An accessible final-copy rendering of that calendar identifies the occasions as approved by the Public Culture Council and the compiler as the Calendar Center of the Institute of Geophysics, University of Tehran. Its published Gregorian date and weekday columns were used only for the twelve monthly-start anchors in the regression test: https://www.avazehgostar.com/file/pdf/calendar_1405
+- The 1406 publication notice reports the equinox at 23:54:43 Iran time on 2027-03-20; the next Jalali day, 1406-01-01, is 2027-03-21 (Sunday). The 1406 PDF endpoint on the Public Culture Council host was identified, but could not be retrieved for full inspection in this run.
+- Added `test/calendar-official-reference-vectors.test.mjs`: it checks the twelve 1405 monthly start dates against the published weekday/Gregorian anchors, walks all 365 dates of 1405 through the engine with Gregorian round trips, and checks the 1406 year-start anchor.
+- **Limitations:** no annual PDF has yet been committed to the repository; the complete holiday/occasion inventory has not been transcribed or reconciled; and 1406 is not represented by a full-year vector. This is partial regression evidence only. Item 31 remains IN PROGRESS, not verified.
+- **Execution status:** tests were authored and added to `npm run check`; they have not yet been run in the owner's Windows environment.
