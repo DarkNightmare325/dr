@@ -66,7 +66,7 @@ CREATE INDEX workday_close_totals_version_idx
   ON dr.workday_close_totals (work_day_id, snapshot_version);
 
 CREATE FUNCTION dr.validate_workday_transition()
-RETURNS TRIGGER LANGUAGE plpgsql AS $
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE
   manager_is_active BOOLEAN;
 BEGIN
@@ -138,7 +138,7 @@ BEGIN
   RAISE EXCEPTION 'Invalid workday state transition.'
     USING ERRCODE = '23514';
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION dr.validate_workday_transition() FROM PUBLIC;
 CREATE TRIGGER workday_lifecycle_transition_guard
   BEFORE INSERT OR UPDATE ON dr.work_days
