@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeSearch, validateCreateRequest, validateEnrollmentRequest, validateEnrollmentChallenge, validateAppointmentRequest } = require('../preview/host-preview-contract.cjs');
+const { normalizeSearch, validateCreateRequest, validateEnrollmentRequest, validateEnrollmentChallenge, validateAppointmentRequest, validateWorkdayRequest } = require('../preview/host-preview-contract.cjs');
 const { createHash, generateKeyPairSync } = require('node:crypto');
 function testDeviceKeyPair() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
@@ -163,4 +163,20 @@ test('Host Preview validates seven-day workday policy and dated clinic exception
     reason: 'اصلاح برنامه',
   });
   assert.equal(removed.payload.kind, 'exception.remove');
+});
+
+test('Host Preview validates strict workday close and reopen command payloads', () => {
+  const close = validateWorkdayRequest('workday.close', KEY, {});
+  assert.equal(close.idempotencyKey, KEY);
+  assert.deepEqual(close.payload, {});
+  assert.throws(() => validateWorkdayRequest('workday.close', KEY, { totals: [] }),
+    (error) => error.code === 'UNEXPECTED_WORKDAY_FIELD');
+  const reopen = validateWorkdayRequest('workday.reopen', KEY, { reason: '  اصلاح ثبت  ' });
+  assert.equal(reopen.payload.reason, 'اصلاح ثبت');
+  assert.throws(() => validateWorkdayRequest('workday.reopen', KEY, { reason: 'نه' }),
+    (error) => error.code === 'INVALID_WORKDAY_REOPEN_REASON');
+  assert.throws(() => validateWorkdayRequest('workday.reopen', KEY, { reason: 'علت معتبر', actor: 'Manager' }),
+    (error) => error.code === 'INVALID_WORKDAY_REOPEN_REASON');
+  assert.throws(() => validateWorkdayRequest('workday.drop', KEY, {}),
+    (error) => error.code === 'INVALID_WORKDAY_COMMAND');
 });

@@ -74,6 +74,12 @@ const ERROR_MESSAGES = {
   INVALID_CALENDAR_YEAR: 'سال شمسی واردشده معتبر نیست.',
   CALENDAR_PACKAGE_ROLLBACK: 'نسخهٔ دریافتی از تقویم از نسخهٔ فعال قدیمی‌تر است؛ به‌روزرسانی رد شد.',
   CALENDAR_REVISION_IMMUTABLE_CONFLICT: 'نسخهٔ تقویم قبلاً با محتوای متفاوتی نصب شده و قابل بازنویسی نیست.',
+  WORKDAY_CLOSED: 'روز کاری بسته است؛ ثبت جدید تا بازگشایی مجاز مدیر انجام نمی‌شود.',
+  WORKDAY_ALREADY_CLOSED: 'روز کاری قبلاً بسته شده است.',
+  WORKDAY_NOT_CLOSED: 'روز کاری جاری در وضعیت بسته نیست.',
+  WORKDAY_CLOSE_SNAPSHOT_MISSING: 'جمع‌بندی معتبر برای بازگشایی پیدا نشد؛ عملیات متوقف شد.',
+  INVALID_WORKDAY_REOPEN_REASON: 'برای بازگشایی، دلیل حداقل سه‌حرفی وارد کنید.',
+  WORKDAY_SNAPSHOT_UNAVAILABLE: 'جمع‌بندی روز از پایگاه داده دریافت نشد؛ هیچ بستن روزی انجام نشد.',
 };
 
 function message(element, value, kind = '') {
@@ -90,6 +96,7 @@ function setConnection(ready, label) {
 function showWorkspace(session) {
   currentSession = session;
   byId('appointment-policy-panel').hidden = session?.isManager !== true;
+  byId('workday-panel').hidden = session?.isManager !== true;
   if (session?.isManager === true) {
     renderAppointmentPolicy({ configured: false, days: [], exceptions: [] });
   }
@@ -100,6 +107,7 @@ function showWorkspace(session) {
 function showLogin() {
   currentSession = null;
   byId('appointment-policy-panel').hidden = true;
+  byId('workday-panel').hidden = true;
   workspace.classList.add('hidden');
   loginPanel.classList.remove('hidden');
   byId('password').value = '';
@@ -126,6 +134,135 @@ async function refreshStatus() {
     ready ? 'آمادهٔ ورود امن به Host.' : 'ابتدا Trust و ثبت دستگاه را در بخش راه‌اندازی تکمیل کنید.',
     ready ? 'success' : 'error');
 }
+
+
+const WORKDAY_TOTAL_LABELS = Object.freeze({
+  appointment_count: 'تعداد نوبت‌های ثبت‌شده',
+  performed_treatment_count: 'تعداد درمان‌های انجام‌شده',
+  treatment_gross_amount_rial: 'مبلغ ناخالص درمان‌ها (ریال)',
+  treatment_patient_share_rial: 'سهم بیماران (ریال)',
+  treatment_insurer_share_rial: 'سهم بیمه (ریال)',
+  patient_payment_count: 'تعداد دریافت‌های بیماران',
+  patient_payment_amount_rial: 'جمع دریافت بیماران (ریال)',
+  patient_payment_cash_rial: 'دریافت نقدی بیماران (ریال)',
+  patient_payment_card_rial: 'دریافت کارت‌خوان بیماران (ریال)',
+  patient_payment_transfer_rial: 'دریافت انتقالی بیماران (ریال)',
+  patient_payment_other_rial: 'سایر دریافت‌های بیماران (ریال)',
+  insurer_receipt_count: 'تعداد تسویه‌های بیمه',
+  insurer_receipt_amount_rial: 'جمع دریافتی بیمه (ریال)',
+  insurer_receipt_cash_rial: 'تسویه نقدی بیمه (ریال)',
+  insurer_receipt_card_rial: 'تسویه کارت‌خوان بیمه (ریال)',
+  insurer_receipt_transfer_rial: 'تسویه انتقالی بیمه (ریال)',
+  insurer_receipt_other_rial: 'سایر تسویه‌های بیمه (ریال)',
+  expense_count: 'تعداد هزینه‌ها',
+  expense_amount_rial: 'جمع هزینه‌ها (ریال)',
+  expense_cash_rial: 'هزینه نقدی (ریال)',
+  expense_card_rial: 'هزینه کارت‌خوان (ریال)',
+  expense_transfer_rial: 'هزینه انتقالی (ریال)',
+  expense_other_rial: 'سایر هزینه‌ها (ریال)',
+  inventory_movement_count: 'تعداد گردش‌های موجودی',
+  inventory_opening_quantity: 'موجودی اولیه ثبت‌شده',
+  inventory_inbound_quantity: 'مقدار ورود کالا',
+  inventory_outbound_quantity: 'مقدار خروج کالا',
+  inventory_correction_in_quantity: 'اصلاح افزایشی موجودی',
+  inventory_correction_out_quantity: 'اصلاح کاهشی موجودی',
+});
+const WORKDAY_EVENT_LABELS = Object.freeze({
+  system_opened: 'آغاز روز توسط سیستم', closed: 'بستن روز کاری', reopened: 'بازگشایی روز کاری',
+});
+function formatWorkdayInteger(value) {
+  try { return BigInt(value).toLocaleString('fa-IR'); } catch { return String(value ?? '—'); }
+}
+function renderWorkdayStatus(status) {
+  const state = status?.state || 'not_started';
+  const labels = {
+    not_started: 'هنوز فعالیتی برای روز جاری ثبت نشده است.',
+    open: 'روز کاری باز است و ثبت عملیات مجاز است.',
+    closed: 'روز کاری بسته است؛ عملیات روزمره مسدود هستند.',
+  };
+  byId('workday-date').textContent = 'تاریخ شمسی: ' + (status?.businessDateJalali || '—');
+  byId('workday-state-label').textContent = labels[state] || 'وضعیت روز نامشخص است.';
+  byId('workday-state-pill').textContent = state === 'closed' ? 'بسته' : state === 'open' ? 'باز' : 'شروع‌نشده';
+  byId('workday-close-meta').textContent = status?.closedByLabel
+    ? 'بسته‌شده توسط ' + status.closedByLabel + ' · ساعت ' + (status.closedLocalTime || '—')
+    : status?.wasReopened ? 'آخرین بازگشایی با دلیل: ' + (status.reopenReason || 'ثبت شده') : '';
+  byId('workday-close-button').hidden = state === 'closed';
+  byId('workday-reopen-section').hidden = state !== 'closed';
+  const totalsRoot = byId('workday-snapshot-totals');
+  totalsRoot.replaceChildren();
+  const totals = Array.isArray(status?.totals) ? status.totals : [];
+  byId('workday-snapshot-section').hidden = !status?.latestSnapshotVersion;
+  byId('workday-snapshot-version').textContent = status?.latestSnapshotVersion
+    ? 'نسخهٔ جمع‌بندی: ' + formatWorkdayInteger(status.latestSnapshotVersion) : '';
+  for (const item of totals) {
+    const card = document.createElement('div'); card.className = 'workday-total-card';
+    const title = document.createElement('strong');
+    title.textContent = WORKDAY_TOTAL_LABELS[item.totalCode] || item.totalCode;
+    const value = document.createElement('span');
+    const parts = [];
+    if (item.amountRial !== null) parts.push(formatWorkdayInteger(item.amountRial));
+    if (item.quantity !== null) parts.push(String(item.quantity));
+    if (item.recordCount !== null) parts.push('تعداد: ' + formatWorkdayInteger(item.recordCount));
+    value.textContent = parts.join(' · ') || '—';
+    card.append(title, value); totalsRoot.appendChild(card);
+  }
+  const eventsRoot = byId('workday-event-rows');
+  eventsRoot.replaceChildren();
+  const events = Array.isArray(status?.events) ? status.events : [];
+  byId('workday-events-section').hidden = !events.length;
+  for (const event of events) {
+    const row = document.createElement('div'); row.className = 'workday-event-row';
+    const title = document.createElement('strong');
+    title.textContent = WORKDAY_EVENT_LABELS[event.kind] || event.kind;
+    const detail = document.createElement('span');
+    detail.textContent = [event.localTime, event.actorLabel, event.reason].filter(Boolean).join(' · ');
+    row.append(title, detail); eventsRoot.appendChild(row);
+  }
+}
+async function loadWorkdayStatus() {
+  if (currentSession?.isManager !== true) return false;
+  message(byId('workday-message'), 'در حال خواندن وضعیت روز جاری از Host…');
+  const result = await api.getWorkdayStatus();
+  if (!result.ok) {
+    message(byId('workday-message'), errorText(result.error), 'error');
+    if (result.error === 'AUTHENTICATION_REQUIRED') showLogin();
+    return false;
+  }
+  renderWorkdayStatus(result.value);
+  message(byId('workday-message'), 'وضعیت از پایگاه دادهٔ Host دریافت شد.', 'success');
+  return true;
+}
+byId('workday-refresh-button').addEventListener('click', () => void loadWorkdayStatus());
+byId('workday-close-button').addEventListener('click', async () => {
+  if (!window.confirm('روز کاری جاری بسته شود؟ جمع‌بندی از اطلاعات ثبت‌شده در پایگاه داده ساخته می‌شود و عملیات روزمره مسدود خواهد شد.')) return;
+  const button = byId('workday-close-button'); button.disabled = true;
+  message(byId('workday-message'), 'در حال قفل‌کردن روز و تهیهٔ جمع‌بندی قطعی…');
+  const result = await api.closeWorkday(crypto.randomUUID(), {});
+  button.disabled = false;
+  if (!result.ok) {
+    message(byId('workday-message'), errorText(result.error), 'error');
+    if (result.error === 'AUTHENTICATION_REQUIRED') showLogin();
+    return;
+  }
+  message(byId('workday-message'), 'روز کاری بسته شد و جمع‌بندی نسخه‌دار ثبت گردید.', 'success');
+  await loadWorkdayStatus();
+});
+byId('workday-reopen-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const reason = byId('workday-reopen-reason').value.trim();
+  if (reason.length < 3) { message(byId('workday-message'), errorText('INVALID_WORKDAY_REOPEN_REASON'), 'error'); return; }
+  const button = byId('workday-reopen-button'); button.disabled = true;
+  const result = await api.reopenWorkday(crypto.randomUUID(), { reason });
+  button.disabled = false;
+  if (!result.ok) {
+    message(byId('workday-message'), errorText(result.error), 'error');
+    if (result.error === 'AUTHENTICATION_REQUIRED') showLogin();
+    return;
+  }
+  byId('workday-reopen-form').reset();
+  message(byId('workday-message'), 'روز کاری با ثبت دلیل بازگشایی شد؛ جمع‌بندی قبلی حفظ شده است.', 'success');
+  await loadWorkdayStatus();
+});
 
 function renderPatients(items) {
   const tbody = byId('patient-rows');
@@ -690,7 +827,7 @@ byId('login-form').addEventListener('submit', async (event) => {
   }
   byId('password').value = '';
   showWorkspace(result.value);
-  await Promise.all([searchPatients(''), initializeAppointmentWorkspace()]);
+  await Promise.all([searchPatients(''), initializeAppointmentWorkspace(), loadWorkdayStatus()]);
 });
 
 byId('search-form').addEventListener('submit', async (event) => {

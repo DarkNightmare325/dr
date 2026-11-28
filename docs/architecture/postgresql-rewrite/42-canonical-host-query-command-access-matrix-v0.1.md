@@ -1,6 +1,6 @@
 # 42 — Canonical Host Query/Command and Access Matrix v0.1
 
-**Status:** complete logical authorization map for the 179 user-invokable Host operations; implementation is partial. Source: permission catalogue 22-v0.3, command matrix 23-v0.2, role presets 24-v0.1, and schema 41-v0.2.
+**Status:** complete logical authorization map for the 182 user-invokable Host operations; implementation is partial. Source: permission catalogue 22-v0.3, command matrix 23-v0.2, role presets 24-v0.1, and schema 41-v0.2.
 
 ## 1. Non-negotiable authorization model
 
@@ -348,6 +348,9 @@ The Host exposes six conservative ordinary-account presets: receptionist, doctor
 | 177 | `payroll.period.create` | Mutation command | `payroll.period.create` | HR | Manager only (fixed, non-assignable; clinic-wide payroll operation) | payroll_periods | payroll_periods |
 | 178 | `payroll.period.manage` | Mutation command | `payroll.period.manage` | HR | Manager only (fixed, non-assignable; clinic-wide payroll operation) | payroll_periods, staff_members, staff_compensation_terms, staff_shifts, shift_doctor_assignments, payroll_adjustments | payroll_statements, payroll_periods |
 | 179 | `appointment.schedule_policy.update` | Mutation command | `appointment.schedule_policy.update` | A | Manager only (fixed) | appointment_schedule_policy, appointment_weekly_schedule, appointment_weekly_hours, appointment_schedule_exceptions, appointment_schedule_exception_hours | none |
+| 180 | `workday.current.view` | Query | `workday.current.view` | WD | Manager only (fixed, non-assignable; no general ledger browsing) | clinic_instance, work_days, workday_events, workday_close_totals | none |
+| 181 | `workday.close` | Mutation command | `workday.close` | WD | Manager only (fixed, non-assignable) | appointments, treatment_events, treatment_financial_snapshots, finance_ledger_entries, insurer_settlements, expenses, inventory_movements | work_days, workday_events, workday_close_totals |
+| 182 | `workday.reopen` | Mutation command | `workday.reopen` | WD | Manager only (fixed, non-assignable; mandatory reason) | work_days, workday_close_totals | work_days, workday_events |
 
 
 ## 9. Legacy permission alias retirement

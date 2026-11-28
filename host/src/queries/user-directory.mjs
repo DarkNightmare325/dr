@@ -20,6 +20,7 @@ import { registerClinicExpenseQuery } from './clinic-expenses.mjs';
 import { registerInventoryCatalogQuery, registerInventoryMovementQuery } from './inventory.mjs';
 import { registerDashboardQueries } from './dashboard.mjs';
 import { registerUserPermissionViewQuery } from './user-permissions.mjs';
+import { registerWorkdayCurrentQuery } from './workdays.mjs';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const QUERY_ID = 'user.directory.view';
@@ -142,5 +143,6 @@ export function createCoreQueryRegistry() {
   registerInventoryMovementQuery(registry);
   registerDashboardQueries(registry);
   registerUserPermissionViewQuery(registry);
+  registerWorkdayCurrentQuery(registry);
   return registry;
 }

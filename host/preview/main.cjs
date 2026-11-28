@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { normalizeSearch, validateCreateRequest, validateEnrollmentRequest, validateEnrollmentChallenge, validateAppointmentRequest, validateAppointmentSchedulePolicyRequest } = require('./host-preview-contract.cjs');
+const { normalizeSearch, validateCreateRequest, validateEnrollmentRequest, validateEnrollmentChallenge, validateAppointmentRequest, validateAppointmentSchedulePolicyRequest, validateWorkdayRequest } = require('./host-preview-contract.cjs');
 
 const HOST_URL = 'https://127.0.0.1:48321';
 let mainWindow = null;
@@ -450,6 +450,25 @@ ipcMain.handle('dr-host-preview:appointments-list', reply(async (criteria, curso
   return result;
 }));
 
+
+
+ipcMain.handle('dr-host-preview:workday-current', reply(async () => {
+  const client = await requireSession();
+  if (activeSession?.isManager !== true) { const error = new Error('MANAGER_REQUIRED'); error.code = 'MANAGER_REQUIRED'; throw error; }
+  return client.query('workday.current.view', { criteria: {}, page: { limit: 1, cursor: null } });
+}));
+ipcMain.handle('dr-host-preview:workday-close', reply(async (key, payload) => {
+  const request = validateWorkdayRequest('workday.close', key, payload);
+  const client = await requireSession();
+  if (activeSession?.isManager !== true) { const error = new Error('MANAGER_REQUIRED'); error.code = 'MANAGER_REQUIRED'; throw error; }
+  return client.command('workday.close', request);
+}));
+ipcMain.handle('dr-host-preview:workday-reopen', reply(async (key, payload) => {
+  const request = validateWorkdayRequest('workday.reopen', key, payload);
+  const client = await requireSession();
+  if (activeSession?.isManager !== true) { const error = new Error('MANAGER_REQUIRED'); error.code = 'MANAGER_REQUIRED'; throw error; }
+  return client.command('workday.reopen', request);
+}));
 
 ipcMain.handle('dr-host-preview:appointment-policy-update', reply(async (key, payload) => {
   const request = validateAppointmentSchedulePolicyRequest(key, payload);

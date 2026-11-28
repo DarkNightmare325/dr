@@ -26,7 +26,7 @@ test('retired permission aliases are explicitly non-assignable after canonical r
   ]) assert.ok(migration.includes("'" + id + "'"), 'legacy alias must be retired: ' + id);
 });
 
-test('canonical access matrix has 179 ordered, unique operation IDs with exact permission mapping', async () => {
+test('canonical access matrix has 182 ordered, unique operation IDs with exact permission mapping', async () => {
   const source = await readFile(matrixUrl, 'utf8');
   const rows = source.split('\n').filter((line) => line.startsWith('|'))
     .map((line) => line.split('|').map((cell) => cell.trim()))
@@ -37,8 +37,8 @@ test('canonical access matrix has 179 ordered, unique operation IDs with exact p
       permissionId: (cells[4] || '').replaceAll('`', ''),
     }));
 
-  assert.equal(rows.length, 179, 'matrix count must match the live authorization checklist');
-  assert.deepEqual(rows.map((row) => row.ordinal), Array.from({ length: 179 }, (_, index) => index + 1));
+  assert.equal(rows.length, 182, 'matrix count must match the live authorization checklist');
+  assert.deepEqual(rows.map((row) => row.ordinal), Array.from({ length: 182 }, (_, index) => index + 1));
   assert.equal(new Set(rows.map((row) => row.operationId)).size, rows.length, 'operation IDs must be unique');
   for (const row of rows) {
     assert.equal(row.operationId, row.permissionId, 'each operation maps to exactly its own permission');
@@ -48,6 +48,8 @@ test('canonical access matrix has 179 ordered, unique operation IDs with exact p
   const commands = createCoreCommandRegistry();
   const queries = createCoreQueryRegistry();
   assert.equal(commands.get('appointment.schedule_policy.update')?.permissionId, 'appointment.schedule_policy.update');
+  assert.equal(queries.get('workday.current.view')?.permissionId, 'workday.current.view');
+  assert.equal(await queries.get('workday.current.view')?.assertScope({ actor: { isManager: false } }), false);
   assert.equal(commands.get('workday.close')?.permissionId, 'workday.close');
   assert.equal(await commands.get('workday.close')?.assertScope({ actor: { isManager: false } }), false);
   assert.equal(await commands.get('workday.close')?.assertScope({ actor: { isManager: true } }), true);
@@ -201,6 +203,7 @@ test('appointment workday policy is a fixed Manager-only, non-assignable command
 test('workday lifecycle permissions are fixed Manager-only and Runtime history is append-only', async () => {
   const migrationUrl = new URL('../migrations/0067_workday_lifecycle.sql', import.meta.url);
   const migration = (await readFile(migrationUrl, 'utf8')).replace(/\r\n/g, '\n');
+  assert.match(migration, /'workday\.current\.view'[\s\S]*FALSE/);
   assert.match(migration, /'workday\.close'[\s\S]*FALSE/);
   assert.match(migration, /'workday\.reopen'[\s\S]*FALSE/);
   assert.match(migration, /CREATE TABLE dr\.work_days/);
@@ -213,4 +216,12 @@ test('workday lifecycle permissions are fixed Manager-only and Runtime history i
   assert.match(migration, /workday_close_totals_append_only/);
   assert.match(migration, /GRANT UPDATE \([\s\S]*closed_by_label_snapshot/);
   assert.match(migration, /GRANT INSERT \(id, business_date_jalali, state, opened_local_time, opened_at_utc\)/);
+});
+
+test('workday status query source is read-only and includes bounded history', async () => {
+  const queryUrl = new URL('../src/queries/workdays.mjs', import.meta.url);
+  const source = (await readFile(queryUrl, 'utf8')).replace(/\r\n/g, '\n');
+  assert.match(source, /assertScope: async \(\{ actor \}\) => actor\?\.isManager === true/);
+  assert.match(source, /ORDER BY occurred_at_utc DESC, id DESC LIMIT 20/);
+  assert.doesNotMatch(source, /INSERT INTO dr\.work_days|UPDATE dr\.work_days|DELETE FROM dr\.work_days/);
 });

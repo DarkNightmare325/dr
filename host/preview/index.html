@@ -96,6 +96,38 @@
         <button id="logout-button" class="secondary" type="button">خروج از حساب</button>
       </div>
 
+      <section id="workday-panel" class="panel workday-panel" hidden>
+        <div class="section-heading">
+          <div><h2>وضعیت روز کاری مطب</h2><p>جمع‌بندی از اطلاعات ثبت‌شدهٔ Host ساخته می‌شود؛ مقدارها از مرورگر دریافت نمی‌شوند.</p></div>
+          <span id="workday-state-pill" class="small-pill">در حال بررسی</span>
+        </div>
+        <div class="workday-overview">
+          <strong id="workday-date">—</strong>
+          <span id="workday-state-label">وضعیت روز هنوز دریافت نشده است.</span>
+          <span id="workday-close-meta" class="hint"></span>
+        </div>
+        <div class="workday-actions">
+          <button id="workday-refresh-button" class="secondary" type="button">به‌روزرسانی وضعیت</button>
+          <button id="workday-close-button" class="primary" type="button" hidden>بستن روز کاری و ثبت جمع‌بندی</button>
+        </div>
+        <div id="workday-message" class="message" role="status"></div>
+        <div id="workday-snapshot-section" hidden>
+          <h3>آخرین جمع‌بندی ثبت‌شده</h3><p id="workday-snapshot-version" class="hint"></p>
+          <div id="workday-snapshot-totals" class="workday-total-grid"></div>
+        </div>
+        <div id="workday-reopen-section" class="workday-reopen" hidden>
+          <h3>بازگشایی روز بسته‌شده</h3>
+          <p>بازگشایی فقط با دلیل ثبت‌شده انجام می‌شود؛ جمع‌بندی قبلی حذف نخواهد شد.</p>
+          <form id="workday-reopen-form" class="workday-reopen-form">
+            <label>دلیل بازگشایی<textarea id="workday-reopen-reason" rows="2" minlength="3" maxlength="500" required></textarea></label>
+            <button id="workday-reopen-button" class="danger" type="submit">بازگشایی با ثبت دلیل</button>
+          </form>
+        </div>
+        <div id="workday-events-section" class="workday-events" hidden>
+          <h3>سوابق تغییر وضعیت</h3><div id="workday-event-rows"></div>
+        </div>
+      </section>
+
       <section class="panel calendar-panel">
         <div class="section-heading">
           <div>

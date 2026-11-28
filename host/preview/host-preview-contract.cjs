@@ -271,4 +271,25 @@ function validateAppointmentSchedulePolicyRequest(idempotencyKey, payload) {
   return Object.freeze({ idempotencyKey, payload: Object.freeze(result) });
 }
 
-module.exports={normalizeSearch,validateCreateRequest,validateEnrollmentRequest,validateEnrollmentChallenge,validateAppointmentRequest,validateAppointmentSchedulePolicyRequest};
+function validateWorkdayRequest(commandId, idempotencyKey, payload) {
+  if (!['workday.close', 'workday.reopen'].includes(commandId)) throw errorWithCode('INVALID_WORKDAY_COMMAND');
+  if (typeof idempotencyKey !== 'string' || !UUID_PATTERN.test(idempotencyKey)) {
+    throw errorWithCode('INVALID_IDEMPOTENCY_KEY');
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)
+    || Object.getPrototypeOf(payload) !== Object.prototype) throw errorWithCode('INVALID_WORKDAY_PAYLOAD');
+  if (commandId === 'workday.close') {
+    if (Object.keys(payload).length) throw errorWithCode('UNEXPECTED_WORKDAY_FIELD');
+    return Object.freeze({ idempotencyKey, payload: Object.freeze({}) });
+  }
+  if (Object.keys(payload).some((key) => key !== 'reason') || typeof payload.reason !== 'string') {
+    throw errorWithCode('INVALID_WORKDAY_REOPEN_REASON');
+  }
+  const reason = payload.reason.normalize('NFC').trim();
+  if (reason.length < 3 || reason.length > 500 || /[\u0000-\u001f\u007f]/.test(reason)) {
+    throw errorWithCode('INVALID_WORKDAY_REOPEN_REASON');
+  }
+  return Object.freeze({ idempotencyKey, payload: Object.freeze({ reason }) });
+}
+
+module.exports={normalizeSearch,validateCreateRequest,validateEnrollmentRequest,validateEnrollmentChallenge,validateAppointmentRequest,validateAppointmentSchedulePolicyRequest,validateWorkdayRequest};
