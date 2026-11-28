@@ -143,7 +143,7 @@ The Host uses PostgreSQL row locks for item/projection writes and performs arith
 ### Inventory decisions still open
 
 - No correction/reversal command is exposed yet. It requires a separately approved permission/workflow and must use a compensating movement.
-- The older renderer blocks movement on a closed workday, but the PostgreSQL Host POC does not yet have an authoritative `work_days` relation/policy wired into this module. No hidden workday gate has been inferred; decide the clinic policy before adding one.
+- The Host now enforces the authoritative current-day state inside the command transaction for inbound/outbound movements and for item creation when a positive opening balance creates a ledger movement. A closed day blocks these writes before any catalogue/ledger/projection mutation. Zero-opening metadata-only item creation is not blocked.
 - Projection rebuild/reconciliation and PostgreSQL concurrency tests remain open.
 - UI wiring, export-file serialization, and manual-owner acceptance remain open.
 

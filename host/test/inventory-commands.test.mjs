@@ -33,13 +33,15 @@ test('item creation stores catalogue metadata and initializes an exact zero bala
 });
 
 test('initial quantity is an opening movement in the same transaction as item creation',async()=>{
- const calls=[];
- const result=await registry().get('inventory.item.create').operation({
+ const calls=[];let workdayGuardCalls=0;
+ const command=registerInventoryCommands(new Map(),{assertWorkdayOpen:async()=>{workdayGuardCalls++;}}).get('inventory.item.create');
+ const result=await command.operation({
   client:{query:async(sql,params)=>{calls.push({sql:String(sql),params});return{rowCount:1,rows:[]};}},
   actor,payload:{name:'سرسوزن',categoryCode:'medical',unitCode:'box',openingQuantity:'2.500',
    openingDateJalali:'1405-02-01',openingReason:'موجودی اولیه هنگام ورود کالا'},
  });
  assert.equal(result.openingQuantity,'2.500');
+ assert.equal(workdayGuardCalls,1);
  assert.equal(calls.length,4);
  assert.match(calls[2].sql,/inventory_movements/);
  assert.equal(calls[2].params[2],'2.500');
@@ -152,4 +154,14 @@ test('inbound quantity overflow is rejected before writing a movement',async()=>
    movementDateJalali:'1405-02-03',reason:'ورود کالا'}},
  ),{code:'INVENTORY_QUANTITY_OVERFLOW',status:409});
  assert.equal(inserts,0);
+});
+
+test('zero opening balance does not take a workday write lock',async()=>{
+ let guardCalls=0;
+ const command=registerInventoryCommands(new Map(),{assertWorkdayOpen:async()=>{guardCalls++;}}).get('inventory.item.create');
+ await command.operation({
+  client:{query:async()=>({rowCount:1,rows:[]})},actor,
+  payload:{name:'ماسک',categoryCode:'medical',unitCode:'box',openingQuantity:'0'},
+ });
+ assert.equal(guardCalls,0);
 });

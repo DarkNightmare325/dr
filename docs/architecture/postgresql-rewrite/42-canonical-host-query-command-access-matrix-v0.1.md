@@ -15,7 +15,7 @@
 
 ## 2. Default role access
 
-Manager = all 179 operations and all approved scopes, subject to independent recovery/device proofs for restore/transfer/recovery. Eight account-security commands are fixed Manager-only and cannot be added to ordinary users. The separate appointment workday policy command is also fixed Manager-only and cannot be assigned to ordinary accounts. The six role presets below are defaults only; Manager may add/remove any assignable business permission per account regardless of role label (D-016). No role inherits permissions dynamically.
+Manager = all 179 operations and all approved scopes, subject to independent recovery/device proofs for restore/transfer/recovery. Eight account-security commands are fixed Manager-only and cannot be added to ordinary users. The separate appointment workday policy command and both workday close/reopen commands are fixed Manager-only and cannot be assigned to ordinary accounts. The six role presets below are defaults only; Manager may add/remove any assignable business permission per account regardless of role label (D-016). No role inherits permissions dynamically.
 
 | Role preset | Default access |
 |---|---|

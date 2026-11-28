@@ -95,7 +95,7 @@ function movementRows(rows){
   }));
 }
 
-async function createInventoryItem({client,actor,payload}){
+async function createInventoryItem({client,actor,payload,assertWorkdayOpen=assertCurrentWorkdayOpen}){
   object(payload);
   const allowed=['itemCode','name','categoryCode','categoryLabelSnapshot','unitCode','reorderThreshold',
     'openingQuantity','openingDateJalali','openingReason','openingLocalTime'];
@@ -115,6 +115,7 @@ async function createInventoryItem({client,actor,payload}){
   if(!hasOpening&&(payload.openingDateJalali!=null||payload.openingReason!=null||payload.openingLocalTime!=null)){
     fail('INVENTORY_OPENING_DETAILS_WITHOUT_QUANTITY');
   }
+  if(hasOpening) await assertWorkdayOpen(client);
   const id=randomUUID();
   try{
     await client.query(
@@ -264,7 +265,7 @@ async function exportInventoryMovements({client,payload}){
 }
 
 export function registerInventoryCommands(registry,{assertWorkdayOpen=assertCurrentWorkdayOpen}={}){
-  register(registry,'inventory.item.create',createInventoryItem);
+  register(registry,'inventory.item.create',(context)=>createInventoryItem({...context,assertWorkdayOpen}));
   register(registry,'inventory.item.edit',editInventoryItem);
   register(registry,'inventory.item.deactivate',deactivateInventoryItem);
   register(registry,'inventory.stock.movement.record',(context)=>recordInventoryMovement({...context,assertWorkdayOpen}));
