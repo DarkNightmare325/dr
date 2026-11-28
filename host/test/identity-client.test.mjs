@@ -84,6 +84,12 @@ test('main-process Host Client pins HTTPS and completes signed login, session an
           username: 'manager',
           displayName: 'Manager',
           isManager: true,
+          effectivePermissions: {
+            mode: 'manager',
+            permissionIds: [],
+            grantSetVersion: null,
+            resourceScopeSetVersion: null,
+          },
         }));
       } else if (request.url === '/api/v1/commands/patient.profile.create') {
         assert.equal(request.headers.authorization, 'Bearer ' + sessionToken);
@@ -134,6 +140,12 @@ test('main-process Host Client pins HTTPS and completes signed login, session an
       username: 'manager',
       displayName: 'Manager',
       isManager: true,
+      effectivePermissions: {
+        mode: 'manager',
+        permissionIds: [],
+        grantSetVersion: null,
+        resourceScopeSetVersion: null,
+      },
     });
     assert.equal(await client.logout(), true);
     await assert.rejects(() => client.getSession(), (error) => error instanceof HostApiError && error.code === 'AUTHENTICATION_REQUIRED');
