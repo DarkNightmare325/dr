@@ -25,6 +25,60 @@ function decodeCursor(value) {
     invalid('INVALID_APPOINTMENT_CURSOR');
   }
 }
+async function readAppointmentSchedulePolicy(client) {
+  const weeklyResult = await client.query(
+    'SELECT d.weekday, d.is_open, h.opens_at::text AS opens_at, h.closes_at::text AS closes_at ' +
+    'FROM dr.appointment_schedule_policy p ' +
+    'JOIN dr.appointment_weekly_schedule d ON TRUE ' +
+    'LEFT JOIN dr.appointment_weekly_hours h ON h.weekday = d.weekday ' +
+    'WHERE p.singleton = TRUE ORDER BY d.weekday, h.opens_at',
+  );
+  const days = new Map();
+  for (const row of weeklyResult.rows) {
+    if (!days.has(row.weekday)) days.set(row.weekday, {
+      weekday: row.weekday,
+      isOpen: row.is_open === true,
+      intervals: [],
+    });
+    if (row.opens_at && row.closes_at) {
+      days.get(row.weekday).intervals.push({ opensAt: row.opens_at, closesAt: row.closes_at });
+    }
+  }
+
+  const exceptionResult = await client.query(
+    'SELECT e.id::text AS exception_id, e.exception_date_jalali::text AS date_jalali, ' +
+    'e.mode, e.reason, h.opens_at::text AS opens_at, h.closes_at::text AS closes_at ' +
+    'FROM (SELECT id, exception_date_jalali, exception_date_gregorian, mode, reason ' +
+    'FROM dr.appointment_schedule_exceptions ORDER BY exception_date_gregorian DESC LIMIT 20) e ' +
+    'LEFT JOIN dr.appointment_schedule_exception_hours h ON h.exception_id = e.id ' +
+    'ORDER BY e.exception_date_gregorian DESC, h.opens_at',
+  );
+  const exceptions = new Map();
+  for (const row of exceptionResult.rows) {
+    if (!exceptions.has(row.exception_id)) {
+      exceptions.set(row.exception_id, {
+        exceptionId: row.exception_id,
+        dateJalali: row.date_jalali,
+        mode: row.mode,
+        reason: row.reason,
+        intervals: [],
+      });
+    }
+    if (row.opens_at && row.closes_at) {
+      exceptions.get(row.exception_id).intervals.push({
+        opensAt: row.opens_at,
+        closesAt: row.closes_at,
+      });
+    }
+  }
+
+  return {
+    configured: days.size === 7,
+    days: [...days.values()].sort((a, b) => a.weekday - b.weekday),
+    exceptions: [...exceptions.values()],
+  };
+}
+
 function encodeCursor(row) {
   return Buffer.from(JSON.stringify({
     date: row.appointment_date_gregorian,
@@ -95,6 +149,7 @@ export function registerAppointmentScheduleQuery(registry) {
       );
       const hasMore = result.rows.length > page.limit;
       const visible = result.rows.slice(0, page.limit);
+      const schedulePolicy = actor?.isManager === true ? await readAppointmentSchedulePolicy(client) : null;
       return {
         items: visible.map((row) => ({
           appointmentId: row.appointment_id,
@@ -117,6 +172,7 @@ export function registerAppointmentScheduleQuery(registry) {
           registeredBy: row.creator_label_snapshot,
         })),
         nextCursor: hasMore ? encodeCursor(visible[visible.length - 1]) : null,
+        ...(schedulePolicy ? { meta: { schedulePolicy } } : {}),
       };
     },
   }));

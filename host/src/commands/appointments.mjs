@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
 import { hasPatientResourceScope, hasDoctorResourceScope, hasAppointmentResourceScope } from '../security/resource-scope.mjs';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
+import { assertAppointmentWithinClinicSchedule } from './appointment-schedule-policy.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
@@ -206,6 +207,11 @@ async function createAppointment({ client, actor, payload }) {
     if (patient.rowCount !== 1) fail('ACTIVE_PATIENT_NOT_FOUND', 404);
   }
   await lockAppointmentScheduleResources(client, { doctorStaffId: value.doctorStaffId, patientId: value.patientId });
+  await assertAppointmentWithinClinicSchedule(client, {
+    dateGregorian: value.appointmentDateGregorian,
+    startTime: value.startTimeLocal,
+    durationMinutes: value.durationMinutes,
+  });
   await assertNoScheduleConflict(client, {
     doctorStaffId: value.doctorStaffId,
     dateGregorian: value.appointmentDateGregorian,
@@ -266,7 +272,12 @@ async function editAppointment({ client, actor, payload }) {
       doctorStaffId: nextDoctor,
       patientId: current.patient_id,
     });
-    if (nextStatus !== 'cancelled' && nextStatus !== 'no_show') {
+    if (!['cancelled', 'no_show', 'completed'].includes(nextStatus)) {
+      await assertAppointmentWithinClinicSchedule(client, {
+        dateGregorian: nextGregorian,
+        startTime: nextTime,
+        durationMinutes: nextDuration,
+      });
       await assertNoScheduleConflict(client, {
         doctorStaffId: nextDoctor, dateGregorian: nextGregorian, startTime: nextTime,
         durationMinutes: nextDuration, patientId: current.patient_id,

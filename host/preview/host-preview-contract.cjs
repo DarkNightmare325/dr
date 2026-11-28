@@ -174,4 +174,101 @@ function validateAppointmentRequest(commandId,idempotencyKey,payload){
  return Object.freeze({idempotencyKey,payload:Object.freeze(result)});
 }
 
-module.exports={normalizeSearch,validateCreateRequest,validateEnrollmentRequest,validateEnrollmentChallenge,validateAppointmentRequest};
+
+function validateAppointmentSchedulePolicyRequest(idempotencyKey, payload) {
+  if (typeof idempotencyKey !== 'string' || !UUID_PATTERN.test(idempotencyKey)) {
+    throw errorWithCode('INVALID_IDEMPOTENCY_KEY');
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)
+    || Object.getPrototypeOf(payload) !== Object.prototype) {
+    throw errorWithCode('INVALID_APPOINTMENT_POLICY_PAYLOAD');
+  }
+  const exact = (value, keys, code) => {
+    if (Object.keys(value).sort().join(',') !== [...keys].sort().join(',')) throw errorWithCode(code);
+  };
+  const cleanReason = (value) => {
+    if (typeof value !== 'string' || value.trim().length < 3 || value.trim().length > 500
+      || /[\u0000-\u001f\u007f]/.test(value)) throw errorWithCode('INVALID_APPOINTMENT_EXCEPTION_REASON');
+    return value.trim();
+  };
+  const normalizeIntervals = (value, required) => {
+    if (!Array.isArray(value) || value.length > 4 || (required && value.length === 0)) {
+      throw errorWithCode('INVALID_APPOINTMENT_WORKING_INTERVALS');
+    }
+    const normalized = value.map((entry) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry) || Object.getPrototypeOf(entry) !== Object.prototype) {
+        throw errorWithCode('INVALID_APPOINTMENT_WORKING_INTERVAL');
+      }
+      exact(entry, ['opensAt', 'closesAt'], 'INVALID_APPOINTMENT_WORKING_INTERVAL');
+      const time = (v) => {
+        if (typeof v !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v)) {
+          throw errorWithCode('INVALID_APPOINTMENT_WORKING_INTERVAL');
+        }
+        const [h, m] = v.split(':').map(Number);
+        return h * 60 + m;
+      };
+      const start = time(entry.opensAt), end = time(entry.closesAt);
+      if (start >= end) throw errorWithCode('INVALID_APPOINTMENT_WORKING_INTERVAL');
+      return { opensAt: entry.opensAt, closesAt: entry.closesAt, start, end };
+    }).sort((a, b) => a.start - b.start);
+    for (let index = 1; index < normalized.length; index += 1) {
+      if (normalized[index].start < normalized[index - 1].end) {
+        throw errorWithCode('OVERLAPPING_APPOINTMENT_WORKING_INTERVALS');
+      }
+    }
+    return normalized.map(({ opensAt, closesAt }) => ({ opensAt, closesAt }));
+  };
+  const date = (value) => {
+    if (typeof value !== 'string' || value.length > 24
+      || !/^[0-9۰-۹٠-٩]{4}[/-][0-9۰-۹٠-٩]{1,2}[/-][0-9۰-۹٠-٩]{1,2}$/.test(value.trim())) {
+      throw errorWithCode('INVALID_APPOINTMENT_EXCEPTION_DATE');
+    }
+    return value.trim();
+  };
+
+  const result = {};
+  if (payload.kind === 'weekly') {
+    exact(payload, ['kind', 'days'], 'INVALID_APPOINTMENT_POLICY_PAYLOAD');
+    if (!Array.isArray(payload.days) || payload.days.length !== 7) {
+      throw errorWithCode('INVALID_APPOINTMENT_WEEKLY_SCHEDULE');
+    }
+    const seen = new Set();
+    result.kind = 'weekly';
+    result.days = payload.days.map((day) => {
+      if (!day || typeof day !== 'object' || Array.isArray(day) || Object.getPrototypeOf(day) !== Object.prototype) {
+        throw errorWithCode('INVALID_APPOINTMENT_WEEKLY_DAY');
+      }
+      exact(day, ['weekday', 'isOpen', 'intervals'], 'INVALID_APPOINTMENT_WEEKLY_DAY');
+      if (!Number.isInteger(day.weekday) || day.weekday < 0 || day.weekday > 6
+        || seen.has(day.weekday) || typeof day.isOpen !== 'boolean') {
+        throw errorWithCode('INVALID_APPOINTMENT_WEEKLY_DAY');
+      }
+      seen.add(day.weekday);
+      const intervals = normalizeIntervals(day.intervals, day.isOpen);
+      if (!day.isOpen && intervals.length) throw errorWithCode('CLOSED_APPOINTMENT_DAY_HAS_HOURS');
+      return { weekday: day.weekday, isOpen: day.isOpen, intervals };
+    }).sort((a, b) => a.weekday - b.weekday);
+    if (seen.size !== 7) throw errorWithCode('INVALID_APPOINTMENT_WEEKLY_SCHEDULE');
+  } else if (payload.kind === 'exception.set') {
+    exact(payload, ['kind', 'dateJalali', 'mode', 'reason', 'intervals'], 'INVALID_APPOINTMENT_POLICY_PAYLOAD');
+    if (!['closed', 'open'].includes(payload.mode)) throw errorWithCode('INVALID_APPOINTMENT_EXCEPTION_MODE');
+    result.kind = 'exception.set';
+    result.dateJalali = date(payload.dateJalali);
+    result.mode = payload.mode;
+    result.reason = cleanReason(payload.reason);
+    result.intervals = normalizeIntervals(payload.intervals, payload.mode === 'open');
+    if (payload.mode === 'closed' && result.intervals.length) {
+      throw errorWithCode('CLOSED_APPOINTMENT_EXCEPTION_HAS_HOURS');
+    }
+  } else if (payload.kind === 'exception.remove') {
+    exact(payload, ['kind', 'dateJalali', 'reason'], 'INVALID_APPOINTMENT_POLICY_PAYLOAD');
+    result.kind = 'exception.remove';
+    result.dateJalali = date(payload.dateJalali);
+    result.reason = cleanReason(payload.reason);
+  } else {
+    throw errorWithCode('INVALID_APPOINTMENT_POLICY_OPERATION');
+  }
+  return Object.freeze({ idempotencyKey, payload: Object.freeze(result) });
+}
+
+module.exports={normalizeSearch,validateCreateRequest,validateEnrollmentRequest,validateEnrollmentChallenge,validateAppointmentRequest,validateAppointmentSchedulePolicyRequest};

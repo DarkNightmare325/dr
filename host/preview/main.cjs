@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { normalizeSearch, validateCreateRequest, validateEnrollmentRequest, validateEnrollmentChallenge, validateAppointmentRequest } = require('./host-preview-contract.cjs');
+const { normalizeSearch, validateCreateRequest, validateEnrollmentRequest, validateEnrollmentChallenge, validateAppointmentRequest, validateAppointmentSchedulePolicyRequest } = require('./host-preview-contract.cjs');
 
 const HOST_URL = 'https://127.0.0.1:48321';
 let mainWindow = null;
@@ -448,6 +448,18 @@ ipcMain.handle('dr-host-preview:appointments-list', reply(async (criteria, curso
     throw error;
   }
   return result;
+}));
+
+
+ipcMain.handle('dr-host-preview:appointment-policy-update', reply(async (key, payload) => {
+  const request = validateAppointmentSchedulePolicyRequest(key, payload);
+  const client = await requireSession();
+  if (activeSession?.isManager !== true) {
+    const error = new Error('MANAGER_REQUIRED');
+    error.code = 'MANAGER_REQUIRED';
+    throw error;
+  }
+  return client.command('appointment.schedule_policy.update', request);
 }));
 
 async function executeAppointmentPreviewCommand(commandId, idempotencyKey, payload) {

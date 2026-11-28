@@ -1,6 +1,6 @@
 # 42 — Canonical Host Query/Command and Access Matrix v0.1
 
-**Status:** complete logical authorization map for the 178 user-invokable Host operations; implementation is partial. Source: permission catalogue 22-v0.3, command matrix 23-v0.2, role presets 24-v0.1, and schema 41-v0.2.
+**Status:** complete logical authorization map for the 179 user-invokable Host operations; implementation is partial. Source: permission catalogue 22-v0.3, command matrix 23-v0.2, role presets 24-v0.1, and schema 41-v0.2.
 
 ## 1. Non-negotiable authorization model
 
@@ -15,7 +15,7 @@
 
 ## 2. Default role access
 
-Manager = all 178 operations and all approved scopes, subject to independent recovery/device proofs for restore/transfer/recovery. Eight account-security commands are fixed Manager-only and cannot be added to ordinary users. The six role presets below are defaults only; Manager may add/remove any assignable business permission per account regardless of role label (D-016). No role inherits permissions dynamically.
+Manager = all 179 operations and all approved scopes, subject to independent recovery/device proofs for restore/transfer/recovery. Eight account-security commands are fixed Manager-only and cannot be added to ordinary users. The separate appointment workday policy command is also fixed Manager-only and cannot be assigned to ordinary accounts. The six role presets below are defaults only; Manager may add/remove any assignable business permission per account regardless of role label (D-016). No role inherits permissions dynamically.
 
 | Role preset | Default access |
 |---|---|
@@ -38,6 +38,7 @@ Manager = all 178 operations and all approved scopes, subject to independent rec
 - `user.role.label.change`
 - `user.role_preset.apply`
 - `user.password.reset`
+- `appointment.schedule_policy.update`
 
 ### Extra security conditions
 
@@ -45,7 +46,7 @@ Manager = all 178 operations and all approved scopes, subject to independent rec
 - Manager password recovery and temporary support recovery are separate trust workflows, not among the 160 permissions.
 - `dr_host_runtime` is the only application runtime database role and receives required SQL privileges only. `dr_host_migrator` is used only by installer/upgrade. Neither is a person/role permission. Ordinary clinic accounts never connect directly to PostgreSQL.
 
-## 3. Full 178-operation access map
+## 3. Full 179-operation access map
 
 Table lists are the minimum relations read for preflight/query and the intended relations changed by the operation. Every mutation additionally writes `audit_events` and `idempotency_records`; financial mutations also write `financial_source_events` and the listed ledger/projection relations where required. Internal counter/permission/audit/ledger rows do not get independent permissions.
 
@@ -266,7 +267,7 @@ Table lists are the minimum relations read for preflight/query and the intended 
 
 ## 7. Status and implementation mapping
 
-- The 178 rows above define the complete target contract; not every operation is implemented as a Host handler yet.
+- The 179 rows above define the complete target contract; not every operation is implemented as a Host handler yet.
 - Current implementation/owner-tested scope is migrations 0001–0010 and the first patient directory/create slice. Every other table/operation remains pending executable migration, handler, SQL least-privilege grant, tests and UI integration.
 - Do not create permission IDs for internal counters, audit insertion, projection refreshes, linked receipts, inventory movements or generated expenses. They are atomic side effects of the operation listed above.
 - Role presets are starting grants. Manager can customize every assignable command per account; role label does not become a security ceiling.
@@ -291,7 +292,7 @@ The Manager-only `user.permissions.edit` command locks the target account row an
 
 The Manager-only `user.permissions.view` query returns the canonical permission catalogue in bounded pages, including assignability, current grant state, grant actor/time and monotonic grant-set version. Role labels/presets do not override exact grants and are not security ceilings.
 
-Focused unit tests are authored. PostgreSQL lock interleavings and the complete 178-operation allow/deny matrix remain open.
+Focused unit tests are authored. PostgreSQL lock interleavings and the complete 179-operation allow/deny matrix remain open.
 Audit implementation detail: the permission-edit handler returns a private typed command-output envelope containing the public result and bounded audit metadata. The common command transaction writes exactly one audit event with the reason, before/after grant-set versions and exact granted/revoked IDs; audit metadata is not returned to the Renderer or stored in the idempotency response snapshot. Grant rows are immutable: only append/revoke operations are permitted, and the Runtime role has no UPDATE privilege.
 
 ### User account lifecycle
@@ -323,7 +324,7 @@ The Host exposes six conservative ordinary-account presets: receptionist, doctor
 - The six role presets still assign operations only; they do not silently create resource scopes. Manager must explicitly assign resource scope after reviewing each account.
 - **Validation:** unit tests were authored/updated; no unit tests, source checks, migrations or PostgreSQL integration were executed in this increment. R-07's broader workflow defaults and the Manager UI remain open. Item 55 remains IN PROGRESS.
 
-- Initial write-side guards are also present in patient profile edit (including primary-doctor reassignment), medical-history and dental-chart edits, treatment creation/clinical edits, appointment create/edit/cancel/archive/link, treatment posting and patient/insurer payments, and insurer contract/tariff/referral changes. These are handler-level checks inside the authorized Host transaction; the 178-operation scope audit remains incomplete.
+- Initial write-side guards are also present in patient profile edit (including primary-doctor reassignment), medical-history and dental-chart edits, treatment creation/clinical edits, appointment create/edit/cancel/archive/link, treatment posting and patient/insurer payments, and insurer contract/tariff/referral changes. These are handler-level checks inside the authorized Host transaction; the 179-operation scope audit remains incomplete.
 
 
 ## 8. Additional Host operations implemented after the initial 162-row model
@@ -346,11 +347,12 @@ The Host exposes six conservative ordinary-account presets: receptionist, doctor
 | 176 | `insurance.insurer.create` | Mutation command | `insurance.insurer.create` | IC | Manager; no preset (per-account grant only) | insurers | insurers |
 | 177 | `payroll.period.create` | Mutation command | `payroll.period.create` | HR | Manager only (fixed, non-assignable; clinic-wide payroll operation) | payroll_periods | payroll_periods |
 | 178 | `payroll.period.manage` | Mutation command | `payroll.period.manage` | HR | Manager only (fixed, non-assignable; clinic-wide payroll operation) | payroll_periods, staff_members, staff_compensation_terms, staff_shifts, shift_doctor_assignments, payroll_adjustments | payroll_statements, payroll_periods |
+| 179 | `appointment.schedule_policy.update` | Mutation command | `appointment.schedule_policy.update` | A | Manager only (fixed) | appointment_schedule_policy, appointment_weekly_schedule, appointment_weekly_hours, appointment_schedule_exceptions, appointment_schedule_exception_hours | none |
 
 
 ## 9. Legacy permission alias retirement
 
-Migration `0058_retire_legacy_permission_aliases.sql` marks old permission names non-assignable while retaining their catalogue rows and existing grant history for Manager review. The retired aliases include the old referral-query ID, dotted doctor-report and doctor-commission IDs, monolithic staff-directory command, and pre-canonical payroll command names. Current Host registries expose only the canonical IDs listed in rows 1–178. This prevents a stale alias from being re-granted after a screen/command moved to its exact canonical permission.
+Migration `0058_retire_legacy_permission_aliases.sql` marks old permission names non-assignable while retaining their catalogue rows and existing grant history for Manager review. The retired aliases include the old referral-query ID, dotted doctor-report and doctor-commission IDs, monolithic staff-directory command, and pre-canonical payroll command names. Current Host registries expose only the canonical IDs listed in rows 1–179. This prevents a stale alias from being re-granted after a screen/command moved to its exact canonical permission.
 
 - HR write safety: `staff.profile.create`, `staff.profile.edit` and `staff.profile.deactivate` are temporarily fixed Manager-only (non-assignable by migration 0059). The generic staff directory projection remains separately grantable. These write permissions can be reopened only after per-staff scope grants and Manager assignment/review UI exist.
 
@@ -411,3 +413,12 @@ Migration `0064_insurance_contract_and_tariff_edit_privileges.sql` adds exact ru
 - Tariff line create/edit locks the parent version; tariff-version activation locks the draft version and requires an active insurer/contract. Version deactivation is a separate scoped command.
 - Historical treatment snapshots are not recalculated by editing tariff catalogue rows. Used tariff lines are immutable through the Host command and database trigger.
 - Claims, batch submission, claim review, claim evidence and insurer receipt allocation are not implemented in this increment.
+
+
+## Manager-controlled appointment workday policy
+
+- `appointment.schedule_policy.update` is a fixed Manager-only command and is not assignable to ordinary accounts.
+- The weekly policy explicitly defines all seven weekday indexes (PostgreSQL DOW: Sunday 0 through Saturday 6) with open/closed state and up to four non-overlapping local-time intervals for each open day.
+- A dated exception explicitly overrides the weekly policy for one Jalali/Gregorian paired date: `closed` blocks the full day; `open` supplies its own intervals. Both changes and removal require a reason and are audited in the same Host transaction.
+- Booking and rescheduling acquire a shared transaction lock on the clinic schedule policy before reading it; a policy update takes the matching exclusive transaction lock. This prevents a booking from being validated against a stale policy while it changes.
+- Until all seven weekdays are configured, active appointment creation/rescheduling fails closed. Official calendar holidays remain informational warnings and never silently define clinic closure.

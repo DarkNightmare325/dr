@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('hostPreview', Object.freeze({
   editAppointment: (key, payload) => ipcRenderer.invoke('dr-host-preview:appointment-edit', key, payload),
   cancelAppointment: (key, payload) => ipcRenderer.invoke('dr-host-preview:appointment-cancel', key, payload),
   linkAppointmentPatient: (key, payload) => ipcRenderer.invoke('dr-host-preview:appointment-link-patient', key, payload),
+  updateAppointmentSchedulePolicy: (key, payload) => ipcRenderer.invoke('dr-host-preview:appointment-policy-update', key, payload),
   refreshCalendar: (year) => ipcRenderer.invoke('dr-host-preview:refresh-calendar', year),
   getCalendarEvents: (year) => ipcRenderer.invoke('dr-host-preview:get-calendar-events', year),
   logout: () => ipcRenderer.invoke('dr-host-preview:logout'),

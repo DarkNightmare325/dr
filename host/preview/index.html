@@ -123,6 +123,45 @@
       </section>
 
 
+
+      <section id="appointment-policy-panel" class="panel appointment-policy-panel" hidden>
+        <div class="section-heading">
+          <div>
+            <h2>ساعات کاری و استثناهای نوبت‌دهی</h2>
+            <p>این قواعد در Host و داخل تراکنش رزرو بررسی می‌شوند؛ تعطیلات رسمی به‌تنهایی به معنی تعطیلی مطب نیستند.</p>
+          </div>
+          <span class="small-pill">فقط مدیر مطب</span>
+        </div>
+        <p id="appointment-policy-state" class="hint" role="status">برنامهٔ هفتگی هنوز پیکربندی نشده است.</p>
+        <div id="appointment-weekly-policy-days" class="policy-week-grid"></div>
+        <div class="policy-actions">
+          <button id="appointment-policy-save-weekly" class="primary" type="button">ذخیرهٔ برنامهٔ هفتگی</button>
+          <span id="appointment-policy-message" class="message" role="status"></span>
+        </div>
+        <div class="policy-exception-editor">
+          <h3>استثنای یک تاریخ</h3>
+          <form id="appointment-exception-form" class="form-grid">
+            <label>تاریخ شمسی<input id="appointment-exception-date" maxlength="24" placeholder="۱۴۰۵/۰۱/۱۳" required></label>
+            <label>وضعیت آن روز
+              <select id="appointment-exception-mode">
+                <option value="closed">تعطیلی مطب در این تاریخ</option>
+                <option value="open">ساعت کاری ویژه در این تاریخ</option>
+              </select>
+            </label>
+            <div class="policy-interval-editor">
+              <strong>بازه‌های ساعت ویژه (برای روز باز)</strong>
+              <div id="appointment-exception-windows" class="policy-intervals"></div>
+            </div>
+            <label class="policy-reason">دلیل تغییر<input id="appointment-exception-reason" maxlength="500" required></label>
+            <button id="appointment-exception-save" class="secondary" type="submit">ثبت استثنا</button>
+          </form>
+          <div class="policy-exception-list">
+            <h3>استثناهای ثبت‌شده</h3>
+            <div id="appointment-policy-exceptions" class="policy-exceptions"></div>
+          </div>
+        </div>
+      </section>
+
       <section class="panel appointments-panel">
         <div class="section-heading">
           <div><h2>مدیریت نوبت‌ها</h2><p>برنامهٔ شمسی، انتخاب پزشک و پرونده، ثبت و ویرایش و پیگیری نوبت‌ها</p></div>

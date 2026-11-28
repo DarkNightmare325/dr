@@ -98,7 +98,6 @@ test('appointment schedule emits a stable keyset cursor', async () => {
     client: { query: async () => ({ rows: [row, { ...row, appointment_id: '33333333-3333-4333-8333-333333333333' }] }) },
     criteria: { fromDateJalali: '1405-01-01' },
     actor: { isManager: true, userId: doctorId },
-    actor: { isManager: true, userId: doctorId },
     page: { limit: 1, cursor: null },
   });
   assert.equal(typeof first.nextCursor, 'string');
@@ -113,4 +112,28 @@ test('appointment schedule emits a stable keyset cursor', async () => {
   assert.equal(cursorParams[7], '09:30:00');
   assert.equal(cursorParams[8], appointmentId);
   assert.equal(second.items.length, 0);
+});
+
+
+test('appointment workday policy metadata and exception reasons are only returned to Managers', async () => {
+  const definition = queryDefinition();
+  const statements = [];
+  const row = {
+    appointment_id: appointmentId, patient_id: null, prospect_name_snapshot: 'مراجع',
+    prospect_phone_snapshot: null, doctor_staff_id: doctorId, doctor_name: 'دکتر',
+    appointment_date_jalali: '1405-01-01', appointment_date_gregorian: '2026-03-21',
+    cursor_time: '09:30:00', start_time_local: '09:30:00', duration_minutes: 30,
+    status: 'scheduled', follow_up_text: null, reason: null, estimated_amount_rial: null,
+    cancellation_reason: null, archived_at_utc: null, creator_label_snapshot: 'پذیرش',
+    patient_name: null, patient_file_number: null,
+  };
+  const result = await definition.query({
+    client: { async query(sql) { statements.push(String(sql)); return { rows: [row] }; } },
+    criteria: { fromDateJalali: '1405-01-01' },
+    actor: { isManager: false, userId: doctorId },
+    page: { limit: 20, cursor: null },
+  });
+  assert.equal(Object.hasOwn(result, 'meta'), false);
+  assert.equal(statements.some((sql) => sql.includes('appointment_schedule_exceptions')), false);
+  assert.equal(statements.some((sql) => sql.includes('appointment_schedule_policy')), false);
 });

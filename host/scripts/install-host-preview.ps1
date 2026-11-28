@@ -235,7 +235,7 @@ try {
   Write-Host 'Device private key: Windows DPAPI CurrentUser'
   Write-Host 'Host TLS private key and service config: Windows DPAPI LocalMachine'
   Write-Host 'The existing SQLite application and database were not changed.'
-  Write-Host 'This preview currently supports Manager login, patient directory search and patient creation only.'
+  Write-Host 'This preview supports Manager login, patient directory search/create, appointment scheduling and Manager-controlled weekly workday/date-exception policy.'
 }
 finally {
   $migratorPassword = $null

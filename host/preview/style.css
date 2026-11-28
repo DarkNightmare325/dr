@@ -112,3 +112,25 @@ footer { text-align: center; margin: 30px 0 18px; color: #9aa2ac; font-size: 11p
 #appointment-holiday-warning{color:#95651c;padding:6px 0}
 @media(max-width:1120px){.appointment-filters{grid-template-columns:repeat(3,minmax(120px,1fr))}}
 @media(max-width:760px){.appointment-filters{grid-template-columns:1fr 1fr}.appointment-patient-lookup{grid-template-columns:1fr}.appointment-form-actions{align-items:stretch;flex-direction:column}}
+
+
+/* Manager-only weekly appointment schedule configuration. */
+.appointment-policy-panel { margin-bottom: 18px; }
+.policy-week-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.policy-day-row { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: start; gap: 10px; padding: 10px; border: 1px solid var(--border, #333); border-radius: 10px; }
+.policy-day-toggle { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.policy-intervals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.policy-interval-row { display: flex; align-items: center; gap: 6px; }
+.policy-interval-row label { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--muted, #aaa); font-size: 12px; }
+.policy-interval-row input { min-width: 0; width: 100%; }
+.policy-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.policy-exception-editor { border-top: 1px solid var(--border, #333); margin-top: 18px; padding-top: 14px; }
+.policy-interval-editor { grid-column: 1 / -1; }
+.policy-interval-editor > strong { display: block; margin-bottom: 8px; }
+.policy-reason { grid-column: 1 / -1; }
+.policy-exception-list { margin-top: 14px; }
+.policy-exception-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border, #333); }
+.policy-exception-row span { overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .policy-week-grid { grid-template-columns: 1fr; }
+}

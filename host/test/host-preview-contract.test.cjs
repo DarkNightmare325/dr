@@ -124,3 +124,43 @@ test('Host Preview validates required names and value types', () => {
   assert.throws(() => validateCreateRequest(KEY, { ...PAYLOAD, address: { value: 'x' } }),
     (error) => error.code === 'INVALID_ADDRESS');
 });
+
+
+test('Host Preview validates seven-day workday policy and dated clinic exceptions', () => {
+  const { validateAppointmentSchedulePolicyRequest } = require('../preview/host-preview-contract.cjs');
+  const days = Array.from({ length: 7 }, (_, weekday) => ({
+    weekday,
+    isOpen: weekday !== 5,
+    intervals: weekday === 5 ? [] : [
+      { opensAt: '09:00', closesAt: '13:00' },
+      { opensAt: '14:00', closesAt: '18:00' },
+    ],
+  }));
+  const weekly = validateAppointmentSchedulePolicyRequest(KEY, { kind: 'weekly', days });
+  assert.equal(weekly.payload.days.length, 7);
+  assert.equal(weekly.payload.days[0].intervals.length, 2);
+  assert.throws(() => validateAppointmentSchedulePolicyRequest(KEY, {
+    kind: 'weekly', days: days.slice(1),
+  }), (error) => error.code === 'INVALID_APPOINTMENT_WEEKLY_SCHEDULE');
+  assert.throws(() => validateAppointmentSchedulePolicyRequest(KEY, {
+    kind: 'weekly',
+    days: days.map((day) => day.weekday === 0
+      ? { ...day, intervals: [{ opensAt: '09:00', closesAt: '12:00' }, { opensAt: '11:00', closesAt: '15:00' }] }
+      : day),
+  }), (error) => error.code === 'OVERLAPPING_APPOINTMENT_WORKING_INTERVALS');
+  const exception = validateAppointmentSchedulePolicyRequest(KEY, {
+    kind: 'exception.set',
+    dateJalali: '۱۴۰۵/۰۱/۱۳',
+    mode: 'open',
+    reason: 'فعالیت ویژه مطب',
+    intervals: [{ opensAt: '10:00', closesAt: '14:00' }],
+  });
+  assert.equal(exception.payload.mode, 'open');
+  assert.equal(exception.payload.intervals[0].opensAt, '10:00');
+  const removed = validateAppointmentSchedulePolicyRequest(KEY, {
+    kind: 'exception.remove',
+    dateJalali: '1405-01-13',
+    reason: 'اصلاح برنامه',
+  });
+  assert.equal(removed.payload.kind, 'exception.remove');
+});

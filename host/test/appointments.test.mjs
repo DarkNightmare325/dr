@@ -35,6 +35,15 @@ test('appointment create locks patient and doctor slots and rejects a cross-doct
       if (statement.includes('FROM dr.patients') && statement.includes('FOR SHARE')) {
         return { rowCount: 1, rows: [{ id: patientId }] };
       }
+      if (statement.includes('FROM dr.appointment_schedule_policy')) {
+        return { rowCount: 1, rows: [{ is_open: true }] };
+      }
+      if (statement.includes('FROM dr.appointment_schedule_exceptions')) {
+        return { rowCount: 0, rows: [] };
+      }
+      if (statement.includes('FROM dr.appointment_weekly_hours')) {
+        return { rowCount: 1, rows: [{ opens_at: '00:00:00', closes_at: '23:59:00' }] };
+      }
       if (statement.includes('pg_advisory_xact_lock')) {
         locks.push(params[0]);
         return { rowCount: 1, rows: [] };
@@ -67,8 +76,10 @@ test('appointment create locks patient and doctor slots and rejects a cross-doct
     (error) => error.code === 'PATIENT_APPOINTMENT_TIME_CONFLICT' && error.status === 409,
   );
 
-  assert.equal(locks.length, 2);
-  assert.deepEqual(locks, [...locks].sort());
+  const resourceLocks = locks.filter((key) => key.startsWith('dr.appointment.doctor:') || key.startsWith('dr.appointment.patient:'));
+  assert.equal(resourceLocks.length, 2);
+  assert.deepEqual(resourceLocks, [...resourceLocks].sort());
+  assert.ok(locks.includes('dr.appointment.schedule.policy'));
   const patientConflict = calls.find((call) => call.statement.includes('WHERE patient_id = $1::uuid'));
   assert.ok(patientConflict, 'expected a patient-wide overlap query');
   assert.match(patientConflict.statement, /appointment_date_gregorian/);
@@ -145,6 +156,15 @@ test('prospect booking locks only the doctor resource and persists without a pat
     async query(sql, params = []) {
       const statement = String(sql);
       calls.push({ statement, params });
+      if (statement.includes('FROM dr.appointment_schedule_policy')) {
+        return { rowCount: 1, rows: [{ is_open: true }] };
+      }
+      if (statement.includes('FROM dr.appointment_schedule_exceptions')) {
+        return { rowCount: 0, rows: [] };
+      }
+      if (statement.includes('FROM dr.appointment_weekly_hours')) {
+        return { rowCount: 1, rows: [{ opens_at: '00:00:00', closes_at: '23:59:00' }] };
+      }
       if (statement.includes('pg_advisory_xact_lock')) {
         locks.push(params[0]);
         return { rowCount: 1, rows: [] };
@@ -178,7 +198,9 @@ test('prospect booking locks only the doctor resource and persists without a pat
   });
 
   assert.equal(result.entityId, createdId);
-  assert.deepEqual(locks, ['dr.appointment.doctor:' + doctorId]);
+  const resourceLocks = locks.filter((key) => key.startsWith('dr.appointment.doctor:') || key.startsWith('dr.appointment.patient:'));
+  assert.deepEqual(resourceLocks, ['dr.appointment.doctor:' + doctorId]);
+  assert.ok(locks.includes('dr.appointment.schedule.policy'));
   assert.equal(calls.some((call) => call.statement.includes('WHERE patient_id = $1::uuid')), false);
 });
 
@@ -211,6 +233,15 @@ test('rescheduling a linked patient checks patient-wide conflicts after changing
           }],
         };
       }
+      if (statement.includes('FROM dr.appointment_schedule_policy')) {
+        return { rowCount: 1, rows: [{ is_open: true }] };
+      }
+      if (statement.includes('FROM dr.appointment_schedule_exceptions')) {
+        return { rowCount: 0, rows: [] };
+      }
+      if (statement.includes('FROM dr.appointment_weekly_hours')) {
+        return { rowCount: 1, rows: [{ opens_at: '00:00:00', closes_at: '23:59:00' }] };
+      }
       if (statement.includes('pg_advisory_xact_lock')) {
         locks.push(params[0]);
         return { rowCount: 1, rows: [] };
@@ -237,8 +268,10 @@ test('rescheduling a linked patient checks patient-wide conflicts after changing
     (error) => error.code === 'PATIENT_APPOINTMENT_TIME_CONFLICT' && error.status === 409,
   );
 
-  assert.equal(locks.length, 2);
-  assert.deepEqual(locks, [...locks].sort());
+  const resourceLocks = locks.filter((key) => key.startsWith('dr.appointment.doctor:') || key.startsWith('dr.appointment.patient:'));
+  assert.equal(resourceLocks.length, 2);
+  assert.deepEqual(resourceLocks, [...resourceLocks].sort());
+  assert.ok(locks.includes('dr.appointment.schedule.policy'));
   const patientConflict = calls.find((call) => call.statement.includes('WHERE patient_id = $1::uuid'));
   assert.ok(patientConflict);
   assert.equal(patientConflict.params[0], patientId);

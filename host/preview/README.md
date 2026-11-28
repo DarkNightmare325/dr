@@ -66,7 +66,10 @@ The Host TLS private key and service configuration are separately protected with
 4. Verify the returned file number and Jalali registration date.
 5. Search by the new file number and verify the row appears exactly once.
 6. Try the same national ID again and verify the duplicate warning.
-7. Send feedback about form fields, Persian copy, spacing, list columns and workflow.
+7. In the Manager-only workday panel, configure all seven weekdays with the clinic's actual hours; do not copy the example test hours unless they match the clinic.
+8. Add a dated closed exception and verify a synthetic booking on that date is rejected; add an open exception with special hours and verify only an appointment fully inside those hours succeeds.
+9. Verify an appointment before/after the allowed interval is rejected by the Host, not merely hidden by the UI.
+10. Send feedback about form fields, Persian copy, spacing, list columns and workflow.
 
 The persistent preview data remains in dr_host_poc after closing or uninstalling the preview. The automated integration harness uses a different disposable database.
 

@@ -10,6 +10,7 @@ import { registerFinanceCommands } from './finance-ledger.mjs';
 import { registerClinicServiceCommands } from './clinic-service-catalogue.mjs';
 import { registerCalendarCommands } from './calendar-dataset.mjs';
 import { registerAppointmentCommands } from './appointments.mjs';
+import { registerAppointmentSchedulePolicyCommand } from './appointment-schedule-policy.mjs';
 import { registerPayrollCommands } from './payroll.mjs';
 import { registerDoctorCommissionCommands } from './doctor-commission.mjs';
 import { registerDoctorCommissionAccrualCommand } from './doctor-commission-accruals.mjs';
@@ -35,6 +36,7 @@ export function createCoreCommandRegistry() {
   registerClinicServiceCommands(registry);
   registerCalendarCommands(registry);
   registerAppointmentCommands(registry);
+  registerAppointmentSchedulePolicyCommand(registry);
   registerPayrollCommands(registry);
   registerDoctorCommissionCommands(registry);
   registerDoctorCommissionAccrualCommand(registry);

@@ -26,7 +26,7 @@ test('retired permission aliases are explicitly non-assignable after canonical r
   ]) assert.ok(migration.includes("'" + id + "'"), 'legacy alias must be retired: ' + id);
 });
 
-test('canonical access matrix has 178 ordered, unique operation IDs with exact permission mapping', async () => {
+test('canonical access matrix has 179 ordered, unique operation IDs with exact permission mapping', async () => {
   const source = await readFile(matrixUrl, 'utf8');
   const rows = source.split('\n').filter((line) => line.startsWith('|'))
     .map((line) => line.split('|').map((cell) => cell.trim()))
@@ -37,8 +37,8 @@ test('canonical access matrix has 178 ordered, unique operation IDs with exact p
       permissionId: (cells[4] || '').replaceAll('`', ''),
     }));
 
-  assert.equal(rows.length, 178, 'matrix count must match the live authorization checklist');
-  assert.deepEqual(rows.map((row) => row.ordinal), Array.from({ length: 178 }, (_, index) => index + 1));
+  assert.equal(rows.length, 179, 'matrix count must match the live authorization checklist');
+  assert.deepEqual(rows.map((row) => row.ordinal), Array.from({ length: 179 }, (_, index) => index + 1));
   assert.equal(new Set(rows.map((row) => row.operationId)).size, rows.length, 'operation IDs must be unique');
   for (const row of rows) {
     assert.equal(row.operationId, row.permissionId, 'each operation maps to exactly its own permission');
@@ -47,6 +47,8 @@ test('canonical access matrix has 178 ordered, unique operation IDs with exact p
   const canonicalIds = new Set(rows.map((row) => row.operationId));
   const commands = createCoreCommandRegistry();
   const queries = createCoreQueryRegistry();
+  assert.equal(commands.get('appointment.schedule_policy.update')?.permissionId, 'appointment.schedule_policy.update');
+  assert.equal(typeof commands.get('appointment.schedule_policy.update')?.assertScope, 'function');
   for (const [operationId, definition] of commands) {
     assert.ok(canonicalIds.has(operationId), 'command must exist in the canonical matrix: ' + operationId);
     assert.equal(definition.permissionId, operationId);
@@ -178,4 +180,15 @@ test('insurance migration uses valid PL/pgSQL delimiters and labels legacy contr
   assert.match(migration, /baselineCapturedByMigration/);
   assert.match(migration, /Baseline snapshot captured by migration 0064/);
   assert.match(migration, /WHERE NOT EXISTS \([\s\S]*insurance_contract_term_versions/);
+});
+
+
+test('appointment workday policy is a fixed Manager-only, non-assignable command', async () => {
+  const migrationUrl = new URL('../migrations/0066_appointment_workday_policy.sql', import.meta.url);
+  const migration = (await readFile(migrationUrl, 'utf8')).replace(/\r\n/g, '\n');
+  assert.match(migration, /'appointment\.schedule_policy\.update'[\s\S]*?FALSE/);
+  const command = createCoreCommandRegistry().get('appointment.schedule_policy.update');
+  assert.ok(command);
+  assert.equal(await command.assertScope({ actor: { isManager: false } }), false);
+  assert.equal(await command.assertScope({ actor: { isManager: true } }), true);
 });

@@ -11,11 +11,23 @@ let activeAppointment = null;
 let appointmentCursor = null;
 let appointmentDoctors = [];
 let officialHolidayDates = new Map();
+let currentSession = null;
 byId('calendar-year').value = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', { year: 'numeric' })
   .formatToParts(new Date()).find((part) => part.type === 'year')?.value || '1405';
 
 const ERROR_MESSAGES = {
   INVALID_APPOINTMENT_DATE_RANGE: 'بازهٔ تاریخ شمسی معتبر نیست.',
+  APPOINTMENT_SCHEDULE_NOT_CONFIGURED: 'مدیر مطب هنوز برنامهٔ هفتگی ساعات کاری را ثبت نکرده است.',
+  APPOINTMENT_DAY_CLOSED: 'مطب در روز انتخاب‌شده طبق برنامهٔ هفتگی تعطیل است.',
+  APPOINTMENT_EXCEPTION_CLOSED: 'برای این تاریخ، تعطیلی ویژه ثبت شده است.',
+  APPOINTMENT_OUTSIDE_WORKING_HOURS: 'زمان نوبت خارج از بازهٔ ساعت کاری مطب است.',
+  INVALID_APPOINTMENT_WEEKLY_SCHEDULE: 'برنامه باید برای هر هفت روز هفته دقیقاً یک وضعیت داشته باشد.',
+  INVALID_APPOINTMENT_WORKING_INTERVAL: 'بازهٔ ساعت کاری معتبر نیست.',
+  INVALID_APPOINTMENT_WORKING_INTERVALS: 'برای هر روز حداکثر چهار بازهٔ کاری قابل ثبت است.',
+  OVERLAPPING_APPOINTMENT_WORKING_INTERVALS: 'بازه‌های ساعت کاری یک روز نباید با هم تداخل داشته باشند.',
+  INVALID_APPOINTMENT_EXCEPTION_DATE: 'تاریخ استثنا معتبر نیست.',
+  INVALID_APPOINTMENT_EXCEPTION_REASON: 'برای ثبت استثنا دلیل حداقل سه‌حرفی وارد کنید.',
+  APPOINTMENT_EXCEPTION_NOT_FOUND: 'برای این تاریخ استثنایی ثبت نشده است.',
   APPOINTMENT_DATE_RANGE_TOO_LARGE: 'بازهٔ جست‌وجو حداکثر ۶۳ روز است.',
   INVALID_APPOINTMENT_DATE: 'تاریخ شمسی نوبت معتبر نیست.',
   INVALID_APPOINTMENT_TIME: 'ساعت نوبت معتبر نیست.',
@@ -76,11 +88,18 @@ function setConnection(ready, label) {
   connectionText.textContent = label;
 }
 function showWorkspace(session) {
+  currentSession = session;
+  byId('appointment-policy-panel').hidden = session?.isManager !== true;
+  if (session?.isManager === true) {
+    renderAppointmentPolicy({ configured: false, days: [], exceptions: [] });
+  }
   loginPanel.classList.add('hidden');
   workspace.classList.remove('hidden');
   byId('session-label').textContent = 'کاربر: ' + session.displayName + ' · ' + session.username;
 }
 function showLogin() {
+  currentSession = null;
+  byId('appointment-policy-panel').hidden = true;
   workspace.classList.add('hidden');
   loginPanel.classList.remove('hidden');
   byId('password').value = '';
@@ -284,6 +303,157 @@ async function loadAppointmentDoctors() {
   }
   return true;
 }
+
+const WEEKDAY_LABELS = [
+  { weekday: 6, label: 'شنبه' },
+  { weekday: 0, label: 'یکشنبه' },
+  { weekday: 1, label: 'دوشنبه' },
+  { weekday: 2, label: 'سه‌شنبه' },
+  { weekday: 3, label: 'چهارشنبه' },
+  { weekday: 4, label: 'پنجشنبه' },
+  { weekday: 5, label: 'جمعه' },
+];
+
+function appendPolicyIntervals(container, values = []) {
+  container.replaceChildren();
+  for (let slot = 0; slot < 4; slot += 1) {
+    const value = values[slot] || {};
+    const row = document.createElement('div');
+    row.className = 'policy-interval-row';
+    const startLabel = document.createElement('label');
+    startLabel.textContent = 'از';
+    const start = document.createElement('input');
+    start.type = 'time';
+    start.dataset.start = String(slot);
+    start.value = String(value.opensAt || '').slice(0, 5);
+    startLabel.appendChild(start);
+    const endLabel = document.createElement('label');
+    endLabel.textContent = 'تا';
+    const end = document.createElement('input');
+    end.type = 'time';
+    end.dataset.end = String(slot);
+    end.value = String(value.closesAt || '').slice(0, 5);
+    endLabel.appendChild(end);
+    row.append(startLabel, endLabel);
+    container.appendChild(row);
+  }
+}
+
+function collectPolicyIntervals(container) {
+  const values = [];
+  for (let slot = 0; slot < 4; slot += 1) {
+    const start = container.querySelector('input[data-start="' + slot + '"]')?.value || '';
+    const end = container.querySelector('input[data-end="' + slot + '"]')?.value || '';
+    if (!start && !end) continue;
+    if (!start || !end) {
+      const error = new Error('INVALID_APPOINTMENT_WORKING_INTERVAL');
+      error.code = 'INVALID_APPOINTMENT_WORKING_INTERVAL';
+      throw error;
+    }
+    values.push({ opensAt: start, closesAt: end });
+  }
+  return values;
+}
+
+function renderAppointmentPolicy(policy) {
+  if (currentSession?.isManager !== true) return;
+  byId('appointment-policy-panel').hidden = false;
+  const configured = policy?.configured === true;
+  byId('appointment-policy-state').textContent = configured
+    ? 'برنامهٔ هفتگی ثبت شده است. رزرو فقط داخل بازه‌های تعریف‌شده پذیرفته می‌شود.'
+    : 'برنامهٔ هفتگی کامل نیست؛ تا ثبت برنامه برای هر هفت روز، رزرو جدید مسدود می‌ماند.';
+  const storedDays = new Map((policy?.days || []).map((day) => [day.weekday, day]));
+  const root = byId('appointment-weekly-policy-days');
+  root.replaceChildren();
+  for (const item of WEEKDAY_LABELS) {
+    const saved = storedDays.get(item.weekday);
+    const day = document.createElement('div');
+    day.className = 'policy-day-row';
+    day.dataset.weekday = String(item.weekday);
+    const toggleLabel = document.createElement('label');
+    toggleLabel.className = 'policy-day-toggle';
+    const toggle = document.createElement('input');
+    toggle.type = 'checkbox';
+    toggle.dataset.dayOpen = 'true';
+    toggle.checked = saved?.isOpen === true;
+    const dayName = document.createElement('strong');
+    dayName.textContent = item.label;
+    toggleLabel.append(toggle, dayName);
+    const intervals = document.createElement('div');
+    intervals.className = 'policy-intervals';
+    appendPolicyIntervals(intervals, saved?.intervals || []);
+    const setDisabled = () => {
+      for (const input of intervals.querySelectorAll('input')) input.disabled = !toggle.checked;
+    };
+    toggle.addEventListener('change', setDisabled);
+    day.append(toggleLabel, intervals);
+    root.appendChild(day);
+    setDisabled();
+  }
+
+  const exceptionRoot = byId('appointment-policy-exceptions');
+  exceptionRoot.replaceChildren();
+  const exceptions = Array.isArray(policy?.exceptions) ? policy.exceptions : [];
+  if (!exceptions.length) {
+    const empty = document.createElement('p');
+    empty.className = 'hint';
+    empty.textContent = 'استثنایی ثبت نشده است.';
+    exceptionRoot.appendChild(empty);
+  }
+  for (const exception of exceptions) {
+    const row = document.createElement('div');
+    row.className = 'policy-exception-row';
+    const description = document.createElement('span');
+    const mode = exception.mode === 'closed' ? 'تعطیلی' : 'ساعت ویژه';
+    description.textContent = exception.dateJalali + ' · ' + mode + ' · ' + exception.reason;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'danger compact';
+    remove.textContent = 'حذف استثنا';
+    remove.addEventListener('click', () => void removeAppointmentException(exception.dateJalali));
+    row.append(description, remove);
+    exceptionRoot.appendChild(row);
+  }
+}
+
+async function submitAppointmentPolicy(payload, successText) {
+  message(byId('appointment-policy-message'), 'در حال ذخیرهٔ قواعد در Host…');
+  const result = await api.updateAppointmentSchedulePolicy(crypto.randomUUID(), payload);
+  if (!result.ok) {
+    message(byId('appointment-policy-message'), errorText(result.error), 'error');
+    return false;
+  }
+  message(byId('appointment-policy-message'), successText, 'success');
+  await loadAppointments();
+  return true;
+}
+
+async function saveWeeklyAppointmentPolicy() {
+  try {
+    const days = [...byId('appointment-weekly-policy-days').querySelectorAll('.policy-day-row')].map((row) => ({
+      weekday: Number(row.dataset.weekday),
+      isOpen: row.querySelector('input[data-day-open]')?.checked === true,
+      intervals: collectPolicyIntervals(row.querySelector('.policy-intervals')),
+    }));
+    await submitAppointmentPolicy({ kind: 'weekly', days }, 'برنامهٔ هفتگی با موفقیت ذخیره شد.');
+  } catch (error) {
+    message(byId('appointment-policy-message'), errorText(error.code), 'error');
+  }
+}
+
+async function removeAppointmentException(dateJalali) {
+  if (!window.confirm('استثنای ' + dateJalali + ' حذف شود؟')) return;
+  const reason = window.prompt('دلیل حذف استثنا را وارد کنید:');
+  if (reason === null) return;
+  if (reason.trim().length < 3) {
+    message(byId('appointment-policy-message'), errorText('INVALID_APPOINTMENT_EXCEPTION_REASON'), 'error');
+    return;
+  }
+  await submitAppointmentPolicy({
+    kind: 'exception.remove', dateJalali, reason: reason.trim(),
+  }, 'استثنای تاریخ حذف شد.');
+}
+
 function renderAppointmentRows(items) {
   const body = byId('appointment-rows'); body.replaceChildren();
   if (!items.length) {
@@ -339,6 +509,7 @@ async function loadAppointments(cursor = null) {
     return false;
   }
   renderAppointmentRows(result.value.items || []);
+  if (result.value.meta?.schedulePolicy) renderAppointmentPolicy(result.value.meta.schedulePolicy);
   appointmentCursor = result.value.page?.nextCursor || null;
   byId('appointments-next-button').disabled = !appointmentCursor;
   message(byId('appointments-message'), (result.value.items || []).length + ' نوبت دریافت شد.', 'success');
@@ -469,9 +640,39 @@ async function initializeAppointmentWorkspace() {
   const today = jalaliToday();
   byId('appointments-from-date').value = today; byId('appointments-to-date').value = today;
   byId('appointment-date').value = today;
-  if (await loadAppointmentDoctors()) await loadAppointments();
+  await loadAppointmentDoctors();
+  await loadAppointments();
   appointmentHolidayWarning();
 }
+
+
+byId('appointment-policy-save-weekly').addEventListener('click', () => void saveWeeklyAppointmentPolicy());
+appendPolicyIntervals(byId('appointment-exception-windows'));
+byId('appointment-exception-mode').addEventListener('change', () => {
+  const closed = byId('appointment-exception-mode').value === 'closed';
+  for (const input of byId('appointment-exception-windows').querySelectorAll('input')) input.disabled = closed;
+});
+byId('appointment-exception-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const mode = byId('appointment-exception-mode').value;
+  let intervals = [];
+  try {
+    if (mode === 'open') intervals = collectPolicyIntervals(byId('appointment-exception-windows'));
+  } catch (error) {
+    message(byId('appointment-policy-message'), errorText(error.code), 'error');
+    return;
+  }
+  const dateJalali = byId('appointment-exception-date').value.trim();
+  const reason = byId('appointment-exception-reason').value.trim();
+  const result = await submitAppointmentPolicy({
+    kind: 'exception.set', dateJalali, mode, reason, intervals,
+  }, 'استثنای تاریخ ذخیره شد.');
+  if (result) {
+    byId('appointment-exception-form').reset();
+    appendPolicyIntervals(byId('appointment-exception-windows'));
+    for (const input of byId('appointment-exception-windows').querySelectorAll('input')) input.disabled = false;
+  }
+});
 
 byId('login-form').addEventListener('submit', async (event) => {
   event.preventDefault();
