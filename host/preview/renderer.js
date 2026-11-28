@@ -178,6 +178,21 @@ const WORKDAY_EVENT_LABELS = Object.freeze({
 function formatWorkdayInteger(value) {
   try { return BigInt(value).toLocaleString('fa-IR'); } catch { return String(value ?? '—'); }
 }
+function renderWorkdayTotalCards(root, items) {
+  root.replaceChildren();
+  for (const item of items) {
+    const card = document.createElement('div'); card.className = 'workday-total-card';
+    const title = document.createElement('strong');
+    title.textContent = WORKDAY_TOTAL_LABELS[item.totalCode] || item.totalCode;
+    const value = document.createElement('span');
+    const parts = [];
+    if (item.amountRial !== null) parts.push(formatWorkdayInteger(item.amountRial));
+    if (item.quantity !== null) parts.push(String(item.quantity));
+    if (item.recordCount !== null) parts.push('تعداد: ' + formatWorkdayInteger(item.recordCount));
+    value.textContent = parts.join(' · ') || '—';
+    card.append(title, value); root.appendChild(card);
+  }
+}
 function renderWorkdayStatus(status) {
   const state = status?.state || 'not_started';
   const labels = {
@@ -194,24 +209,14 @@ function renderWorkdayStatus(status) {
     : status?.wasReopened ? 'آخرین بازگشایی با دلیل: ' + (status.reopenReason || 'ثبت شده') : '';
   byId('workday-close-button').hidden = state === 'closed';
   byId('workday-reopen-section').hidden = state !== 'closed';
-  const totalsRoot = byId('workday-snapshot-totals');
-  totalsRoot.replaceChildren();
   const totals = Array.isArray(status?.totals) ? status.totals : [];
   byId('workday-snapshot-section').hidden = !status?.latestSnapshotVersion;
   byId('workday-snapshot-version').textContent = status?.latestSnapshotVersion
     ? 'نسخهٔ جمع‌بندی: ' + formatWorkdayInteger(status.latestSnapshotVersion) : '';
-  for (const item of totals) {
-    const card = document.createElement('div'); card.className = 'workday-total-card';
-    const title = document.createElement('strong');
-    title.textContent = WORKDAY_TOTAL_LABELS[item.totalCode] || item.totalCode;
-    const value = document.createElement('span');
-    const parts = [];
-    if (item.amountRial !== null) parts.push(formatWorkdayInteger(item.amountRial));
-    if (item.quantity !== null) parts.push(String(item.quantity));
-    if (item.recordCount !== null) parts.push('تعداد: ' + formatWorkdayInteger(item.recordCount));
-    value.textContent = parts.join(' · ') || '—';
-    card.append(title, value); totalsRoot.appendChild(card);
-  }
+  renderWorkdayTotalCards(byId('workday-snapshot-totals'), totals);
+  const previewTotals = Array.isArray(status?.previewTotals) ? status.previewTotals : [];
+  byId('workday-preview-section').hidden = state === 'closed' || !previewTotals.length;
+  renderWorkdayTotalCards(byId('workday-preview-totals'), previewTotals);
   const eventsRoot = byId('workday-event-rows');
   eventsRoot.replaceChildren();
   const events = Array.isArray(status?.events) ? status.events : [];

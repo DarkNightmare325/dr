@@ -224,4 +224,8 @@ test('workday status query source is read-only and includes bounded history', as
   assert.match(source, /assertScope: async \(\{ actor \}\) => actor\?\.isManager === true/);
   assert.match(source, /ORDER BY occurred_at_utc DESC, id DESC LIMIT 20/);
   assert.doesNotMatch(source, /INSERT INTO dr\.work_days|UPDATE dr\.work_days|DELETE FROM dr\.work_days/);
+  const snapshotUrl = new URL('../src/workday/snapshot.mjs', import.meta.url);
+  const snapshotSource = (await readFile(snapshotUrl, 'utf8')).replace(/\r\n/g, '\n');
+  assert.match(snapshotSource, /WITH insurer_settlement_business_dates/);
+  assert.doesNotMatch(snapshotSource, /INSERT\s+INTO|UPDATE\s+dr\.|DELETE\s+FROM/i);
 });

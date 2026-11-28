@@ -348,7 +348,7 @@ The Host exposes six conservative ordinary-account presets: receptionist, doctor
 | 177 | `payroll.period.create` | Mutation command | `payroll.period.create` | HR | Manager only (fixed, non-assignable; clinic-wide payroll operation) | payroll_periods | payroll_periods |
 | 178 | `payroll.period.manage` | Mutation command | `payroll.period.manage` | HR | Manager only (fixed, non-assignable; clinic-wide payroll operation) | payroll_periods, staff_members, staff_compensation_terms, staff_shifts, shift_doctor_assignments, payroll_adjustments | payroll_statements, payroll_periods |
 | 179 | `appointment.schedule_policy.update` | Mutation command | `appointment.schedule_policy.update` | A | Manager only (fixed) | appointment_schedule_policy, appointment_weekly_schedule, appointment_weekly_hours, appointment_schedule_exceptions, appointment_schedule_exception_hours | none |
-| 180 | `workday.date.view` | Query | `workday.date.view` | WD | Manager only (fixed, non-assignable; selected/current date summary, no general ledger browsing) | clinic_instance, work_days, workday_events, workday_close_totals | none |
+| 180 | `workday.date.view` | Query | `workday.date.view` | WD | Manager only (fixed, non-assignable; aggregate date preview and last close snapshot, no row-level ledger browsing) | clinic_instance, work_days, workday_events, workday_close_totals, appointments, treatment_events, treatment_financial_snapshots, finance_ledger_entries, insurer_settlements, insurer_settlement_date_reconciliations, expenses, inventory_movements | none |
 
 
 ## 9. Legacy permission alias retirement

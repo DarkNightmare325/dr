@@ -340,3 +340,8 @@ The date guard now covers all appointment mutations against the affected current
 ### Workday snapshot reconciliation hardening — 2026-11-28
 
 The daily close derives insurer receipt business dates from the latest append-only `insurer_settlement_date_reconciliations` row, falling back to the original settlement date. Legacy settlements with neither date are surfaced as separate clinic-wide unattributed count/amount totals rather than silently omitted from the snapshot. The close also records a day-specific count of performed treatments missing a financial snapshot, so the Manager can see incomplete charge posting before accepting the daily summary. These metrics do not rewrite or guess legacy dates.
+
+
+### Live daily-close preview — 2026-11-28
+
+The Manager date query now returns a read-only live aggregate preview for any open or not-yet-initialized date. The close command and preview use the exact same shared SQL module and serializer, including latest insurer date reconciliations, unattributed legacy insurer settlements and performed treatments missing financial snapshots. Closed dates display their persisted snapshot instead of a live preview; reopened dates display both the immutable last snapshot and the current live preview. The Host Preview UI renders the preview before the Manager confirms closing. No source ledger rows are exposed.
