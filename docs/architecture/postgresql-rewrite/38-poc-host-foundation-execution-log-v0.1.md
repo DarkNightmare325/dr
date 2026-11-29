@@ -1143,3 +1143,11 @@ Automated tests cover transient versus permanent failures, retry deadline, cance
 - Each action uses a fixed preload method and fixed Main IPC channel. Main enforces Manager session and field/amount constraints; Host remains authoritative for permissions, active contract, draft-only line writes, non-empty version activation and activation/deactivation serialization.
 - The query follows Host cursors and fails closed above 2,000 rows rather than presenting an incomplete result as complete.
 - A package/IPC regression test now covers the new wiring. It has not yet been executed by the owner at this point; Windows UI acceptance remains outstanding.
+
+## Host Preview contract and tariff-line editing — 2026-11-29
+
+- Host Preview now exposes the existing contract edit, contract activate/deactivate and draft tariff-line edit operations through separate fixed IPC channels. All handlers require a Manager session and validate the exact payload field allowlist before forwarding one fixed Host command.
+- Contract edits include the expected `updated_at_utc` token and a required reason; stale edits are rejected by Host version-conflict handling. Contract status transitions require a reason and preserve the Host's tariff-active deactivation guard.
+- Draft tariff-line edits require a reason and preserve the Host's prohibition on editing non-draft versions or lines already referenced by treatment events. Rial and percentage values use the same bounds as line creation.
+- Preview adds explicit edit/cancel controls, contract status actions and visible action columns. The directory now returns contract notes independently from insurer notes so editing one cannot overwrite the other.
+- Source/IPC regression assertions have been extended. Validation of this new editing increment is pending the owner's next Windows check; item 36 remains IN PROGRESS and verified totals do not change.

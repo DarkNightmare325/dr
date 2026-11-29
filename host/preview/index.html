@@ -139,7 +139,7 @@
       </section>
 
       <section id="insurance-panel" class="panel insurance-panel" hidden>
-        <div class="section-heading"><div><h2>مدیریت بیمه‌گرها و قراردادها</h2><p>ثبت و مشاهده اطلاعات بیمه در PostgreSQL؛ مدیریت نسخه‌ها و ردیف‌های تعرفه در مرحله بعد تکمیل می‌شود.</p></div><span class="small-pill">فقط مدیر مطب</span></div>
+        <div class="section-heading"><div><h2>مدیریت بیمه‌گرها و قراردادها</h2><p>ثبت، ویرایش و تغییر وضعیت قراردادها؛ مدیریت نسخه‌ها و ردیف‌های تعرفه با ثبت دلیل تغییر.</p></div><span class="small-pill">فقط مدیر مطب</span></div>
         <div class="insurance-forms">
           <form id="insurance-insurer-form" class="panel-subform"><h3>ثبت بیمه‌گر جدید</h3>
             <label>نام بیمه‌گر<input id="insurance-insurer-name" maxlength="160" required></label>
@@ -151,12 +151,17 @@
             <label>شماره قرارداد<input id="insurance-contract-number" maxlength="120"></label>
             <div class="form-grid"><label>شروع اعتبار (شمسی)<input id="insurance-contract-from" maxlength="24" placeholder="۱۴۰۵/۰۱/۰۱" required></label><label>پایان اعتبار (شمسی)<input id="insurance-contract-to" maxlength="24" placeholder="۱۴۰۵/۱۲/۲۹" required></label></div>
             <label>توضیحات<textarea id="insurance-contract-notes" rows="2" maxlength="4000"></textarea></label>
-            <button id="insurance-contract-save" class="primary" type="submit">ثبت قرارداد</button><div id="insurance-contract-message" class="message" role="status"></div>
+            <label id="insurance-contract-reason-wrap" hidden>دلیل ویرایش قرارداد<textarea id="insurance-contract-reason" rows="2" maxlength="500"></textarea></label>
+            <div class="insurance-form-actions">
+              <button id="insurance-contract-save" class="primary" type="submit">ثبت قرارداد</button>
+              <button id="insurance-contract-cancel-edit" class="secondary" type="button" hidden>لغو ویرایش</button>
+            </div>
+            <div id="insurance-contract-message" class="message" role="status"></div>
           </form>
         </div>
         <div class="section-heading insurance-list-heading"><div><h3>فهرست بیمه‌گرها و قراردادها</h3><p class="hint">قراردادهای غیرفعال نیز برای حفظ سابقه نمایش داده می‌شوند.</p></div><button id="insurance-refresh-button" class="secondary" type="button">به‌روزرسانی فهرست</button></div>
         <div id="insurance-directory-message" class="message" role="status"></div>
-        <div class="table-wrap"><table><thead><tr><th>بیمه‌گر</th><th>شماره قرارداد</th><th>شروع اعتبار</th><th>پایان اعتبار</th><th>وضعیت</th></tr></thead><tbody id="insurance-directory-rows"><tr><td colspan="5" class="empty">برای دریافت فهرست، به حساب مدیر وارد شوید.</td></tr></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>بیمه‌گر</th><th>شماره قرارداد</th><th>شروع اعتبار</th><th>پایان اعتبار</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="insurance-directory-rows"><tr><td colspan="6" class="empty">برای دریافت فهرست، به حساب مدیر وارد شوید.</td></tr></tbody></table></div>
 
         <section class="insurance-tariff-section">
           <div class="section-heading">
@@ -197,13 +202,17 @@
               <label>سهم بیمار (درصد)<input id="insurance-tariff-line-patient-percent" inputmode="decimal" maxlength="6" placeholder="مثلاً 30"></label>
             </div>
             <label>توضیحات<textarea id="insurance-tariff-line-metadata" rows="2" maxlength="1000"></textarea></label>
-            <button id="insurance-tariff-line-save" class="primary" type="submit">افزودن ردیف تعرفه</button>
+            <label id="insurance-tariff-line-reason-wrap" hidden>دلیل ویرایش ردیف تعرفه<textarea id="insurance-tariff-line-reason" rows="2" maxlength="500"></textarea></label>
+            <div class="insurance-form-actions">
+              <button id="insurance-tariff-line-save" class="primary" type="submit">افزودن ردیف تعرفه</button>
+              <button id="insurance-tariff-line-cancel-edit" class="secondary" type="button" hidden>لغو ویرایش</button>
+            </div>
             <div id="insurance-tariff-line-message" class="message" role="status"></div>
           </form>
           <div class="section-heading"><div><h4>ردیف‌های نسخهٔ انتخاب‌شده</h4></div></div>
           <div class="table-wrap"><table>
-            <thead><tr><th>کد خدمت</th><th>نام خدمت</th><th>نوع</th><th>آزاد (ریال)</th><th>سهم بیمه</th><th>سهم بیمار</th></tr></thead>
-            <tbody id="insurance-tariff-line-rows"><tr><td colspan="6" class="empty">یک نسخه را انتخاب کنید.</td></tr></tbody>
+            <thead><tr><th>کد خدمت</th><th>نام خدمت</th><th>نوع</th><th>آزاد (ریال)</th><th>سهم بیمه</th><th>سهم بیمار</th><th>عملیات</th></tr></thead>
+            <tbody id="insurance-tariff-line-rows"><tr><td colspan="7" class="empty">یک نسخه را انتخاب کنید.</td></tr></tbody>
           </table></div>
         </section>
       </section>

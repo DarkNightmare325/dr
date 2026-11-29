@@ -72,13 +72,14 @@ test('insurance directory query returns contract optimistic version but no tarif
     client: { query: async (statement, values) => { sql=String(statement);params = values; return { rows: [{
       insurer_id: insurerId,name: 'بیمه نمونه',status: 'active',contract_id: versionId,
       contract_number:'C-1405',effective_from_jalali:'1405-01-01',expiry_date_jalali:'1405-12-29',
-      contract_status:'active',contract_updated_at_utc:'2026-11-28 01:00:00+00',
+      contract_status:'active',contract_notes:'یادداشت قرارداد',contract_updated_at_utc:'2026-11-28 01:00:00+00',
     }] }; } },
     criteria: { includeInactive: false }, actor: { userId: actorId, isManager: true },
   });
   assert.deepEqual(params, [null, false, true, actorId]);
   assert.equal(result.items[0].name, 'بیمه نمونه');
   assert.equal(result.items[0].contract.updatedAtUtc,'2026-11-28 01:00:00+00');
+   assert.equal(result.items[0].contract.notes,'یادداشت قرارداد');
   assert.equal(Object.hasOwn(result.items[0],'tariffVersion'),false);
   assert.equal(sql.includes('dr.tariff_lines'),false);
   assert.match(sql,/contract_updated_at_utc/);

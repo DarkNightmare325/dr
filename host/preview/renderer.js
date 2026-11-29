@@ -40,6 +40,23 @@ const ERROR_MESSAGES = {
   INSURER_NAME_EXISTS: 'بیمه‌گری با این نام قبلاً ثبت شده است.',
   INVALID_INSURER_NAME: 'نام بیمه‌گر را به‌درستی وارد کنید.',
   CONTRACT_EXPIRY_BEFORE_START: 'پایان اعتبار قرارداد نمی‌تواند قبل از شروع آن باشد.',
+  INVALID_INSURANCE_CONTRACT_EDIT_PAYLOAD: 'اطلاعات ویرایش قرارداد کامل یا معتبر نیست.',
+  INVALID_INSURANCE_CONTRACT_STATUS_PAYLOAD: 'اطلاعات تغییر وضعیت قرارداد معتبر نیست.',
+  INVALID_INSURANCE_CONTRACT_REASON: 'برای تغییر قرارداد، دلیل ۳ تا ۵۰۰ حرفی وارد کنید.',
+  INSURANCE_CONTRACT_EDIT_REASON: 'برای ویرایش قرارداد، دلیل ۳ تا ۵۰۰ حرفی وارد کنید.',
+  INVALID_CONTRACT_STATUS_REASON: 'برای تغییر وضعیت قرارداد، دلیل ۳ تا ۵۰۰ حرفی وارد کنید.',
+  INSURANCE_CONTRACT_NOT_FOUND: 'قرارداد پیدا نشد یا دسترسی به آن مجاز نیست.',
+  INVALID_CONTRACT_VERSION: 'قرارداد در این فاصله تغییر کرده است؛ فهرست را تازه‌سازی و دوباره ویرایش کنید.',
+  INSURANCE_CONTRACT_VERSION_CONFLICT: 'قرارداد توسط کاربر دیگری تغییر کرده است؛ نسخهٔ تازه را دوباره بارگذاری کنید.',
+  INSURANCE_CONTRACT_NO_CHANGE: 'هیچ تغییری در اطلاعات قرارداد ثبت نشده است.',
+  INSURANCE_CONTRACT_STATUS_UNCHANGED: 'قرارداد هم‌اکنون همین وضعیت را دارد.',
+  ACTIVE_TARIFF_VERSION_REQUIRES_DEACTIVATION: 'ابتدا نسخهٔ تعرفهٔ فعال این قرارداد را غیرفعال کنید.',
+  INACTIVE_INSURER_CANNOT_ACTIVATE_CONTRACT: 'برای فعال‌کردن قرارداد، ابتدا بیمه‌گر را فعال کنید.',
+  INVALID_INSURANCE_TARIFF_LINE_EDIT_PAYLOAD: 'اطلاعات ویرایش ردیف تعرفه کامل یا معتبر نیست.',
+  INVALID_TARIFF_LINE_EDIT_REASON: 'برای ویرایش ردیف تعرفه، دلیل ۳ تا ۵۰۰ حرفی وارد کنید.',
+  TARIFF_LINE_VERSION_NOT_DRAFT: 'فقط ردیف‌های نسخهٔ پیش‌نویس قابل ویرایش هستند.',
+  TARIFF_LINE_ALREADY_USED: 'این ردیف قبلاً در ثبت درمان استفاده شده و قابل ویرایش نیست.',
+  INVALID_TARIFF_LINE_EDIT_FIELD: 'یکی از فیلدهای ویرایش ردیف تعرفه مجاز نیست.',
   ACTIVE_INSURER_NOT_FOUND: 'بیمه‌گر فعال پیدا نشد.',
   APPOINTMENT_SCHEDULE_NOT_CONFIGURED: 'مدیر مطب هنوز برنامهٔ هفتگی ساعات کاری را ثبت نکرده است.',
   APPOINTMENT_DAY_CLOSED: 'مطب در روز انتخاب‌شده طبق برنامهٔ هفتگی تعطیل است.',
@@ -1357,7 +1374,57 @@ byId('complete-enrollment-button').addEventListener('click', async () => {
 });
 
 
-function insuranceStatusLabel(value) { return value === 'active' ? 'فعال' : value === 'inactive' ? 'غیرفعال' : String(value || '—'); }
+let activeInsuranceContractEdit = null;
+function clearInsuranceContractEditor() {
+  activeInsuranceContractEdit = null;
+  byId('insurance-contract-form').reset();
+  byId('insurance-contract-insurer').disabled = false;
+  byId('insurance-contract-reason-wrap').hidden = true;
+  byId('insurance-contract-cancel-edit').hidden = true;
+  byId('insurance-contract-save').textContent = 'ثبت قرارداد';
+}
+function beginInsuranceContractEdit(item) {
+  const contract = item?.contract;
+  if (!contract?.contractId || !contract.updatedAtUtc) {
+    message(byId('insurance-contract-message'), errorText('INVALID_INSURANCE_CONTRACT_EDIT_PAYLOAD'), 'error');
+    return;
+  }
+  activeInsuranceContractEdit = { contractId: contract.contractId, expectedUpdatedAt: contract.updatedAtUtc };
+  byId('insurance-contract-insurer').value = item.insurerId;
+  byId('insurance-contract-insurer').disabled = true;
+  byId('insurance-contract-number').value = contract.contractNumber || '';
+  byId('insurance-contract-from').value = contract.effectiveFromJalali || '';
+  byId('insurance-contract-to').value = contract.expiryDateJalali || '';
+  byId('insurance-contract-notes').value = contract.notes || '';
+  byId('insurance-contract-reason').value = '';
+  byId('insurance-contract-reason-wrap').hidden = false;
+  byId('insurance-contract-cancel-edit').hidden = false;
+  byId('insurance-contract-save').textContent = 'ذخیره ویرایش قرارداد';
+  message(byId('insurance-contract-message'), 'قرارداد برای ویرایش بارگذاری شد؛ دلیل تغییر الزامی است.', 'success');
+  byId('insurance-contract-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+async function changeInsuranceContractStatus(contract, nextStatus, insurerStatus) {
+  const reason = window.prompt('دلیل تغییر وضعیت قرارداد را وارد کنید (حداقل ۳ حرف):');
+  if (reason === null) return;
+  if (reason.trim().length < 3 || reason.trim().length > 500) {
+    message(byId('insurance-directory-message'), errorText('INVALID_INSURANCE_CONTRACT_REASON'), 'error');
+    return;
+  }
+  const action = nextStatus === 'active' ? 'فعال شود' : 'غیرفعال شود';
+  if (nextStatus === 'active' && insurerStatus !== 'active') {
+    message(byId('insurance-directory-message'), errorText('INACTIVE_INSURER_CANNOT_ACTIVATE_CONTRACT'), 'error');
+    return;
+  }
+  if (!window.confirm('قرارداد ' + (contract.contractNumber || 'بدون شماره') + ' ' + action + '؟')) return;
+  const method = nextStatus === 'active' ? api.activateInsuranceContract : api.deactivateInsuranceContract;
+  const result = await method(crypto.randomUUID(), { contractId: contract.contractId, reason: reason.trim() });
+  if (!result.ok) {
+    message(byId('insurance-directory-message'), errorText(result.error), 'error');
+    return;
+  }
+  message(byId('insurance-directory-message'), 'وضعیت قرارداد تغییر کرد و سابقهٔ تغییر در Host ثبت شد.', 'success');
+  await loadInsuranceDirectory();
+}
 function renderInsuranceDirectory(items) {
   const rows = byId('insurance-directory-rows'); rows.replaceChildren(); const insurers = new Map();
   for (const item of items) {
@@ -1366,9 +1433,26 @@ function renderInsuranceDirectory(items) {
     for (const value of [item.name, contract?.contractNumber || 'بدون شماره', contract?.effectiveFromJalali || '—', contract?.expiryDateJalali || '—', contract ? insuranceStatusLabel(contract.status) : insuranceStatusLabel(item.status)]) {
       const cell = document.createElement('td'); cell.textContent = String(value || '—'); row.appendChild(cell);
     }
+    const actions = document.createElement('td');
+    if (contract?.contractId) {
+      const edit = document.createElement('button');
+      edit.type = 'button'; edit.className = 'secondary compact'; edit.textContent = 'ویرایش';
+      edit.addEventListener('click', () => beginInsuranceContractEdit(item));
+      actions.appendChild(edit);
+      const status = document.createElement('button');
+      status.type = 'button'; status.className = (contract.status === 'active' ? 'danger' : 'primary') + ' compact';
+      status.textContent = contract.status === 'active' ? 'غیرفعال‌سازی' : 'فعال‌سازی';
+      status.disabled = contract.status !== 'active' && item.status !== 'active';
+      status.addEventListener('click', () => void changeInsuranceContractStatus(
+        contract, contract.status === 'active' ? 'inactive' : 'active', item.status));
+      actions.appendChild(status);
+    } else {
+      actions.textContent = '—';
+    }
+    row.appendChild(actions);
     rows.appendChild(row);
   }
-  if (!items.length) { const row = document.createElement('tr'), cell = document.createElement('td'); cell.colSpan = 5; cell.className = 'empty'; cell.textContent = 'هنوز بیمه‌گری ثبت نشده است.'; row.appendChild(cell); rows.appendChild(row); }
+  if (!items.length) { const row = document.createElement('tr'), cell = document.createElement('td'); cell.colSpan = 6; cell.className = 'empty'; cell.textContent = 'هنوز بیمه‌گری ثبت نشده است.'; row.appendChild(cell); rows.appendChild(row); }
   const select = byId('insurance-contract-insurer'), selected = select.value; select.replaceChildren();
   const first = document.createElement('option'); first.value = ''; first.textContent = 'انتخاب بیمه‌گر'; select.appendChild(first);
   for (const [id, item] of insurers) if (item.status === 'active') { const option = document.createElement('option'); option.value = id; option.textContent = item.name; select.appendChild(option); }
@@ -1388,17 +1472,47 @@ byId('insurance-insurer-form').addEventListener('submit', async event => {
   button.disabled = false; if (!result.ok) { message(byId('insurance-insurer-message'), errorText(result.error), 'error'); return; }
   byId('insurance-insurer-form').reset(); message(byId('insurance-insurer-message'), 'بیمه‌گر ثبت شد.', 'success'); await loadInsuranceDirectory();
 });
+byId('insurance-contract-cancel-edit').addEventListener('click', () => {
+  clearInsuranceContractEditor();
+  message(byId('insurance-contract-message'), 'ویرایش لغو شد.', 'success');
+});
 byId('insurance-contract-form').addEventListener('submit', async event => {
-  event.preventDefault(); const button = byId('insurance-contract-save'); button.disabled = true;
-  const result = await api.createInsuranceContract(crypto.randomUUID(), { insurerId: byId('insurance-contract-insurer').value, contractNumber: byId('insurance-contract-number').value, effectiveFromJalali: byId('insurance-contract-from').value, expiryDateJalali: byId('insurance-contract-to').value, notes: byId('insurance-contract-notes').value });
-  button.disabled = false; if (!result.ok) { message(byId('insurance-contract-message'), errorText(result.error), 'error'); return; }
-  byId('insurance-contract-form').reset(); message(byId('insurance-contract-message'), 'قرارداد ثبت شد.', 'success'); await loadInsuranceDirectory();
+  event.preventDefault();
+  const button = byId('insurance-contract-save');
+  if (activeInsuranceContractEdit && byId('insurance-contract-reason').value.trim().length < 3) {
+    message(byId('insurance-contract-message'), errorText('INVALID_INSURANCE_CONTRACT_REASON'), 'error');
+    return;
+  }
+  button.disabled = true;
+  const fields = {
+    contractNumber: byId('insurance-contract-number').value,
+    effectiveFromJalali: byId('insurance-contract-from').value,
+    expiryDateJalali: byId('insurance-contract-to').value,
+    notes: byId('insurance-contract-notes').value,
+  };
+  const result = activeInsuranceContractEdit
+    ? await api.editInsuranceContract(crypto.randomUUID(), {
+      ...activeInsuranceContractEdit, ...fields, reason: byId('insurance-contract-reason').value.trim(),
+    })
+    : await api.createInsuranceContract(crypto.randomUUID(), {
+      insurerId: byId('insurance-contract-insurer').value, ...fields,
+    });
+  button.disabled = false;
+  if (!result.ok) {
+    message(byId('insurance-contract-message'), errorText(result.error), 'error');
+    return;
+  }
+  const edited = Boolean(activeInsuranceContractEdit);
+  clearInsuranceContractEditor();
+  message(byId('insurance-contract-message'), edited ? 'ویرایش قرارداد ذخیره شد و نسخهٔ شرایط ثبت شد.' : 'قرارداد ثبت شد.', 'success');
+  await loadInsuranceDirectory();
 });
 
 
 let insuranceDirectoryItems = [];
 let insuranceTariffVersions = [];
 let insuranceSelectedVersionId = null;
+let activeInsuranceTariffLineEdit = null;
 
 function selectedInsuranceInsurer() {
   return byId('insurance-tariff-insurer').value || '';
@@ -1525,6 +1639,39 @@ function renderInsuranceTariffs(items) {
   }
   renderSelectedTariffLines();
 }
+function clearInsuranceTariffLineEditor() {
+  activeInsuranceTariffLineEdit = null;
+  byId('insurance-tariff-line-form').reset();
+  byId('insurance-tariff-line-version').disabled = false;
+  byId('insurance-tariff-line-reason-wrap').hidden = true;
+  byId('insurance-tariff-line-cancel-edit').hidden = true;
+  byId('insurance-tariff-line-save').textContent = 'افزودن ردیف تعرفه';
+}
+function beginInsuranceTariffLineEdit(line, version) {
+  if (version?.status !== 'draft' || !line?.tariffLineId) return;
+  activeInsuranceTariffLineEdit = { tariffLineId: line.tariffLineId };
+  byId('insurance-tariff-line-version').value = version.tariffVersionId;
+  byId('insurance-tariff-line-version').disabled = true;
+  const values = {
+    'insurance-tariff-line-type': line.tariffType,
+    'insurance-tariff-line-code': line.serviceCode,
+    'insurance-tariff-line-name': line.serviceName,
+    'insurance-tariff-line-free': line.freePriceRial,
+    'insurance-tariff-line-contract': line.contractPriceRial,
+    'insurance-tariff-line-insurer-rial': line.insurerShareRial,
+    'insurance-tariff-line-insurer-percent': line.insurerSharePercent,
+    'insurance-tariff-line-patient-rial': line.patientShareRial,
+    'insurance-tariff-line-patient-percent': line.patientSharePercent,
+    'insurance-tariff-line-metadata': line.metadata,
+  };
+  for (const [id, value] of Object.entries(values)) byId(id).value = value ?? '';
+  byId('insurance-tariff-line-reason').value = '';
+  byId('insurance-tariff-line-reason-wrap').hidden = false;
+  byId('insurance-tariff-line-cancel-edit').hidden = false;
+  byId('insurance-tariff-line-save').textContent = 'ذخیره ویرایش ردیف';
+  message(byId('insurance-tariff-line-message'), 'ردیف پیش‌نویس برای ویرایش بارگذاری شد؛ دلیل تغییر الزامی است.', 'success');
+  byId('insurance-tariff-line-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
 function renderSelectedTariffLines() {
   const body = byId('insurance-tariff-line-rows');
   body.replaceChildren();
@@ -1546,11 +1693,21 @@ function renderSelectedTariffLines() {
       cell.textContent = String(value ?? '—');
       row.appendChild(cell);
     }
+    const actions = document.createElement('td');
+    if (group?.version.status === 'draft') {
+      const edit = document.createElement('button');
+      edit.type = 'button'; edit.className = 'secondary compact'; edit.textContent = 'ویرایش';
+      edit.addEventListener('click', () => beginInsuranceTariffLineEdit(line, group.version));
+      actions.appendChild(edit);
+    } else {
+      actions.textContent = 'قفل‌شده';
+    }
+    row.appendChild(actions);
     body.appendChild(row);
   }
   if (!lines.length) {
     const row = document.createElement('tr'), cell = document.createElement('td');
-    cell.colSpan = 6; cell.className = 'empty';
+    cell.colSpan = 7; cell.className = 'empty';
     cell.textContent = group ? 'این نسخه هنوز ردیف تعرفه ندارد.' : 'یک نسخه را انتخاب کنید.';
     row.appendChild(cell); body.appendChild(row);
   }
@@ -1614,13 +1771,20 @@ byId('insurance-tariff-version-form').addEventListener('submit', async event => 
   message(byId('insurance-tariff-version-message'), 'نسخهٔ پیش‌نویس ایجاد شد.', 'success');
   await loadInsuranceTariffs();
 });
+byId('insurance-tariff-line-cancel-edit').addEventListener('click', () => {
+  clearInsuranceTariffLineEditor();
+  message(byId('insurance-tariff-line-message'), 'ویرایش ردیف لغو شد.', 'success');
+});
 byId('insurance-tariff-line-form').addEventListener('submit', async event => {
   event.preventDefault();
   const button = byId('insurance-tariff-line-save');
+  if (activeInsuranceTariffLineEdit && byId('insurance-tariff-line-reason').value.trim().length < 3) {
+    message(byId('insurance-tariff-line-message'), errorText('INVALID_TARIFF_LINE_EDIT_REASON'), 'error');
+    return;
+  }
   button.disabled = true;
   const field = id => byId(id).value.trim() || null;
-  const result = await api.createInsuranceTariffLine(crypto.randomUUID(), {
-    tariffVersionId: field('insurance-tariff-line-version'),
+  const payload = {
     tariffType: field('insurance-tariff-line-type'),
     serviceCode: field('insurance-tariff-line-code'),
     serviceName: field('insurance-tariff-line-name'),
@@ -1631,14 +1795,22 @@ byId('insurance-tariff-line-form').addEventListener('submit', async event => {
     patientShareRial: field('insurance-tariff-line-patient-rial'),
     patientSharePercent: field('insurance-tariff-line-patient-percent'),
     lineMetadata: field('insurance-tariff-line-metadata'),
-  });
+  };
+  const result = activeInsuranceTariffLineEdit
+    ? await api.editInsuranceTariffLine(crypto.randomUUID(), {
+      ...activeInsuranceTariffLineEdit, ...payload, reason: field('insurance-tariff-line-reason'),
+    })
+    : await api.createInsuranceTariffLine(crypto.randomUUID(), {
+      tariffVersionId: field('insurance-tariff-line-version'), ...payload,
+    });
   button.disabled = false;
   if (!result.ok) {
     message(byId('insurance-tariff-line-message'), errorText(result.error), 'error');
     return;
   }
-  byId('insurance-tariff-line-form').reset();
-  message(byId('insurance-tariff-line-message'), 'ردیف تعرفه ثبت شد.', 'success');
+  const edited = Boolean(activeInsuranceTariffLineEdit);
+  clearInsuranceTariffLineEditor();
+  message(byId('insurance-tariff-line-message'), edited ? 'ویرایش ردیف تعرفه ذخیره شد.' : 'ردیف تعرفه ثبت شد.', 'success');
   await loadInsuranceTariffs();
 });
 

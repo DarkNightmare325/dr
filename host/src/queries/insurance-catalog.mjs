@@ -24,7 +24,7 @@ export function registerInsuranceDirectoryQuery(registry) {
         'c.id::text AS contract_id,c.contract_number,'+
         'c.effective_from_jalali::text AS effective_from_jalali,'+
         'c.expiry_date_jalali::text AS expiry_date_jalali,c.status AS contract_status,'+
-        'c.updated_at_utc::text AS contract_updated_at_utc '+
+        'c.notes AS contract_notes,c.updated_at_utc::text AS contract_updated_at_utc '+
         'FROM dr.insurers i LEFT JOIN dr.insurance_contracts c ON c.insurer_id=i.id '+
         'WHERE ($1::uuid IS NULL OR i.id=$1::uuid) AND ($2::boolean OR i.status=\'active\') '+
         'AND ($3::boolean OR EXISTS (SELECT 1 FROM dr.user_insurer_scope_grants s WHERE s.user_id=$4::uuid AND s.insurer_id=i.id)) '+
@@ -36,7 +36,7 @@ export function registerInsuranceDirectoryQuery(registry) {
         contract:r.contract_id?{
           contractId:r.contract_id,contractNumber:r.contract_number,
           effectiveFromJalali:r.effective_from_jalali,expiryDateJalali:r.expiry_date_jalali,
-          status:r.contract_status,updatedAtUtc:r.contract_updated_at_utc,
+          status:r.contract_status,notes:r.contract_notes,updatedAtUtc:r.contract_updated_at_utc,
         }:null,
       })),nextCursor:null};
     },
