@@ -396,7 +396,9 @@ export const PaymentsPage: React.FC = () => {
     alert(isInstallment ? 'رسید قسط حذف شد و مانده همان قسط اصلاح گردید.' : 'رسید حذف شد و مانده حساب بیمار اصلاح گردید.');
   };
 
-  const clinicPayments = filterClinicActivityForUser(currentUser, payments, 'view_all_payments', getCurrentJalaliDate());
+  const clinicPayments = currentUser?.role === 'receptionist' && activePatient
+    ? payments.filter((payment) => payment.fileNumber === activePatient.fileNumber)
+    : filterClinicActivityForUser(currentUser, payments, 'view_all_payments', getCurrentJalaliDate());
 
   const patientPlans = activePatient
     ? installmentPlans.filter((p) => p.fileNumber === activePatient.fileNumber)
@@ -1042,7 +1044,7 @@ export const PaymentsPage: React.FC = () => {
       {/* ===================== PAYMENTS HISTORY TABLE ===================== */}
       <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
         <h3 className="text-sm font-bold text-[#F4F3F8] pb-3 border-b border-[#30323E] mb-3">
-          {hasPermission(currentUser, 'view_all_payments') || hasPermission(currentUser, 'view_accounting') ? 'تاریخچه پرداخت‌های کلینیک' : 'تمام پرداخت‌های ثبت‌شده امروز در کلینیک'}
+          {currentUser?.role === 'receptionist' ? 'تمام پرداخت‌های این بیمار' : hasPermission(currentUser, 'view_all_payments') || hasPermission(currentUser, 'view_accounting') ? 'تاریخچه پرداخت‌های کلینیک' : 'تمام پرداخت‌های ثبت‌شده امروز در کلینیک'}
         </h3>
 
         <div className="overflow-x-auto">

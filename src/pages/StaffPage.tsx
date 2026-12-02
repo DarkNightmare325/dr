@@ -422,7 +422,9 @@ export const StaffPage: React.FC = () => {
 
     let loginUsername = '';
     const loginPassword = newUserPassword;
-    const assignableNewPermissions = selectedNewPermissions.filter(permission => canAssignPermission(permission, selectedRole));
+    const assignableNewPermissions = selectedRole === 'receptionist'
+      ? getSuggestedRolePermissions('receptionist')
+      : selectedNewPermissions.filter(permission => canAssignPermission(permission, selectedRole));
     if (createLoginUser) {
       if (selectedRole === 'manager') { alert('ساخت حساب مدیر از این مسیر مجاز نیست؛ مدیر اولیه باید در راه‌اندازی ساخته شود.'); return; }
       if (assignableNewPermissions.length === 0) { alert('برای حساب جدید، حداقل یک مجوز قابل واگذاری را صریحاً انتخاب کنید.'); return; }
@@ -1221,7 +1223,9 @@ export const StaffPage: React.FC = () => {
                           <input type="password" minLength={5} maxLength={128} autoComplete="new-password" value={newUserPasswordConfirm} onChange={(e) => setNewUserPasswordConfirm(e.target.value)} dir="ltr" className="w-full h-9 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" />
                         </label>
                       </div>
-                      <div>
+                      {staffRole === 'receptionist' ? (
+                        <p className="rounded-xl border border-amber-400/30 bg-amber-400/5 px-3 py-3 text-xs leading-6 text-[#F5B544]">حساب منشی با نقش اختصاصی و مجوزهای ثابت ساخته می‌شود. دسترسی‌ها مطابق الگوی مصوب منشی هستند و امکان افزایش یا کاهش دستی آن‌ها وجود ندارد.</p>
+                      ) : <div>
                         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                           <label className="block text-[#B9B8C8] font-medium">انتخاب اولیه مجوزها ({toPersianDigits(selectedNewPermissions.filter(permission => canAssignPermission(permission, staffRole)).length)} مورد):</label>
                           <button type="button" onClick={() => setSelectedNewPermissions(getSuggestedRolePermissions(staffRole))} disabled={!staffRole || staffRole === 'manager'} className="rounded-lg border border-[#59A7F5]/40 px-2.5 py-1 text-[10px] text-[#8FC5FA] disabled:opacity-40">اعمال الگوی پیشنهادی نقش</button>
@@ -1235,7 +1239,7 @@ export const StaffPage: React.FC = () => {
                               <label
                                 key={p.key}
                                 style={{ marginRight: (p.depth ?? 0) * 10 }}
-                                title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : restriction === 'system-only' ? 'این مجوز داخلی است و به حساب کاربری واگذار نمی‌شود.' : restriction === 'role-restricted' ? 'این مجوز فقط برای نقش مسئول فنی قابل واگذاری است.' : undefined}
+                                title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : restriction === 'system-only' ? 'این مجوز داخلی است و به حساب کاربری واگذار نمی‌شود.' : restriction === 'role-restricted' ? 'این مجوز برای نقش انتخاب‌شده قابل واگذاری نیست.' : undefined}
                                 className={`flex items-center gap-2 p-1.5 rounded text-[11px] ${restriction ? 'opacity-60 cursor-not-allowed' : 'hover:bg-[#2B2D39] cursor-pointer'}`}
                               >
                                 <input
@@ -1246,13 +1250,13 @@ export const StaffPage: React.FC = () => {
                                   className="w-3.5 h-3.5 rounded text-[#59A7F5] disabled:cursor-not-allowed"
                                 />
                                 <span className={isChecked ? 'text-[#F4F3F8] font-medium' : 'text-[#85869A]'}>
-                                  {p.label}{restriction === 'manager-only' ? ' · فقط مدیر' : restriction === 'unavailable' ? ' · غیرفعال در این نسخه' : restriction === 'system-only' ? ' · مجوز داخلی سیستم' : restriction === 'role-restricted' ? ' · فقط مسئول فنی' : ''}
+                                  {p.label}{restriction === 'manager-only' ? ' · فقط مدیر' : restriction === 'unavailable' ? ' · غیرفعال در این نسخه' : restriction === 'system-only' ? ' · مجوز داخلی سیستم' : restriction === 'role-restricted' ? ' · محدود به نقش' : ''}
                                 </span>
                               </label>
                             );
                           })}
                         </div>
-                      </div>
+                      </div>}
                     </div>
                   )}
                 </div>

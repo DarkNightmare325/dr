@@ -158,9 +158,10 @@ export function validateInstallmentDownpayment(
 }
 
 /**
- * Split a plan into one slightly larger first installment and equal, rounded
- * remaining installments. Larger balances round recurring installments down
- * to the nearest 10,000 Rial.
+ * Split a plan into one slightly larger first installment and equal later installments.
+ * Later installments are rounded down to 1,000 Rial when their average is at least 10,000,
+ * 100 Rial when at least 1,000, and 10 Rial when at least 10; the first installment absorbs
+ * the exact remainder so the sum always equals the plan balance.
  */
 export function calculateInstallmentAmounts(totalAmount: number, installmentCount: number): number[] | null {
   if (!Number.isSafeInteger(totalAmount) || totalAmount <= 0 ||

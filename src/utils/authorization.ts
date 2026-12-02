@@ -89,7 +89,7 @@ export function hasPermission(user: PermissionSubject, permission: Permission): 
   if (user?.role === 'manager') return true;
   // Receptionist accounts must never open the dashboard, including when an
   // older stored account still carries the deprecated role-template grant.
-  if (user?.role === 'receptionist' && permission === 'view_dashboard') return false;
+  if (user?.role === 'receptionist' && (permission === 'view_dashboard' || permission === 'access_dashboard_page')) return false;
 
   // Keep already-stored grants for registry permissions marked legacy, but do
   // not make them assignable in the current permission editor. Policy blocks
@@ -220,6 +220,22 @@ export function canViewHiddenTreatments(user: PermissionSubject): boolean {
 
 export function canManageHiddenTreatments(user: PermissionSubject): boolean {
   return hasPermission(user, 'manage_hidden_treatments');
+}
+
+/** Receptionists must not receive hidden or insurance-only treatment rows from the context API. */
+export function filterTreatmentsForUser<T extends Pick<TreatmentRecord, 'isHiddenFromReception' | 'isInsuranceOnly' | 'fileNumber'>>(
+  user: PermissionSubject,
+  records: readonly T[],
+  activePatientFileNumber: number | null = null,
+): T[] {
+  return records.filter(record =>
+    (!record.isHiddenFromReception || canViewHiddenTreatments(user)) &&
+    (user?.role !== 'receptionist' || (
+      record.isInsuranceOnly !== true &&
+      Number.isSafeInteger(activePatientFileNumber) &&
+      record.fileNumber === activePatientFileNumber
+    ))
+  );
 }
 
 export function canManageInstallments(user: PermissionSubject): boolean {
@@ -561,7 +577,13 @@ export function projectPaymentRecordsForPermission(
   user: PermissionSubject,
   payments: PaymentRecord[],
   todayJalali: string,
+  activePatientFileNumber: number | null = null,
 ): PaymentRecord[] {
+  if (user?.role === 'receptionist') {
+    if (!hasPermission(user, 'view_payments') || !hasPermission(user, 'view_patient_payment_balance') ||
+        !Number.isSafeInteger(activePatientFileNumber)) return [];
+    return payments.filter(payment => payment.fileNumber === activePatientFileNumber);
+  }
   const canViewAll = user?.role === 'manager' ||
     hasPermission(user, 'view_all_payments') ||
     hasPermission(user, 'view_accounting');

@@ -38,6 +38,58 @@
       "doctor",
       "accountant",
       "tech_admin"
+    ],
+    "view_insurance_only_treatments": [
+      "doctor",
+      "assistant",
+      "insurance_manager",
+      "accountant",
+      "tech_admin"
+    ],
+    "create_insurance_only_treatments": [
+      "doctor",
+      "assistant",
+      "insurance_manager",
+      "accountant",
+      "tech_admin"
+    ],
+    "edit_insurance_only_treatments": [
+      "doctor",
+      "assistant",
+      "insurance_manager",
+      "accountant",
+      "tech_admin"
+    ],
+    "manage_hidden_treatments": [
+      "doctor",
+      "assistant",
+      "insurance_manager",
+      "accountant",
+      "tech_admin"
+    ],
+    "view_hidden_treatments": [
+      "doctor",
+      "assistant",
+      "insurance_manager",
+      "accountant",
+      "tech_admin"
+    ],
+    "access_dashboard_page": [
+      "doctor",
+      "assistant",
+      "insurance_manager",
+      "accountant",
+      "tech_admin"
+    ],
+    "view_dashboard": [
+      "doctor",
+      "assistant",
+      "insurance_manager",
+      "accountant",
+      "tech_admin"
     ]
-  }
+  },
+  "fixedPermissionRoles": [
+    "receptionist"
+  ]
 }

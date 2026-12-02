@@ -12,6 +12,8 @@ const NON_DELEGABLE_PERMISSION_IDS = new Set([
   ...(permissionPolicy.systemOnly || []),
 ]);
 const ROLE_RESTRICTED_PERMISSION_IDS = permissionPolicy.roleRestricted || {};
+const FIXED_PERMISSION_ROLES = new Set(permissionPolicy.fixedPermissionRoles || []);
+function samePermissionSet(left, right) { return Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every(permission => right.includes(permission)); }
 function permissionAllowedForRole(permission, role) {
   const roles = ROLE_RESTRICTED_PERMISSION_IDS[permission];
   return !Array.isArray(roles) || roles.includes(role);
@@ -345,9 +347,13 @@ class ClinicAuthService {
     if (input.permissions !== undefined && !Array.isArray(input.permissions)) {
       throw new Error('فهرست مجوزها معتبر نیست.');
     }
-    const permissions = input.permissions === undefined
-      ? [...(permissionRegistry.roleTemplates[input.role] || [])]
-      : [...input.permissions];
+    const roleTemplate = [...(permissionRegistry.roleTemplates[input.role] || [])];
+    if (FIXED_PERMISSION_ROLES.has(input.role) && input.permissions !== undefined && !samePermissionSet(input.permissions, roleTemplate)) {
+      throw new Error('مجوزهای نقش منشی ثابت است و از این مسیر قابل سفارشی‌سازی نیست.');
+    }
+    const permissions = FIXED_PERMISSION_ROLES.has(input.role)
+      ? roleTemplate
+      : input.permissions === undefined ? roleTemplate : [...input.permissions];
     if (new Set(permissions).size !== permissions.length ||
         !hasCompletePermissionTree(permissions) ||
         permissions.some(permission => typeof permission !== 'string' ||

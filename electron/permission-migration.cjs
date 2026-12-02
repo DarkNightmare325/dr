@@ -49,6 +49,7 @@ const permissionPolicy = require('../shared/permission-policy.json');
 const MANAGER_ONLY_PERMISSION_IDS = new Set(permissionPolicy.managerOnly);
 const UNAVAILABLE_PERMISSION_IDS = new Set(permissionPolicy.unavailable);
 const SYSTEM_ONLY_PERMISSION_IDS = new Set(permissionPolicy.systemOnly || []);
+const FIXED_PERMISSION_ROLES = new Set(permissionPolicy.fixedPermissionRoles || []);
 const ROLE_RESTRICTED_PERMISSION_IDS = permissionPolicy.roleRestricted || {};
 function permissionAllowedForRole(permission, role) {
   const roles = ROLE_RESTRICTED_PERMISSION_IDS[permission];
@@ -90,6 +91,7 @@ function normalizePermissions(user) {
   }
   if (user.role === 'manager') return [...ALL_PERMISSION_IDS];
   if (user.role === 'software_support') return [];
+  if (FIXED_PERMISSION_ROLES.has(user.role)) return normalizePermissionSelection(permissionRegistry.roleTemplates[user.role] || []);
 
   let source = Array.isArray(user.permissions) ? [...user.permissions] : [];
   const schemaVersion = user.permissionSchemaVersion ?? 0;
@@ -97,7 +99,7 @@ function normalizePermissions(user) {
     // delete_patients was not assignable in earlier schemas; never resurrect a stale grant.
     source = source.filter(permission => permission !== 'delete_patients');
   }
-  // Every pre-v18 employee account starts with zero page grants.
+  // Every pre-v18 non-fixed employee account starts with zero page grants; fixed roles use their dedicated template above.
   // The only retained non-page capability is an explicitly granted feature lock
   // on a technical manager account.
   if (schemaVersion < 18) {

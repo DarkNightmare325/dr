@@ -619,9 +619,20 @@ test('role templates are practical starting points but do not grant high-risk or
   const templates = permissionRegistry.roleTemplates;
   assert.ok(templates.receptionist.includes('create_appointments'));
   assert.ok(templates.receptionist.includes('create_payments'));
+  assert.ok(templates.receptionist.includes('edit_patients'));
+  assert.ok(templates.receptionist.includes('create_referral_letters'));
+  assert.ok(templates.receptionist.includes('view_payments'));
+  assert.ok(!templates.receptionist.includes('view_all_payments'));
+  assert.ok(templates.receptionist.includes('manage_discounts'));
+  assert.ok(templates.receptionist.includes('create_installment_plans'));
+  assert.ok(templates.receptionist.includes('delete_appointments'));
+  assert.ok(templates.receptionist.includes('access_treatments_page'));
+  assert.ok(templates.receptionist.includes('create_treatments'));
+  assert.ok(!templates.receptionist.includes('access_dashboard_page'));
+  for (const permission of ['view_hidden_treatments', 'manage_hidden_treatments', 'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments']) assert.ok(!templates.receptionist.includes(permission));
   assert.ok(templates.receptionist.includes('pay_installments'));
   assert.ok(!templates.receptionist.includes('view_all_installments'));
-  assert.ok(!templates.receptionist.includes('view_national_id'));
+  assert.ok(templates.receptionist.includes('view_national_id'));
   assert.ok(templates.doctor.includes('create_treatments'));
   assert.ok(templates.doctor.includes('view_patient_medical_history'));
   assert.ok(!templates.doctor.includes('view_financial_balance'));
@@ -635,7 +646,7 @@ test('role templates are practical starting points but do not grant high-risk or
   assert.ok(!templates.accountant.includes('delete_payments'));
 });
 
-test('secure account creation applies the role template only when no custom permissions are supplied', async () => {
+test('receptionist account creation enforces the fixed role template', async () => {
   const store = fakeStore();
   const service = new ClinicAuthService({ store });
   await setupManager(service, store, {
@@ -651,14 +662,12 @@ test('secure account creation applies the role template only when no custom perm
     password: 'StrongStaffPass!2026',
   });
   const customPermissions = ['access_patients_page', 'create_patients'];
-  const custom = await service.createUser(197, {
+  await assert.rejects(() => service.createUser(197, {
     username: 'custom.receptionist', fullName: 'Custom Receptionist',
     role: 'receptionist', roleTitle: 'منشی', staffId: 'staff-custom',
     permissions: customPermissions, password: 'StrongStaffPass!2026',
-  });
+  }), /مجوزهای نقش منشی ثابت/);
   assert.deepEqual(suggested.permissions, permissionRegistry.roleTemplates.receptionist);
-  assert.deepEqual(custom.permissions, customPermissions);
-  assert.notDeepEqual(suggested.permissions, custom.permissions);
 });
 
 test('secure account creation accepts registered employee roles accountant and tech_admin', async () => {
@@ -696,7 +705,7 @@ test('receptionist role receives a usable, limited starting template', () => {
   assert.equal(permissions.includes('view_national_id'), false);
 });
 
-test('legacy permissions on a stored employee are filtered before creating an authenticated session', async () => {
+test('legacy receptionist grants are replaced with the fixed template before session creation', async () => {
   const passwordHash = await hashPassword('LegacyStaffPass!2026');
   const store = fakeStore([{
     id: 'legacy-employee', username: 'legacy', fullName: 'کارمند قدیمی',
@@ -710,7 +719,7 @@ test('legacy permissions on a stored employee are filtered before creating an au
   const service = new ClinicAuthService({ store });
   const loggedIn = await service.login({ username: 'legacy', password: 'LegacyStaffPass!2026' }, 991);
   assert.ok(loggedIn);
-  assert.deepEqual(loggedIn.permissions, normalizePermissionSelection(['access_patients_page', 'view_patient_search', 'view_patients', 'view_treatments']));
+  assert.deepEqual(loggedIn.permissions, normalizePermissionSelection(permissionRegistry.roleTemplates.receptionist));
   assert.deepEqual(service.requireSession(991).permissions, loggedIn.permissions);
 });
 

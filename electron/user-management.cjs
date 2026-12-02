@@ -1,6 +1,9 @@
 'use strict';
 
 const permissionPolicy = require('../shared/permission-policy.json');
+const permissionRegistry = require('../shared/permission-registry.json');
+const FIXED_PERMISSION_ROLES = new Set(permissionPolicy.fixedPermissionRoles || []);
+function samePermissionSet(left, right) { return Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every(permission => right.includes(permission)); }
 const { ACTIVE_PERMISSION_IDS, hasCompletePermissionTree } = require('./permission-migration.cjs');
 const ACTIVE_PERMISSION_ID_SET = new Set(ACTIVE_PERMISSION_IDS);
 const NON_DELEGABLE_PERMISSION_IDS = new Set([
@@ -61,6 +64,10 @@ function mergeSafeUserUpdates(existingRaw, incoming, session, allowedPermissions
     if (current.role === 'manager') {
       if (JSON.stringify(candidate.permissions) !== JSON.stringify(currentPermissions)) {
         throw new Error('مجوزهای حساب مدیر از این مسیر قابل تغییر نیست.');
+      }
+    } else if (FIXED_PERMISSION_ROLES.has(current.role)) {
+      if (!samePermissionSet(candidate.permissions, permissionRegistry.roleTemplates[current.role])) {
+        throw new Error('مجوزهای نقش منشی ثابت است و قابل تغییر نیست.');
       }
     } else if (!hasCompletePermissionTree(candidate.permissions) ||
       candidate.permissions.some(permission =>

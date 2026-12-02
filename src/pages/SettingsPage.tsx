@@ -27,6 +27,7 @@ import { toPersianDigits, OFFICIAL_CALENDAR_METADATA, getCurrentJalaliDate } fro
 import { ConfigurableOption, FeatureFlag, Permission, UserRole } from '../types';
 import { hasPermission, canAssignPermission, togglePermissionTreeSelection } from '../utils/authorization';
 import permissionRegistry from '../../shared/permission-registry.json';
+import permissionPolicy from '../../shared/permission-policy.json';
 import { PermissionTreeEditor, type PermissionTreeNode } from '../components/auth/PermissionTreeEditor';
 import { parseBaseDataPackage } from '../utils/baseDataPackage';
 
@@ -52,9 +53,10 @@ export const SettingsPage: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'identity' | 'options' | 'features' | 'calendar' | 'users' | 'backup' | 'baseData' | 'audit' | 'appearance'>('features');
 
-  type AppearanceTheme = 'midnight-lavender' | 'dark' | 'cream-silver' | 'arctic-silver' | 'sage' | 'lavender' | 'rose';
+  type AppearanceTheme = 'royal-navy' | 'graphite' | 'dark' | 'cream-silver' | 'arctic-silver' | 'sage' | 'lavender' | 'rose';
   const appearanceThemes: { id: AppearanceTheme; name: string; description: string; colors: [string, string, string, string]; sidebarColor?: string; topbarColor?: string }[] = [
-    { id: 'midnight-lavender', name: 'سرمه‌ای و یاسی سلطنتی', description: 'ظریف، حرفه‌ای و چشم‌نواز برای استفاده طولانی', colors: ['#E9E8F7', '#FCFBFF', '#6D54D9', '#DCD9F0'], sidebarColor: '#171D3B', topbarColor: '#24264B' },
+    { id: 'royal-navy', name: 'سرمه‌ای سلطنتی', description: 'سرمه‌ای عمیق با جزئیات طلایی و کنتراست مناسب کار طولانی', colors: ['#0B1424', '#142239', '#D1B06A', '#3A506D'], sidebarColor: '#08101E', topbarColor: '#14233B' },
+    { id: 'graphite', name: 'خاکستری گرافیتی', description: 'خاکستری خنثی، مینیمال و خوانا برای کار روزانه', colors: ['#ECEFF2', '#FAFBFC', '#45596E', '#C9D0D7'], sidebarColor: '#E1E5E9' },
     { id: 'dark', name: 'ذغالی و بنفش', description: 'رسمی، مدرن و کم‌نور با کنتراست بهتر', colors: ['#171821', '#242631', '#7449C8', '#A5A7B9'] },
     { id: 'cream-silver', name: 'کرمی و نقره‌ای', description: 'گرم، آرام و کلاسیک', colors: ['#F3F0E8', '#FBFAF6', '#705C40', '#D4D1C8'] },
     { id: 'arctic-silver', name: 'سفید یخی و آبی', description: 'تمیز، روشن و پزشکی', colors: ['#EEF3F7', '#FFFFFF', '#2F6894', '#C9D5DF'] },
@@ -65,7 +67,8 @@ export const SettingsPage: React.FC = () => {
   const readAppearanceTheme = (): AppearanceTheme => {
     const saved = localStorage.getItem('saadat_ui_theme');
     if (saved === 'light') return 'cream-silver';
-    return appearanceThemes.some((theme) => theme.id === saved) ? saved as AppearanceTheme : 'midnight-lavender';
+    if (saved === 'midnight-lavender' || saved === 'soft-slate') return 'royal-navy';
+    return appearanceThemes.some((theme) => theme.id === saved) ? saved as AppearanceTheme : 'royal-navy';
   };
   const [selectedTheme, setSelectedTheme] = useState<AppearanceTheme>(readAppearanceTheme);
   const applyTheme = (theme: AppearanceTheme) => {
@@ -1055,7 +1058,8 @@ export const SettingsPage: React.FC = () => {
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
             {users.map((user) => {
               const isEditing = selectedUserToEdit === user.id;
-              const canEditPermissions = currentUser?.role === 'manager' && user.id !== currentUser.id && user.role !== 'manager';
+              const isFixedPermissionRole = (permissionPolicy.fixedPermissionRoles || []).includes(user.role);
+              const canEditPermissions = currentUser?.role === 'manager' && user.id !== currentUser.id && user.role !== 'manager' && !isFixedPermissionRole;
               return (
                 <div key={user.id} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
                   <div className="flex items-start justify-between gap-3">
@@ -1077,7 +1081,7 @@ export const SettingsPage: React.FC = () => {
                     )}
                   </div>
                   <div className="flex items-center justify-between">
-                    <div><span className="text-xs text-[#85869A]">مجوزهای اختصاصی این کاربر</span><p className="text-[10px] text-[#77798B] mt-1">عنوان شغلی فقط مجوزهای اولیه را پیشنهاد می‌دهد؛ این فهرست مستقل است و مدیر می‌تواند هر مجوزی را برای همین کاربر فعال یا غیرفعال کند.</p></div>
+                    <div><span className="text-xs text-[#85869A]">مجوزهای اختصاصی این کاربر</span><p className="text-[10px] text-[#77798B] mt-1">برای نقش‌های قابل تنظیم، مدیر می‌تواند مجوزهای هر حساب را مستقل تغییر دهد؛ نقش منشی استثنای ثابت سیستم است.</p></div>
                     {canEditPermissions && <button type="button" onClick={() => setSelectedUserToEdit(isEditing ? null : user.id)} className="text-xs text-[#59A7F5]">{isEditing ? 'بستن ویرایش' : 'ویرایش مجوزها'}</button>}
                   </div>
                   {isEditing && canEditPermissions ? (
@@ -1095,6 +1099,8 @@ export const SettingsPage: React.FC = () => {
                     </div>
                   ) : user.role === 'manager' ? (
                     <p className="rounded-xl border border-violet-400/25 bg-violet-400/5 px-3 py-3 text-xs font-bold text-violet-100">دسترسی کامل مدیریتی · {Object.keys(permissionRegistry.permissions).length} از {Object.keys(permissionRegistry.permissions).length} مجوز</p>
+                  ) : isFixedPermissionRole ? (
+                    <div className="space-y-3"><p className="rounded-xl border border-amber-400/30 bg-amber-400/5 px-3 py-3 text-xs leading-6 text-[#F5B544]">نقش منشی اختصاصی است؛ مجوزها ثابت و توسط سیاست سیستم کنترل می‌شوند و قابل ویرایش نیستند.</p><div className="flex flex-wrap gap-1.5">{(user.permissions || []).map((permission) => <span key={permission} className="px-2 py-1 rounded-md bg-[#171821] text-[#B9B8C8] text-[10px]">{permissionLabelMap.get(permission) || permission}</span>)}</div></div>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
                       {(user.permissions || []).map((permission) => {

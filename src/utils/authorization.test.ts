@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, normalizePermissionTreeSelection, togglePermissionTreeSelection, hasCompletePermissionTreeSelection, ACTIVE_PERMISSION_ORDER, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canViewAllInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, canViewDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, filterPayrollDiscountPayments, projectPaymentRecordsForPermission, canViewPatientAccountBalances } from './authorization';
+import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, normalizePermissionTreeSelection, togglePermissionTreeSelection, hasCompletePermissionTreeSelection, ACTIVE_PERMISSION_ORDER, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canViewAllInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, canViewDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, filterPayrollDiscountPayments, projectPaymentRecordsForPermission, canViewPatientAccountBalances, filterTreatmentsForUser } from './authorization';
 import type { InstallmentPlan, Permission, Patient, User } from '../types';
 type TestPermissionSubject = { role: User['role']; permissions: Permission[] };
 
@@ -138,7 +138,7 @@ test('implemented treatment page and its CRUD operations are independently assig
     'access_treatments_page', 'view_treatments', 'create_treatments', 'edit_treatments',
     'delete_treatments', 'view_insurance_only_treatments', 'create_insurance_only_treatments',
     'edit_insurance_only_treatments', 'view_dental_chart', 'edit_dental_chart', 'print_dental_chart',
-  ]) assert.equal(canAssignPermission(permission), true, permission);
+  ]) assert.equal(canAssignPermission(permission, ['view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments'].includes(permission) ? 'doctor' : undefined), true, permission);
 
   assert.equal(canAccessClinicModule({ role: 'doctor', permissions: ['access_treatments_page'] }, 'treatments'), true);
   assert.equal(canAccessClinicModule({ role: 'doctor', permissions: ['view_treatments'] }, 'treatments'), false);
@@ -160,13 +160,19 @@ test('only implemented delegable permissions can be assigned to staff accounts',
   assert.equal(canAssignPermission('manage_features', 'tech_admin'), true);
   assert.equal(canAssignPermission('manage_features', 'assistant'), false);
   assert.equal(getPermissionAssignmentRestriction('manage_features', 'assistant'), 'role-restricted');
-  assert.equal(canAssignPermission('access_dashboard_page'), true);
+  assert.equal(canAssignPermission('access_dashboard_page', 'doctor'), true);
   assert.equal(canAssignPermission('access_appointments_page'), true);
   assert.equal(canAssignPermission('access_treatments_page'), true);
   assert.equal(canAssignPermission('access_inventory_page', 'assistant'), true);
   assert.equal(canAssignPermission('view_treatments'), true);
   assert.equal(canAssignPermission('create_treatments'), true);
-  assert.equal(canAssignPermission('create_insurance_only_treatments'), true);
+  assert.equal(canAssignPermission('create_insurance_only_treatments', 'doctor'), true);
+  for (const permission of ['access_dashboard_page', 'view_dashboard', 'view_hidden_treatments', 'manage_hidden_treatments', 'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments']) {
+    assert.equal(canAssignPermission(permission, 'receptionist'), false, permission);
+    assert.equal(getPermissionAssignmentRestriction(permission, 'receptionist'), 'role-restricted', permission);
+  }
+  assert.equal(hasPermission({ role: 'receptionist', permissions: ['access_dashboard_page', 'view_dashboard'] }, 'access_dashboard_page'), false);
+  assert.equal(hasPermission({ role: 'receptionist', permissions: ['access_dashboard_page', 'view_dashboard'] }, 'view_dashboard'), false);
   assert.equal(canAssignPermission('create_users'), false);
   assert.equal(canAssignPermission('manage_settings'), false);
   assert.equal(canAssignPermission('manage_accounting'), false);
@@ -1288,4 +1294,32 @@ test('patient subform edit permissions do not require their matching view grants
     role: 'assistant', permissions: ['edit_referral_letters'],
   }, patient);
   assert.equal(referral.referralLetters?.[0].number, 'R-1');
+});
+
+
+test('receptionist treatment projection excludes hidden and insurance-only rows', () => {
+  const rows = [
+    { id: 'normal', fileNumber: 1, isHiddenFromReception: false, isInsuranceOnly: false },
+    { id: 'hidden', fileNumber: 1, isHiddenFromReception: true, isInsuranceOnly: false },
+    { id: 'insurance-only', fileNumber: 1, isHiddenFromReception: false, isInsuranceOnly: true },
+    { id: 'other-patient', fileNumber: 2, isHiddenFromReception: false, isInsuranceOnly: false },
+    { id: 'both', fileNumber: 1, isHiddenFromReception: true, isInsuranceOnly: true },
+  ];
+  assert.deepEqual(filterTreatmentsForUser({ role: 'receptionist', permissions: ['view_treatments'] }, rows, 1).map(row => row.id), ['normal']);
+  assert.deepEqual(filterTreatmentsForUser({ role: 'receptionist', permissions: ['view_treatments'] }, rows).map(row => row.id), []);
+  assert.deepEqual(filterTreatmentsForUser({ role: 'doctor', permissions: ['view_treatments'] }, rows).map(row => row.id), ['normal', 'insurance-only', 'other-patient']);
+  assert.deepEqual(filterTreatmentsForUser({ role: 'doctor', permissions: ['view_treatments', 'view_hidden_treatments'] }, rows).map(row => row.id), ['normal', 'hidden', 'insurance-only', 'other-patient', 'both']);
+});
+
+
+test('receptionist can see all payment history only for the currently opened patient', () => {
+  const rows = [
+    { id: 'old-patient-1', fileNumber: 1, dateJalali: '1405/07/01' },
+    { id: 'today-patient-1', fileNumber: 1, dateJalali: '1405/08/20' },
+    { id: 'today-patient-2', fileNumber: 2, dateJalali: '1405/08/20' },
+  ] as any[];
+  const receptionist = { role: 'receptionist', permissions: ['view_payments', 'view_patient_payment_balance'] };
+  assert.deepEqual(projectPaymentRecordsForPermission(receptionist, rows, '1405/08/20').map(item => item.id), []);
+  assert.deepEqual(projectPaymentRecordsForPermission({ role: 'receptionist', permissions: ['view_payments'] }, rows, '1405/08/20', 1), []);
+  assert.deepEqual(projectPaymentRecordsForPermission(receptionist, rows, '1405/08/20', 1).map(item => item.id), ['old-patient-1', 'today-patient-1']);
 });

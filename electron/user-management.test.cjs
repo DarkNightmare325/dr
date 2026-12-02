@@ -5,6 +5,7 @@ const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-ma
 const { ALL_PERMISSION_IDS } = require('./auth-service.cjs');
 const { ACTIVE_PERMISSION_IDS, normalizePermissionSelection } = require('./permission-migration.cjs');
 const permissionPolicy = require('../shared/permission-policy.json');
+const permissionRegistry = require('../shared/permission-registry.json');
 
 const permissions = ACTIVE_PERMISSION_IDS;
 function fixture() {
@@ -185,4 +186,20 @@ test('user permission persistence rejects child grants without every ancestor', 
   assert.throws(() => updateUsers(users, incoming => {
     incoming[1].permissions = ['edit_referral_letters'];
   }), /فهرست مجوزها/);
+});
+
+
+test('fixed receptionist permissions cannot be changed through generic user persistence', () => {
+  const users = [...fixture(), {
+    id: 'receptionist-1', username: 'reception', fullName: 'Clinic Receptionist', role: 'receptionist', roleTitle: 'منشی',
+    isActive: true, permissions: normalizePermissionSelection(permissionRegistry.roleTemplates.receptionist),
+    mustChangePassword: false, passwordHash: 'receptionist-hash',
+  }];
+  assert.throws(() => updateUsers(users, incoming => {
+    incoming[2].permissions = normalizePermissionSelection(['access_patients_page', 'create_patients']);
+  }), /مجوزهای نقش منشی ثابت/);
+  const unchanged = updateUsers(users, incoming => {
+    incoming[2].permissions = normalizePermissionSelection(permissionRegistry.roleTemplates.receptionist);
+  });
+  assert.deepEqual(unchanged[2].permissions, normalizePermissionSelection(permissionRegistry.roleTemplates.receptionist));
 });

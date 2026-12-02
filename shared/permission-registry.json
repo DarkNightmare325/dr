@@ -858,20 +858,28 @@
   "roleTemplates": {
     "receptionist": [
       "access_patients_page",
+      "view_patient_page_header",
       "view_patients",
       "view_patient_search",
       "view_patient_list",
       "create_patients",
+      "edit_patients",
       "open_patient_record",
-      "access_dashboard_page",
-      "view_dashboard",
+      "view_national_id",
+      "view_patient_payment_balance",
+      "view_referral_letters",
+      "create_referral_letters",
       "access_appointments_page",
       "view_appointments",
       "create_appointments",
       "edit_appointments",
-      "cancel_appointments",
+      "delete_appointments",
+      "access_treatments_page",
+      "view_treatments",
+      "create_treatments",
       "access_payments_page",
       "view_payments",
+      "manage_discounts",
       "create_payments",
       "create_zero_discount_receipts",
       "view_patient_installments",
@@ -1835,5 +1843,5 @@
       ]
     }
   },
-  "permissionSchemaVersion": 25
+  "permissionSchemaVersion": 28
 }

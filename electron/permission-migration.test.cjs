@@ -22,7 +22,7 @@ function makeStore(users) {
   };
 }
 
-test('pre-v18 migration clears every previous page grant from existing employee accounts', () => {
+test('pre-v18 migration replaces receptionist grants with the fixed role template', () => {
   const store = makeStore([{
     id: 'legacy-receptionist', username: 'reception', role: 'receptionist',
     isActive: true, passwordHash: 'hash',
@@ -35,9 +35,9 @@ test('pre-v18 migration clears every previous page grant from existing employee 
     permissionSchemaVersion: 16,
   }]);
   const result = migratePermissionSchema(store);
-  assert.equal(result.version, 25);
-  assert.deepEqual(store.users()[0].permissions, []);
-  assert.equal(store.users()[0].permissionSchemaVersion, 25);
+  assert.equal(result.version, PERMISSION_SCHEMA_VERSION);
+  assert.deepEqual(store.users()[0].permissions, normalizePermissionSelection(registry.roleTemplates.receptionist));
+  assert.equal(store.users()[0].permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
 });
 
 test('pre-v18 migration preserves only an explicitly existing global feature-lock grant for technical managers', () => {
@@ -62,7 +62,7 @@ test('pre-v18 migration does not invent feature-lock grants for technical manage
   assert.deepEqual(store.users()[0].permissions, []);
 });
 
-test('schema 17 rollout assignments are all cleared before the schema 25 form hierarchy rollout', () => {
+test('schema 17 receptionist grants are replaced by the fixed template before the schema 28 rollout', () => {
   const store = makeStore([{
     id: 'current', username: 'current', role: 'receptionist',
     isActive: true, passwordHash: 'hash',
@@ -74,8 +74,8 @@ test('schema 17 rollout assignments are all cleared before the schema 25 form hi
     permissionSchemaVersion: 17,
   }]);
   migratePermissionSchema(store);
-  assert.deepEqual(store.users()[0].permissions, []);
-  assert.equal(store.users()[0].permissionSchemaVersion, 25);
+  assert.deepEqual(store.users()[0].permissions, normalizePermissionSelection(registry.roleTemplates.receptionist));
+  assert.equal(store.users()[0].permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
 });
 
 test('active permissions are derived from the page tree and every tree ID is registered', () => {
@@ -316,7 +316,7 @@ test('schema 25 repairs referral permission ancestors without granting general p
   assert.ok(user.permissions.includes('edit_referral_letters'));
   assert.equal(user.permissions.includes('view_patients'), false);
   assert.equal(hasCompletePermissionTree(user.permissions), true);
-  assert.equal(user.permissionSchemaVersion, 25);
+  assert.equal(user.permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
 });
 
 
@@ -340,8 +340,8 @@ test('schema 25 separates installment plan creation from patient installment vie
   assert.ok(payer.permissions.includes('view_patient_installments'));
   assert.ok(payer.permissions.includes('pay_installments'));
   assert.equal(payer.permissions.includes('view_installments'), false);
-  assert.equal(creator.permissionSchemaVersion, 25);
-  assert.equal(payer.permissionSchemaVersion, 25);
+  assert.equal(creator.permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
+  assert.equal(payer.permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
 });
 
 test('schema 24 upgrade does not auto-grant the newly assignable patient archive permission', () => {
@@ -355,5 +355,18 @@ test('schema 24 upgrade does not auto-grant the newly assignable patient archive
   const user = store.users()[0];
   assert.ok(user.permissions.includes('edit_patients'));
   assert.equal(user.permissions.includes('delete_patients'), false);
-  assert.equal(user.permissionSchemaVersion, 25);
+  assert.equal(user.permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
+});
+
+
+test('fixed receptionist permissions replace customized legacy grants during schema migration', () => {
+  const store = makeStore([{
+    id: 'fixed-receptionist', username: 'reception', role: 'receptionist',
+    isActive: true, passwordHash: 'hash',
+    permissions: ['access_patients_page', 'view_patient_search', 'view_patients', 'manage_settings'],
+    permissionSchemaVersion: PERMISSION_SCHEMA_VERSION - 1,
+  }]);
+  migratePermissionSchema(store);
+  assert.deepEqual(store.users()[0].permissions, normalizePermissionSelection(registry.roleTemplates.receptionist));
+  assert.equal(store.users()[0].permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
 });
