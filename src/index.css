@@ -1619,7 +1619,7 @@ button:is(
 :root[data-theme='royal-navy'] main.app-content :is([class~="bg-[#2B2D39]"],[class~="bg-[#292A34]"],[class~="bg-[#2A2D39]"],[class~="bg-[#2B2C38]"]) {
  background:#F6F5FC!important;color:var(--text-primary)!important
 }
-:root[data-theme='royal-navy'] main.app-content :is([class~="bg-[#343644]"],[class~="bg-[#3D4050]"],[class~="bg-[#30313D]"],[class~="bg-[#303342]"],[class~="bg-[#303440]"],[class~="bg-[#353847"]) {
+:root[data-theme='royal-navy'] main.app-content :is([class~="bg-[#343644]"],[class~="bg-[#3D4050]"],[class~="bg-[#30313D]"],[class~="bg-[#303342]"],[class~="bg-[#303440]"],[class~="bg-[#353847]"]) {
  background:#F0EFF9!important;color:var(--text-primary)!important
 }
 :root[data-theme='royal-navy'] main.app-content :is([class~="bg-[#352746]"],[class~="bg-[#493260]"]) {background:var(--primary-soft)!important}
