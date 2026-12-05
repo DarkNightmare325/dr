@@ -59,7 +59,7 @@ test('linked user cannot log in or retain a session after their staff record bec
   const service = new ClinicAuthService({ store });
   await setupManager(service, store, { username: 'owner', fullName: 'مدیر مطب', password: 'StrongOwnerPass!2026' }, 41);
   store.setItem('staff', JSON.stringify(staff));
-  await service.createUser(41, { username: 'maryam', fullName: 'مریم قاسمی', role: 'receptionist', roleTitle: 'منشی', staffId: 'staff-1', permissions: [], password: 'StrongStaffPass!2026' });
+  await service.createUser(41, { username: 'maryam', fullName: 'مریم قاسمی', role: 'receptionist', roleTitle: 'منشی', staffId: 'staff-1', password: 'StrongStaffPass!2026' });
   assert.ok(await service.login({ username: 'maryam', password: 'StrongStaffPass!2026' }, 42));
   store.setItem('staff', JSON.stringify([{ ...staff[0], fullName: 'مریم جدید' }]));
   assert.ok(service.getSessionUser(42));
@@ -79,7 +79,7 @@ test('user creation requires one active staff record with matching role and name
 
   await assert.rejects(() => service.createUser(31, {
     username: 'maryam', fullName: 'مریم قاسمی', role: 'receptionist', roleTitle: 'منشی',
-    staffId: 'missing', permissions: [], password: 'StrongStaffPass!2026',
+    staffId: 'missing', password: 'StrongStaffPass!2026',
   }), /اتصال یکتای حساب به پرسنل/);
   await assert.rejects(() => service.createUser(31, {
     username: 'maryam', fullName: 'نام متفاوت', role: 'receptionist', roleTitle: 'منشی',
@@ -360,7 +360,7 @@ test('manager-only user creation hashes passwords in the main process and never 
   store.setItem('staff', JSON.stringify([{ id: 'staff-1', status: 'active', role: 'receptionist', fullName: 'Clinic Secretary' }]));
   const created = await service.createUser(10, {
     username: 'secretary', fullName: 'Clinic Secretary', role: 'receptionist', roleTitle: 'منشی', staffId: 'staff-1',
-    permissions: [], password: 'SecretaryPass!2026',
+    password: 'SecretaryPass!2026',
   });
   assert.equal(created.username, 'secretary');
   assert.equal(Object.hasOwn(created, 'passwordHash'), false);
