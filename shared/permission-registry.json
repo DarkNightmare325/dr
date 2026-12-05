@@ -865,7 +865,6 @@
       "create_patients",
       "edit_patients",
       "open_patient_record",
-      "view_national_id",
       "view_patient_payment_balance",
       "view_referral_letters",
       "create_referral_letters",
