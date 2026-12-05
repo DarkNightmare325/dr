@@ -632,7 +632,7 @@ test('role templates are practical starting points but do not grant high-risk or
   for (const permission of ['view_hidden_treatments', 'manage_hidden_treatments', 'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments']) assert.ok(!templates.receptionist.includes(permission));
   assert.ok(templates.receptionist.includes('pay_installments'));
   assert.ok(!templates.receptionist.includes('view_all_installments'));
-  assert.ok(templates.receptionist.includes('view_national_id'));
+  assert.ok(!templates.receptionist.includes('view_national_id'));
   assert.ok(templates.doctor.includes('create_treatments'));
   assert.ok(templates.doctor.includes('view_patient_medical_history'));
   assert.ok(!templates.doctor.includes('view_financial_balance'));
