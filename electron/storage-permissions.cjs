@@ -345,10 +345,10 @@ function hasScopedStaffSelectionPermission(session) {
 }
 
 function canReadTreatmentTariffCatalog(session) {
-  return Boolean(session && Array.isArray(session.permissions) &&
-    (session.role === 'manager' ||
-      ['create_treatments', 'edit_treatments'].some(permission => session.permissions.includes(permission))
-    ));
+  if (!session || !Array.isArray(session.permissions)) return false;
+  if (session.role === 'manager') return true;
+  if (session.role === 'receptionist') return false;
+  return ['create_treatments', 'edit_treatments'].some(permission => session.permissions.includes(permission));
 }
 
 function hasKeyPermission(session, key, operation) {
