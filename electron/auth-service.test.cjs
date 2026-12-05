@@ -83,11 +83,11 @@ test('user creation requires one active staff record with matching role and name
   }), /اتصال یکتای حساب به پرسنل/);
   await assert.rejects(() => service.createUser(31, {
     username: 'maryam', fullName: 'نام متفاوت', role: 'receptionist', roleTitle: 'منشی',
-    staffId: 'staff-1', permissions: [], password: 'StrongStaffPass!2026',
+    staffId: 'staff-1', password: 'StrongStaffPass!2026',
   }), /اتصال یکتای حساب به پرسنل/);
   const created = await service.createUser(31, {
     username: 'maryam', fullName: 'مریم قاسمی', role: 'receptionist', roleTitle: 'منشی',
-    staffId: 'staff-1', permissions: [], password: 'StrongStaffPass!2026',
+    staffId: 'staff-1', password: 'StrongStaffPass!2026',
   });
   assert.equal(created.staffId, 'staff-1');
 });
