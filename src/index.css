@@ -1562,7 +1562,7 @@ button:is(
  color-scheme:light; --app-bg:#E9EAF7; --sidebar-bg:#171E3E; --topbar-bg:#20264B;
  --surface-1:#FFFFFF; --surface-2:#F8F7FD; --surface-3:#F0EFF9;
  --border:#DCDCED; --border-subtle:#E9E8F3; --text-primary:#20294D;
- --text-secondary:#596487; --text-muted:#707A9A;
+ --text-secondary:#596487; --text-muted:#5E6887;
  --primary:#6D55D9; --primary-text:#5842B9; --primary-action:#6D55D9;
  --primary-action-hover:#795FE2; --primary-action-pressed:#5741C3;
  --primary-hover:#795FE2; --primary-pressed:#5741C3; --primary-soft:#ECE8FF;
@@ -1656,7 +1656,7 @@ button:is(
 :root[data-theme='royal-navy'] main.app-content :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea) {
  color-scheme:light;color:var(--text-primary)!important;background:#fff!important;border-color:#D6D5E8!important;border-radius:11px;min-height:38px
 }
-:root[data-theme='royal-navy'] main.app-content :is(input,textarea)::placeholder {color:#858DA8!important;opacity:1}
+:root[data-theme='royal-navy'] main.app-content :is(input,textarea)::placeholder {color:#5E6887!important;opacity:1}
 :root[data-theme='royal-navy'] main.app-content :is(input,select,textarea):focus {border-color:var(--primary)!important;box-shadow:0 0 0 3px rgba(109,85,217,.16)!important;outline:none}
 :root[data-theme='royal-navy'] main.app-content label {color:#4F5A7D;font-weight:600}
 :root[data-theme='royal-navy'] main.app-content table {width:100%;color:var(--text-primary)!important;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
