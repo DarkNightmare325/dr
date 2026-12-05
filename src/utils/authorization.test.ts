@@ -1003,7 +1003,7 @@ test('payment projection combines today receipts with historical payroll-only de
   ] as unknown as import('../types').PaymentRecord[];
 
   const dailyAndPayroll = projectPaymentRecordsForPermission(
-    { role: 'receptionist', permissions: ['view_payments', 'view_payroll'] },
+    { role: 'accountant', permissions: ['view_payments', 'view_payroll'] },
     rows,
     '۱۴۰۵/۰۸/۲۹',
   );
@@ -1024,9 +1024,22 @@ test('payment projection combines today receipts with historical payroll-only de
   );
   assert.deepEqual(allHistory, rows);
   const deleteOnly = projectPaymentRecordsForPermission(
-    { role: 'receptionist', permissions: ['delete_payments'] }, rows, '۱۴۰۵/۰۸/۲۹',
+    { role: 'accountant', permissions: ['delete_payments'] }, rows, '۱۴۰۵/۰۸/۲۹',
   );
   assert.deepEqual(deleteOnly.map(item => item.id), ['today-receipt']);
+
+  // Receptionists are limited to the currently opened patient and never receive
+  // clinic-wide payroll deductions, even if stale grants remain on an old account.
+  const receptionistWithoutPatient = projectPaymentRecordsForPermission(
+    { role: 'receptionist', permissions: ['view_payments', 'view_patient_payment_balance', 'view_payroll'] },
+    rows, '۱۴۰۵/۰۸/۲۹',
+  );
+  assert.deepEqual(receptionistWithoutPatient, []);
+  const receptionistPatientPayments = projectPaymentRecordsForPermission(
+    { role: 'receptionist', permissions: ['view_payments', 'view_patient_payment_balance', 'view_payroll'] },
+    rows, '۱۴۰۵/۰۸/۲۹', 1,
+  );
+  assert.deepEqual(receptionistPatientPayments.map(item => item.id), ['today-receipt']);
 });
 
 
