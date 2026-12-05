@@ -182,3 +182,25 @@ test('insurance-only billing lines do not affect patient commission or discount 
   assert.equal(getPatientCommissionBase([treatment(), billingLine], 'doc1', '1405/08'), 700);
   assert.equal(sumAppliedDiscounts([treatment(), billingLine], []), 100);
 });
+
+
+test('equivalent insurance tariff settlement applies the referral cap to the insurer share only', () => {
+  const settlement = calculateInsuranceSettlement(10000, 8000, 10);
+  assert.deepEqual(settlement, {
+    franchiseAmount: 800,
+    insuranceShare: 7200,
+    patientShare: 2800,
+  });
+  assert.ok(settlement);
+  const capped = applyReferralInsuranceCap(10000, settlement.insuranceShare, 7000, 0);
+  assert.deepEqual(capped, {
+    insuranceShareBeforeCap: 7200,
+    insuranceShare: 7000,
+    patientShareBeforeCap: 2800,
+    patientShare: 3000,
+    usedBefore: 0,
+    remainingBefore: 7000,
+    excessToPatient: 200,
+  });
+  assert.equal(capped!.insuranceShare + capped!.patientShare, 10000);
+});
