@@ -185,20 +185,41 @@ function writeFieldTree(insert, scope, value) {
 }
 
 function rebuildValue(rows, parentPath = '') {
-  const current = rows.find(row => row.path === parentPath);
-  if (!current) return undefined;
-  if (current.value_type === 'null') return null;
-  if (current.value_type === 'string') return current.text_value ?? '';
-  if (current.value_type === 'number') return Number(current.text_value);
-  if (current.value_type === 'boolean') return current.text_value === '1';
-  const children = rows.filter(row => row.parent_path === parentPath && row.path !== parentPath).sort((a, b) => a.ordinal - b.ordinal);
-  if (current.value_type === 'array') return children.map(child => rebuildValue(rows, child.path));
-  const result = {};
-  for (const child of children) {
-    const key = child.path.slice(child.path.lastIndexOf('/') + 1).replace(/~1/g, '/').replace(/~0/g, '~');
-    result[key] = rebuildValue(rows, child.path);
+  // Index once. The previous recursive implementation scanned the complete
+  // field-row array for every node, making large nested records quadratic.
+  const nodesByPath = new Map();
+  const childrenByParent = new Map();
+  for (const row of rows) {
+    nodesByPath.set(row.path, row);
+    if (row.path === row.parent_path) continue;
+    let siblings = childrenByParent.get(row.parent_path);
+    if (!siblings) {
+      siblings = [];
+      childrenByParent.set(row.parent_path, siblings);
+    }
+    siblings.push(row);
   }
-  return result;
+  for (const siblings of childrenByParent.values()) {
+    siblings.sort((a, b) => a.ordinal - b.ordinal);
+  }
+
+  const build = (currentPath) => {
+    const current = nodesByPath.get(currentPath);
+    if (!current) return undefined;
+    if (current.value_type === 'null') return null;
+    if (current.value_type === 'string') return current.text_value ?? '';
+    if (current.value_type === 'number') return Number(current.text_value);
+    if (current.value_type === 'boolean') return current.text_value === '1';
+    const children = childrenByParent.get(currentPath) || [];
+    if (current.value_type === 'array') return children.map(child => build(child.path));
+    const result = {};
+    for (const child of children) {
+      const key = child.path.slice(child.path.lastIndexOf('/') + 1).replace(/~1/g, '/').replace(/~0/g, '~');
+      result[key] = build(child.path);
+    }
+    return result;
+  };
+  return build(parentPath);
 }
 
 function applySchemaV5(db) {
@@ -379,10 +400,23 @@ class ClinicSqliteStore {
     }
     if (!this.db.prepare('SELECT 1 FROM collection_state WHERE collection = ?').get(key)) return null;
     const records = this.db.prepare('SELECT record_id FROM ' + COLLECTIONS[key].table + ' ORDER BY ordinal').all();
-    return JSON.stringify(records.map(({ record_id }) => {
-      const rows = this.db.prepare('SELECT path, parent_path, ordinal, value_type, text_value FROM record_fields WHERE collection = ? AND record_id = ? ORDER BY length(path), parent_path, ordinal').all(key, record_id);
-      return rebuildValue(rows, '');
-    }));
+    // Read every field row in one indexed query instead of issuing one SQL query
+    // per record. Grouping and rebuilding are linear in the number of fields.
+    const fieldRows = this.db.prepare(
+      'SELECT record_id, path, parent_path, ordinal, value_type, text_value FROM record_fields WHERE collection = ? ORDER BY record_id, parent_path, ordinal'
+    ).all(key);
+    const fieldsByRecordId = new Map();
+    for (const row of fieldRows) {
+      let rows = fieldsByRecordId.get(row.record_id);
+      if (!rows) {
+        rows = [];
+        fieldsByRecordId.set(row.record_id, rows);
+      }
+      rows.push(row);
+    }
+    return JSON.stringify(records.map(({ record_id }) =>
+      rebuildValue(fieldsByRecordId.get(record_id) || [], '')
+    ));
   }
 
   setItem(key, value) { this.setMany({ [key]: value }); }
