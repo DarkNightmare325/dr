@@ -1693,3 +1693,45 @@ button:is(
   scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important
  }
 }
+
+
+/* Royal Navy workspace and header menus: deep-navy chrome, bright clinic canvas. */
+:root[data-theme='royal-navy'] {
+  color-scheme: light;
+  --app-bg:#F2F0F8; --sidebar-bg:#0C1830; --surface-1:#FFFFFF; --surface-2:#F7F5FC; --surface-3:#EEEAF7;
+  --border:#E2DDF0; --border-subtle:#EAE6F2; --text-primary:#202744; --text-secondary:#58617D; --text-muted:#7B829A;
+  --primary:#7652C8; --primary-text:#6845B8; --primary-action:#7652C8; --primary-action-hover:#6845B8; --primary-action-pressed:#56369F; --primary-hover:#6845B8; --primary-pressed:#56369F; --primary-soft:#EEE8FA;
+}
+:root[data-theme='royal-navy'] body { background:#F2F0F8!important;color:#202744!important;color-scheme:light; }
+:root[data-theme='royal-navy'] .app-shell { background:#F2F0F8!important;color:#202744!important; }
+:root[data-theme='royal-navy'] main.app-content { background:linear-gradient(145deg,#F7F5FC 0%,#EFEDF7 100%)!important;color:#202744!important; }
+:root[data-theme='royal-navy'] main.app-content [class~="bg-[#242631]"] { background:#FFFFFF!important;border-color:#E4DFF0!important;box-shadow:0 5px 18px rgba(37,31,69,.07)!important; }
+:root[data-theme='royal-navy'] main.app-content [class~="bg-[#2B2D39]"],
+:root[data-theme='royal-navy'] main.app-content [class~="bg-[#343644]"] { background:#F5F2FB!important; }
+:root[data-theme='royal-navy'] main.app-content [class~="border-[#30323E]"],
+:root[data-theme='royal-navy'] main.app-content [class~="border-[#3D4050]"] { border-color:#E4DFF0!important; }
+:root[data-theme='royal-navy'] main.app-content h1,
+:root[data-theme='royal-navy'] main.app-content h2,
+:root[data-theme='royal-navy'] main.app-content h3,
+:root[data-theme='royal-navy'] main.app-content h4,
+:root[data-theme='royal-navy'] main.app-content table { color:#202744!important; }
+:root[data-theme='royal-navy'] main.app-content thead tr { background:#EAE5F5!important;color:#343052!important; }
+:root[data-theme='royal-navy'] main.app-content tbody tr { border-color:#E8E3F0!important; }
+:root[data-theme='royal-navy'] main.app-content tbody tr:hover { background:#F2EDFB!important; }
+:root[data-theme='royal-navy'] main.app-content input:not([type="checkbox"]):not([type="radio"]),
+:root[data-theme='royal-navy'] main.app-content select,
+:root[data-theme='royal-navy'] main.app-content textarea { color-scheme:light;color:#202744!important;background:#FFFFFF!important;border-color:#DCD6EB!important; }
+:root[data-theme='royal-navy'] main.app-content input::placeholder,
+:root[data-theme='royal-navy'] main.app-content textarea::placeholder { color:#858AA0!important; }
+:root[data-theme='royal-navy'] main.app-content input:focus,
+:root[data-theme='royal-navy'] main.app-content select:focus,
+:root[data-theme='royal-navy'] main.app-content textarea:focus { border-color:#7652C8!important;box-shadow:0 0 0 3px rgba(118,82,200,.14)!important;outline:none; }
+:root[data-theme='royal-navy'] .app-sidebar .app-nav-item-active { background:linear-gradient(110deg,#7652C8,#8D6BD8)!important;color:#FFFFFF!important;border-right-color:#B49BEA!important;box-shadow:0 6px 18px rgba(0,0,0,.2)!important; }
+:root[data-theme='royal-navy'] .app-header .header-dropdown { background:#FFFFFF!important;border-color:#E2DDF0!important;color:#202744!important;box-shadow:0 18px 48px rgba(16,24,48,.2)!important; }
+:root[data-theme='royal-navy'] .app-header .header-dropdown [class~="text-[#F4F3F8]"] { color:#202744!important; }
+:root[data-theme='royal-navy'] .app-header .header-dropdown [class~="text-[#B9B8C8]"],
+:root[data-theme='royal-navy'] .app-header .header-dropdown [class~="text-[#85869A]"] { color:#66708B!important; }
+:root[data-theme='royal-navy'] .app-header .header-dropdown [class~="bg-[#2B2D39]"] { background:#F5F2FB!important; }
+:root[data-theme='royal-navy'] .app-header .header-dropdown [class~="border-[#3D4050]"],
+:root[data-theme='royal-navy'] .app-header .header-dropdown [class~="border-[#30323E]"] { border-color:#E7E1F1!important; }
+:root[data-theme='royal-navy'] .app-header .header-dropdown select { background:#F7F5FC!important;color:#202744!important;border-color:#DDD6ED!important;color-scheme:light; }
