@@ -50,6 +50,24 @@ test('preserves all financial amounts and stores no JSON payload columns', (t) =
   assert.equal(f.store.db.prepare("SELECT COUNT(*) AS count FROM record_fields WHERE collection = 'patients'").get().count > 0, true);
   assert.equal(f.store.integrityCheck(), true);
 });
+
+test('bulk collection reads preserve nested records and collection order at scale', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  const expected = Array.from({ length: 240 }, (_, index) => ({
+    ...patient('p-' + index, index + 1, String(index).padStart(10, '0')),
+    balance: index * 100,
+    referralLetters: [{
+      id: 'ref-' + index,
+      insurerId: 'ins-' + (index % 4),
+      metadata: { franchisePercent: 10, tags: ['first', 'second', String(index)] },
+    }],
+    preferences: { nested: { enabled: index % 2 === 0, label: 'record-' + index } },
+  }));
+  f.store.setMany({ patients: expected });
+  assert.deepEqual(JSON.parse(f.store.getItem('patients')), expected);
+});
+
 test('refuses a database whose persistent Rial currency marker is missing', (t) => {
   const f = fixture();
   f.store.db.prepare('DELETE FROM financial_currency_metadata WHERE id = 1').run();
