@@ -616,7 +616,7 @@ export const StaffPage: React.FC = () => {
             }`}
           >
             <Shield size={14} />
-            <span>کاربران سیستم و دسترسی‌ها ({toPersianDigits(users.length)})</span>
+            <span>کاربران سیستم و دسترسی‌ها ({toPersianDigits(users.filter((user) => ['manager', 'receptionist'].includes(user.role)).length)})</span>
           </button>
         )}
 
