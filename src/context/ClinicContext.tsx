@@ -238,6 +238,14 @@ interface ClinicContextType {
   restoreBackup: (backupJson: string, password?: string, manager?: { username: string; password: string }) => Promise<boolean>;
 }
 
+export function updateToothNumberDisplayForUserList(
+  users: User[],
+  userId: string,
+  display: ToothNumberDisplay,
+): User[] {
+  return users.map((user) => user.id === userId ? { ...user, toothNumberDisplay: display } : user);
+}
+
 const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
 
 let initialStorageReadError: string | null = null;
@@ -1052,12 +1060,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         console.error('Could not save the signed-in user tooth-number preference:', error);
         return false;
       }
-    } else {
-      setUsers((previous) => previous.map((user) =>
-        user.id === currentUser.id ? { ...user, toothNumberDisplay: display } : user
-      ));
     }
 
+    // Keep the renderer's user collection in sync with the authoritative Main-process
+    // preference write. Otherwise persistedCurrentUser can overwrite this choice
+    // with the stale value on the next render (notably in packaged desktop builds).
+    setUsers((previous) => updateToothNumberDisplayForUserList(previous, currentUser.id, display));
     setCurrentUser({ ...currentUser, toothNumberDisplay: display });
     return true;
   };
