@@ -207,7 +207,7 @@ function applySchemaV5(db) {
   db.exec('CREATE TABLE setting_fields(setting_key TEXT NOT NULL, path TEXT NOT NULL, parent_path TEXT NOT NULL, field_name TEXT NOT NULL, ordinal INTEGER NOT NULL, value_type TEXT NOT NULL CHECK(value_type IN (\'object\',\'array\',\'string\',\'number\',\'boolean\',\'null\')), text_value TEXT, PRIMARY KEY(setting_key, path))');
   db.exec('CREATE INDEX idx_setting_fields_parent ON setting_fields(setting_key, parent_path, ordinal)');
   const insertField = db.prepare('INSERT INTO record_fields(collection, record_id, path, parent_path, field_name, ordinal, value_type, text_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-  const insertSettingField = db.prepare('INSERT INTO setting_fields(setting_key, path, parent_path, field_name, ordinal, value_type, text_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  const insertSettingField = db.prepare('INSERT INTO setting_fields(setting_key, path, parent_path, field_name, ordinal, value_type, text_value) VALUES (?, ?, ?, ?, ?, ?, ?)');
   for (const key of Object.keys(COLLECTIONS)) {
     const table = COLLECTIONS[key].table;
     const rows = db.prepare('SELECT record_id, payload_json FROM ' + table + ' ORDER BY ordinal').all();
