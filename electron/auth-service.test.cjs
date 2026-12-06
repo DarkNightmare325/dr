@@ -203,35 +203,18 @@ test('secure account creation cannot create another manager or a software suppor
       staffId: 'staff-manager',
       permissions: [],
       password: 'StrongStaffPass!2026',
-    }), /ساخت حساب مدیر/);
+    }), /فقط ساخت یک حساب منشی/);
   }
 });
 
-test('secure account creation rejects manager-only, unavailable and system-only permissions', async () => {
-  const store = fakeStore();
-  const service = new ClinicAuthService({ store });
-  await service.setupFirstManager({
-    username: 'owner', fullName: 'Clinic Owner', password: 'FreshOwnerPassword!2026',
-  }, 172);
-  store.setItem('staff', JSON.stringify([{
-    id: 'assistant-1', fullName: 'Assistant', role: 'assistant', status: 'active',
-  }]));
-  const rejectedPermissions = [
-    permissionPolicy.managerOnly[0],
-    permissionPolicy.unavailable.find(id => permissionRegistry.permissions[id]),
-    (permissionPolicy.systemOnly || []).find(id => permissionRegistry.permissions[id]),
-  ].filter(Boolean);
-  for (const permission of rejectedPermissions) {
-    await assert.rejects(() => service.createUser(172, {
-      username: 'assistant-test',
-      fullName: 'Assistant',
-      role: 'assistant',
-      roleTitle: 'دستیار',
-      staffId: 'assistant-1',
-      permissions: [permission],
-      password: 'StrongStaffPass!2026',
-    }), /معتبر نیست/);
-  }
+test('secure account creation rejects employee login roles other than receptionist', async () => {
+  const store = fakeStore(); const service = new ClinicAuthService({ store });
+  await service.setupFirstManager({ username: 'owner', fullName: 'Clinic Owner', password: 'FreshOwnerPassword!2026' }, 172);
+  store.setItem('staff', JSON.stringify([{ id: 'assistant-1', fullName: 'Assistant', role: 'assistant', status: 'active' }]));
+  await assert.rejects(() => service.createUser(172, {
+    username: 'assistant-test', fullName: 'Assistant', role: 'assistant', roleTitle: 'دستیار',
+    staffId: 'assistant-1', permissions: [], password: 'StrongStaffPass!2026',
+  }), /فقط ساخت یک حساب منشی/);
 });
 
 test('licensed first-run migration removes only the unchanged built-in support identity', () => {
@@ -372,19 +355,19 @@ test('manager-only user creation hashes passwords in the main process and never 
   await assert.rejects(() => service.createUser(10, {
     username: 'manager2', fullName: 'Second Manager', role: 'manager', roleTitle: 'مدیر',
     permissions: [], password: 'ManagerPass!2026',
-  }), /ساخت حساب مدیر/);
+  }), /فقط ساخت یک حساب منشی/);
 });
 
 test('manager password reset revokes target sessions and requires a new login', async () => {
   const store = fakeStore();
   const service = new ClinicAuthService({ store });
   await setupManager(service, store, { username: 'admin', fullName: 'Clinic Manager', password: 'StrongClinicPass!2026' }, 10);
-  store.setItem('staff', JSON.stringify([{ id: 'doctor-1', status: 'active', role: 'doctor', fullName: 'Clinic Doctor' }]));
+  store.setItem('staff', JSON.stringify([{ id: 'receptionist-1', status: 'active', role: 'receptionist', fullName: 'Clinic Secretary' }]));
   const target = await service.createUser(10, {
-    username: 'doctor1', fullName: 'Clinic Doctor', role: 'doctor', roleTitle: 'پزشک',
-    permissions: [], password: 'DoctorPass!2026',
+    username: 'secretary1', fullName: 'Clinic Secretary', role: 'receptionist', roleTitle: 'منشی',
+    staffId: 'receptionist-1', permissions: permissionRegistry.roleTemplates.receptionist, password: 'DoctorPass!2026',
   });
-  await service.login({ username: 'doctor1', password: 'DoctorPass!2026' }, 11);
+  await service.login({ username: 'secretary1', password: 'DoctorPass!2026' }, 11);
   const reset = await service.resetUserPassword(10, target.id, 'ReplacementDoctor!2026');
   assert.equal(reset.mustChangePassword, true);
   assert.throws(() => service.requireSession(11), /ورود معتبر/);
@@ -395,12 +378,12 @@ test('users with a temporary password can change it but cannot access clinic rec
   const store = fakeStore();
   const service = new ClinicAuthService({ store });
   await setupManager(service, store, { username: 'admin', fullName: 'Clinic Manager', password: 'StrongClinicPass!2026' }, 10);
-  store.setItem('staff', JSON.stringify([{ id: 'doctor-new', status: 'active', role: 'doctor', fullName: 'New Doctor' }]));
+  store.setItem('staff', JSON.stringify([{ id: 'receptionist-new', status: 'active', role: 'receptionist', fullName: 'New Secretary' }]));
   const user = await service.createUser(10, {
-    username: 'newdoctor', fullName: 'New Doctor', role: 'doctor', roleTitle: 'پزشک',
-    permissions: [], password: 'TemporaryPass!2026',
+    username: 'newsecretary', fullName: 'New Secretary', role: 'receptionist', roleTitle: 'منشی',
+    staffId: 'receptionist-new', permissions: permissionRegistry.roleTemplates.receptionist, password: 'TemporaryPass!2026',
   });
-  await service.login({ username: 'newdoctor', password: 'TemporaryPass!2026' }, 11);
+  await service.login({ username: 'newsecretary', password: 'TemporaryPass!2026' }, 11);
   assert.equal(service.getSessionUser(11).mustChangePassword, true);
   assert.throws(() => service.requireSession(11), /ابتدا رمز عبور اختصاصی/);
   await service.changeOwnPassword(11, {
@@ -511,60 +494,62 @@ test('wrong passwords for ordinary users do not consume the support-device lock 
   assert.equal(failures, 0);
 });
 
-test('insurance_manager is a distinct role and new accounts require an active staff link',async()=>{
- const store=fakeStore();const service=new ClinicAuthService({store});
- await setupManager(service,store,{username:'admin',fullName:'Clinic Manager',password:'StrongClinicPass!2026'},10);
- store.setItem('staff',JSON.stringify([{id:'insurance-staff',status:'active',role:'insurance_manager',fullName:'Insurance Operator'}]));
- const created=await service.createUser(10,{username:'insurer',fullName:'Insurance Operator',role:'insurance_manager',roleTitle:'مسئول بیمه',staffId:'insurance-staff',permissions:[],password:'InsurancePass!2026'});
- assert.equal(created.role,'insurance_manager');assert.equal(created.staffId,'insurance-staff');assert.equal(store.users()[1].permissionSchemaVersion,PERMISSION_SCHEMA_VERSION);
- await assert.rejects(()=>service.createUser(10,{username:'duplicateinsurer',fullName:'Insurance Operator',role:'insurance_manager',roleTitle:'مسئول بیمه',staffId:'insurance-staff',permissions:[],password:'AnotherInsurancePass!2026'}),/قبلاً یک حساب کاربری متصل/);
- await assert.rejects(()=>service.createUser(10,{username:'missingstaff',fullName:'No Staff',role:'assistant',roleTitle:'دستیار',permissions:[],password:'AssistantPass!2026'}),/پرسنل فعال/);
- await service.logout(10);
- await service.login({username:'insurer',password:'InsurancePass!2026'},11);
- assert.deepEqual(service.getSessionUser(11).permissions,[]);
- await service.logout(11);
- await service.login({username:'insurer',password:'InsurancePass!2026'},12);
- assert.deepEqual(service.getSessionUser(12).permissions,[]);
-
+test('only one receptionist login account can be created', async () => {
+  const store = fakeStore(); const service = new ClinicAuthService({ store });
+  await setupManager(service, store, { username: 'admin', fullName: 'Clinic Manager', password: 'StrongClinicPass!2026' }, 10);
+  store.setItem('staff', JSON.stringify([
+    { id: 'reception-1', status: 'active', role: 'receptionist', fullName: 'Reception One' },
+    { id: 'reception-2', status: 'active', role: 'receptionist', fullName: 'Reception Two' },
+    { id: 'doctor-1', status: 'active', role: 'doctor', fullName: 'Clinic Doctor' },
+  ]));
+  const created = await service.createUser(10, {
+    username: 'reception', fullName: 'Reception One', role: 'receptionist', roleTitle: 'منشی',
+    staffId: 'reception-1', permissions: permissionRegistry.roleTemplates.receptionist,
+    password: 'ReceptionPass!2026',
+  });
+  assert.deepEqual(created.permissions, permissionRegistry.roleTemplates.receptionist);
+  await assert.rejects(() => service.createUser(10, {
+    username: 'second', fullName: 'Reception Two', role: 'receptionist', roleTitle: 'منشی',
+    staffId: 'reception-2', permissions: permissionRegistry.roleTemplates.receptionist,
+    password: 'AnotherPass!2026',
+  }), /فقط یک حساب منشی/);
+  await assert.rejects(() => service.createUser(10, {
+    username: 'doctor', fullName: 'Clinic Doctor', role: 'doctor', roleTitle: 'پزشک',
+    staffId: 'doctor-1', permissions: [], password: 'DoctorPass!2026',
+  }), /فقط ساخت یک حساب منشی/);
+  await service.logout(10);
+  assert.ok(await service.login({ username: 'reception', password: 'ReceptionPass!2026' }, 11));
 });
-test('account creation rejects duplicate and unknown permission IDs',async()=>{
- const store=fakeStore();const service=new ClinicAuthService({store});
- await setupManager(service,store,{username:'admin',fullName:'Clinic Manager',password:'StrongClinicPass!2026'},10);
- store.setItem('staff',JSON.stringify([{id:'staff-1',status:'active',role:'assistant',fullName:'Operator'}]));
- const base={username:'operator',fullName:'Operator',role:'assistant',roleTitle:'دستیار',staffId:'staff-1',password:'OperatorPass!2026'};
- await assert.rejects(()=>service.createUser(10,{...base,permissions:['view_patients','view_patients']}),/مجوزها/);
- await assert.rejects(()=>service.createUser(10,{...base,permissions:['unknown_permission']}),/مجوزها/);
+
+test('receptionist permissions cannot be customized', async () => {
+  const store = fakeStore(); const service = new ClinicAuthService({ store });
+  await setupManager(service, store, { username: 'admin', fullName: 'Clinic Manager', password: 'StrongClinicPass!2026' }, 10);
+  store.setItem('staff', JSON.stringify([{ id: 'staff-1', status: 'active', role: 'receptionist', fullName: 'Operator' }]));
+  const base = { username: 'operator', fullName: 'Operator', role: 'receptionist', roleTitle: 'منشی', staffId: 'staff-1', password: 'OperatorPass!2026' };
+  await assert.rejects(() => service.createUser(10, { ...base, permissions: ['view_patients', 'view_patients'] }), /مجوزهای نقش منشی ثابت/);
+  await assert.rejects(() => service.createUser(10, { ...base, permissions: ['unknown_permission'] }), /مجوزهای نقش منشی ثابت/);
 });
 
 test('new user links automatically only to one exact active staff member with the same role', async () => {
  const store=fakeStore();
  const service=new ClinicAuthService({store});
  await setupManager(service,store,{username:'admin',fullName:'Clinic Manager',password:'StrongClinicPass!2026'},10);
- store.setItem('staff',JSON.stringify([{id:'doctor-staff',status:'active',role:'doctor',fullName:'Clinic Doctor'}]));
- const created=await service.createUser(10,{username:'doctor',fullName:'Clinic Doctor',role:'doctor',roleTitle:'پزشک',permissions:[],password:'DoctorPass!2026'});
- assert.equal(created.staffId,'doctor-staff');
+ store.setItem('staff',JSON.stringify([{id:'reception-staff',status:'active',role:'receptionist',fullName:'Clinic Secretary'}]));
+ const created=await service.createUser(10,{username:'secretary',fullName:'Clinic Secretary',role:'receptionist',roleTitle:'منشی',permissions:permissionRegistry.roleTemplates.receptionist,password:'ReceptionPass!2026'});
+ assert.equal(created.staffId,'reception-staff');
 });
 
 
-test('insurance manager staff can be linked to an insurance_manager account', async () => {
-  const store = fakeStore();
-  const service = new ClinicAuthService({ store });
-  await setupManager(service, store, {
-    username: 'admin', fullName: 'Clinic Manager', password: 'StrongClinicPass!2026',
-  }, 10);
-  store.setItem('staff', JSON.stringify([{
-    id: 'insurance-staff-1', status: 'active', role: 'insurance_manager', fullName: 'Insurance Manager',
-  }]));
-  const created = await service.createUser(10, {
+test('insurance manager staff cannot receive a login account', async () => {
+  const store = fakeStore(); const service = new ClinicAuthService({ store });
+  await setupManager(service, store, { username: 'admin', fullName: 'Clinic Manager', password: 'StrongClinicPass!2026' }, 10);
+  store.setItem('staff', JSON.stringify([{ id: 'insurance-staff-1', status: 'active', role: 'insurance_manager', fullName: 'Insurance Manager' }]));
+  await assert.rejects(() => service.createUser(10, {
     username: 'insmanager', fullName: 'Insurance Manager', role: 'insurance_manager',
-    roleTitle: 'مسئول بیمه', staffId: 'insurance-staff-1',
-    permissions: [], password: 'InsurancePass!2026',
-  });
-  assert.equal(created.role, 'insurance_manager');
-  assert.equal(created.staffId, 'insurance-staff-1');
-  assert.equal(store.users()[1].staffId, 'insurance-staff-1');
+    roleTitle: 'مسئول بیمه', staffId: 'insurance-staff-1', permissions: [],
+    password: 'InsurancePass!2026',
+  }), /فقط ساخت یک حساب منشی/);
 });
-
 
 test('new login accounts cannot be created with unregistered legacy role identifiers', async () => {
   const staff = [
@@ -585,7 +570,7 @@ test('new login accounts cannot be created with unregistered legacy role identif
     await assert.rejects(() => service.createUser(81, {
       username: role, fullName, role, roleTitle: role, staffId,
       permissions: [], password: 'StrongStaffPass!2026',
-    }), /اطلاعات حساب کاربری معتبر نیست/);
+    }), /فقط ساخت یک حساب منشی/);
   }
 });
 
@@ -670,29 +655,23 @@ test('receptionist account creation enforces the fixed role template', async () 
   assert.deepEqual(suggested.permissions, permissionRegistry.roleTemplates.receptionist);
 });
 
-test('secure account creation accepts registered employee roles accountant and tech_admin', async () => {
-  const store = fakeStore();
-  const service = new ClinicAuthService({ store });
-  await service.setupFirstManager({
-    username: 'owner', fullName: 'Clinic Owner', password: 'FreshOwnerPassword!2026',
-  }, 198);
+test('accountant and technical staff cannot receive login accounts', async () => {
+  const store = fakeStore(); const service = new ClinicAuthService({ store });
+  await service.setupFirstManager({ username: 'owner', fullName: 'Clinic Owner', password: 'FreshOwnerPassword!2026' }, 198);
   store.setItem('staff', JSON.stringify([
     { id: 'staff-accountant', fullName: 'Test Accountant', role: 'accountant', status: 'active' },
     { id: 'staff-tech', fullName: 'Test Technical Manager', role: 'tech_admin', status: 'active' },
   ]));
-
-  for (const [role, fullName, staffId, username] of [
-    ['accountant', 'Test Accountant', 'staff-accountant', 'accountant.test'],
-    ['tech_admin', 'Test Technical Manager', 'staff-tech', 'tech.test'],
+  for (const [role, fullName, staffId] of [
+    ['accountant', 'Test Accountant', 'staff-accountant'],
+    ['tech_admin', 'Test Technical Manager', 'staff-tech'],
   ]) {
-    const user = await service.createUser(198, {
-      username, fullName, role, roleTitle: role === 'accountant' ? 'حسابدار' : 'مسئول فنی',
-      staffId, permissions: permissionRegistry.roleTemplates[role], password: 'StrongStaffPass!2026',
-    });
-    assert.equal(user.role, role);
-    assert.deepEqual(user.permissions, permissionRegistry.roleTemplates[role]);
+    await assert.rejects(() => service.createUser(198, {
+      username: role, fullName, role, roleTitle: role, staffId, permissions: [],
+      password: 'StrongStaffPass!2026',
+    }), /فقط ساخت یک حساب منشی/);
   }
-  assert.equal(store.users().length, 3);
+  assert.equal(store.users().length, 1);
 });
 
 test('receptionist role receives a usable, limited starting template', () => {
@@ -700,7 +679,12 @@ test('receptionist role receives a usable, limited starting template', () => {
   assert.ok(permissions.includes('access_patients_page'));
   assert.ok(permissions.includes('access_appointments_page'));
   assert.ok(permissions.includes('access_payments_page'));
-  assert.ok(permissions.includes('view_patient_installments'));
+  assert.ok(permissions.includes('view_patient_payment_balance'));
+  assert.ok(permissions.includes('view_referral_letters'));
+  assert.ok(permissions.includes('edit_appointments'));
+  assert.equal(permissions.includes('view_patient_installments'), false);
+  assert.equal(permissions.includes('manage_discounts'), false);
+  assert.equal(permissions.includes('delete_appointments'), false);
   assert.equal(permissions.includes('view_all_installments'), false);
   assert.equal(permissions.includes('view_national_id'), false);
 });
@@ -723,23 +707,20 @@ test('legacy receptionist grants are replaced with the fixed template before ses
   assert.deepEqual(service.requireSession(991).permissions, loggedIn.permissions);
 });
 
-test('only a technical manager account can receive the global feature-lock permission', async () => {
-  const store = fakeStore();
-  const service = new ClinicAuthService({ store });
-  await setupManager(service, store, {
-    username: 'owner', fullName: 'مدیر مطب', password: 'StrongOwnerPass!2026',
-  }, 703);
+test('technical and assistant staff cannot receive login accounts', async () => {
+  const store = fakeStore(); const service = new ClinicAuthService({ store });
+  await setupManager(service, store, { username: 'owner', fullName: 'مدیر مطب', password: 'StrongOwnerPass!2026' }, 703);
   store.setItem('staff', JSON.stringify([
     { id: 'staff-tech', fullName: 'مسئول فنی', role: 'tech_admin', status: 'active' },
     { id: 'staff-assistant', fullName: 'دستیار', role: 'assistant', status: 'active' },
   ]));
-  await assert.rejects(() => service.createUser(703, {
-    username: 'assistant', fullName: 'دستیار', role: 'assistant', roleTitle: 'دستیار',
-    staffId: 'staff-assistant', permissions: ['manage_features'], password: 'StrongPass!2026',
-  }), /فهرست مجوزها/);
-  const created = await service.createUser(703, {
-    username: 'techadmin', fullName: 'مسئول فنی', role: 'tech_admin', roleTitle: 'مسئول فنی',
-    staffId: 'staff-tech', permissions: ['manage_features'], password: 'StrongPass!2026',
-  });
-  assert.deepEqual(created.permissions, ['manage_features']);
+  for (const [role, username, fullName, staffId] of [
+    ['assistant', 'assistant', 'دستیار', 'staff-assistant'],
+    ['tech_admin', 'techadmin', 'مسئول فنی', 'staff-tech'],
+  ]) {
+    await assert.rejects(() => service.createUser(703, {
+      username, fullName, role, roleTitle: role, staffId, permissions: [],
+      password: 'StrongPass!2026',
+    }), /فقط ساخت یک حساب منشی/);
+  }
 });
