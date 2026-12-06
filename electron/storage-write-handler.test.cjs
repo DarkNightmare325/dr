@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createClinicStorageSetManyHandler } = require('./storage-write-handler.cjs');
-const { getCurrentJalaliDateTehran } = require('./storage-authorization.cjs');
+const { getCurrentJalaliDateTehran, sanitizeClaimList } = require('./storage-authorization.cjs');
 
 function createFakeStore(initial = {}, options = {}) {
   const values = new Map(Object.entries(initial).map(([key, value]) => [
@@ -608,25 +608,21 @@ test('receptionist can persist a complete insured treatment with only create_tre
     users,
     audit: [],
   });
+  const receptionistSession = {
+    userId: 'u-reception',
+    role: 'receptionist',
+    permissions: ['create_treatments'],
+  };
   const handler = createHandler({
     store,
-    session: {
-      userId: 'u-reception',
-      role: 'receptionist',
-      permissions: ['create_treatments'],
-    },
+    session: receptionistSession,
   });
-  const oldClaimProjection = {
-    id: oldClaim.id,
-    fileNumber: oldClaim.fileNumber,
-    insurerId: oldClaim.insurerId,
-    referralLetterId: oldClaim.referralLetterId,
-    letterOfIntroNumber: oldClaim.letterOfIntroNumber,
-    letterOfIntroDateJalali: oldClaim.letterOfIntroDateJalali,
-    treatmentId: oldClaim.treatmentId,
-    claimedAmount: oldClaim.claimedAmount,
-    expectedInsuranceAmount: 800,
-  };
+  // Exercise the same projection that the Main-process read IPC sends to a receptionist.
+  const oldClaimProjection = JSON.parse(sanitizeClaimList(
+    JSON.stringify([oldClaim]),
+    receptionistSession,
+    JSON.stringify([oldParent, oldBilling]),
+  ))[0];
 
   assert.doesNotThrow(() => handler({ sender: { id: 91 } }, {
     treatments: [newParent, newBilling],
