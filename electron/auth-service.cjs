@@ -409,7 +409,7 @@ class ClinicAuthService {
       throw new Error('اطلاعات بازنشانی رمز عبور معتبر نیست.');
     }
     const users = this.readUsers();
-    const index = users.findIndex(user => user.id === userId && user.role !== 'manager');
+    const index = users.findIndex(user => user.id === userId && user.role === 'receptionist');
     if (index < 0) throw new Error('حساب موردنظر برای بازنشانی پیدا نشد.');
     users[index] = { ...users[index], passwordHash: await hashPassword(newPassword), mustChangePassword: true };
     this.store.setItem('users', JSON.stringify(users));
