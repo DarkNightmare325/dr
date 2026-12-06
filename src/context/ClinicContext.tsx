@@ -537,28 +537,32 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => { active = false; };
   }, []);
   const LEGACY_INITIAL_PASSWORD_HASH = 'pbkdf2$310000$c2FhZGF0LWNsaW5pYy1pbml0aWFsLWFjY291bnQtdjE=$5pNJqUpJH7MUjnhXGqEKgpQpVVpWgBHr/AcFZOkRVTU=';
-  const [users, setUsers] = useState<User[]>(() => loadFromStorage<User[]>('users', []).map((user) => {
-    const storedPermissions = Array.isArray(user.permissions) ? user.permissions : [];
-    const storedSchemaVersion = user.permissionSchemaVersion ?? 0;
-    const normalizedPermissions: User['permissions'] = user.role === 'manager'
-      ? Object.keys(permissionRegistry.permissions) as Permission[]
-      : user.role === 'software_support'
-        ? []
-        : storedSchemaVersion < 18
-          ? user.role === 'tech_admin' && storedPermissions.includes('manage_features') && permissionAllowedForRole('manage_features', user.role)
-            ? ['manage_features' as Permission]
-            : []
-          : normalizePermissionTreeSelection(storedPermissions.filter(permission => canAssignPermission(permission, user.role)));
+  const [users, setUsers] = useState<User[]>(() => {
+    const seenActiveRoles = new Set<string>();
+    return loadFromStorage<User[]>('users', []).map((user) => {
+      const storedPermissions = Array.isArray(user.permissions) ? user.permissions : [];
+      const supportedRole = ['manager', 'receptionist', 'software_support'].includes(user.role);
+      const duplicateRole = user.isActive && ['manager', 'receptionist'].includes(user.role) && seenActiveRoles.has(user.role);
+      if (user.isActive && ['manager', 'receptionist'].includes(user.role)) seenActiveRoles.add(user.role);
+      const normalizedPermissions: User['permissions'] = user.role === 'manager'
+        ? Object.keys(permissionRegistry.permissions) as Permission[]
+        : user.role === 'software_support'
+          ? []
+          : user.role === 'receptionist'
+            ? normalizePermissionTreeSelection(permissionRegistry.roleTemplates.receptionist as Permission[])
+            : [];
 
-    const passwordHash = user.passwordHash || (isPackagedDesktopRuntime() ? undefined : LEGACY_INITIAL_PASSWORD_HASH);
-    return {
-      ...user,
-      permissions: normalizedPermissions,
-      permissionSchemaVersion: CURRENT_PERMISSION_SCHEMA_VERSION,
-      passwordHash,
-      mustChangePassword: user.mustChangePassword ?? passwordHash === LEGACY_INITIAL_PASSWORD_HASH,
-    };
-  }));
+      const passwordHash = user.passwordHash || (isPackagedDesktopRuntime() ? undefined : LEGACY_INITIAL_PASSWORD_HASH);
+      return {
+        ...user,
+        isActive: Boolean(user.isActive && supportedRole && !duplicateRole),
+        permissions: normalizedPermissions,
+        permissionSchemaVersion: CURRENT_PERMISSION_SCHEMA_VERSION,
+        passwordHash,
+        mustChangePassword: user.mustChangePassword ?? passwordHash === LEGACY_INITIAL_PASSWORD_HASH,
+      };
+    });
+  });
   const [clinicIdentity, setClinicIdentity] = useState<ClinicIdentity>(() => {
     if (isPackagedDesktopRuntime()) {
       try {
@@ -881,7 +885,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     if (hasStorageReadFailure || hasStorageWriteFailure) return false;
     const normalizedUsername = username.trim().toLowerCase();
-    const user = users.find((candidate) => candidate.username.toLowerCase() === normalizedUsername && candidate.isActive);
+    const activeRoles = users.filter(candidate => candidate.isActive && ['manager', 'receptionist'].includes(candidate.role));
+    if (['manager', 'receptionist'].some(role => activeRoles.filter(candidate => candidate.role === role).length > 1)) return false;
+    const user = users.find((candidate) => candidate.username.toLowerCase() === normalizedUsername &&
+      candidate.isActive && ['manager', 'receptionist'].includes(candidate.role));
     if (user && await verifyPassword(password, user.passwordHash)) { setCurrentUser(user); return true; }
     return false;
   };
@@ -985,11 +992,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const fullName = userData.fullName.trim();
     const linkedStaff = staffListRef.current.find((member) => member.id === userData.staffId && member.status === 'active' && member.role === userData.role);
     const normalizedFullName = fullName.toLocaleLowerCase('fa-IR');
-    const allowedRoles = ['receptionist', 'doctor', 'insurance_manager', 'assistant', 'accountant', 'tech_admin'];
-    if (!allowedRoles.includes(userData.role) || !linkedStaff || linkedStaff.fullName.trim().toLocaleLowerCase('fa-IR') !== normalizedFullName ||
-        !Array.isArray(userData.permissions) || userData.permissions.some((permission) => !canAssignPermission(permission, userData.role)) ||
+    const allowedRoles = ['receptionist'];
+    const fixedReceptionistPermissions = normalizePermissionTreeSelection(permissionRegistry.roleTemplates.receptionist as Permission[]);
+    if (!allowedRoles.includes(userData.role) || users.some((user) => user.role === 'receptionist') ||
+        !linkedStaff || linkedStaff.fullName.trim().toLocaleLowerCase('fa-IR') !== normalizedFullName ||
+        !Array.isArray(userData.permissions) || JSON.stringify([...userData.permissions].sort()) !== JSON.stringify([...fixedReceptionistPermissions].sort()) ||
         !hasCompletePermissionTreeSelection(userData.permissions) ||
-        new Set(userData.permissions).size !== userData.permissions.length ||
         users.some((user) => user.staffId === userData.staffId) ||
         !/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || userData.password.length < 5 || userData.password.length > 128 ||
         users.some((user) => user.username.trim().toLowerCase() === username)) {
@@ -1020,7 +1028,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const updateUser = (userId: string, updates: Pick<User, 'isActive'>): boolean => {
     if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || typeof updates.isActive !== 'boolean') return false;
     const target = users.find((user) => user.id === userId);
-    if (!target || userId === currentUser.id) return false;
+    if (!target || userId === currentUser.id || !['manager', 'receptionist'].includes(target.role)) return false;
+    if (updates.isActive === true && users.some(user => user.id !== userId && user.role === target.role && user.isActive)) return false;
     if (target.role === 'manager' && updates.isActive === false &&
         users.filter((user) => user.role === 'manager' && user.isActive).length <= 1) {
       logAuditEvent('مدیریت کاربران', 'رد غیرفعال‌سازی مدیر آخر', 'حداقل یک حساب مدیر فعال باید باقی بماند.', userId, 'failure');
@@ -1080,8 +1089,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const updateUserPermissions = (userId: string, permissions: User['permissions']): boolean => {
     if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || userId === currentUser.id) return false;
     const target = users.find((user) => user.id === userId);
-    if (!target || target.role === 'manager') return false;
-    if (!Array.isArray(permissions) || permissions.some((permission) => !canAssignPermission(permission, target.role)) ||
+    // The receptionist permission set is fixed in the main process and cannot be edited.
+    if (!target || target.role !== 'receptionist') return false;
+    if (!Array.isArray(permissions) || JSON.stringify([...permissions].sort()) !== JSON.stringify([...permissionRegistry.roleTemplates.receptionist].sort()) ||
+        permissions.some((permission) => !canAssignPermission(permission, target.role)) ||
         !hasCompletePermissionTreeSelection(permissions)) {
       logAuditEvent('مدیریت کاربران', 'رد فهرست مجوز نامعتبر', 'فهرست مجوزها شامل شناسه ناشناخته، غیرقابل واگذاری یا غیرفعال در این نسخه بود.', userId, 'failure');
       return false;
