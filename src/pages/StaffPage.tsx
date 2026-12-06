@@ -848,7 +848,7 @@ export const StaffPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
-                {users.map((usr) => (
+                {users.filter((usr) => ['manager', 'receptionist'].includes(usr.role)).map((usr) => (
                   <tr key={usr.id} className="hover:bg-[#2B2D39]/40">
                     <td className="py-3 font-bold text-[#F4F3F8]">{usr.fullName}</td>
                     <td className="py-3 font-mono text-[#59A7F5]">{usr.username}</td>
