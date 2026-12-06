@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeAndValidateStaffRecord } from './ClinicContext';
+import { normalizeAndValidateStaffRecord, updateToothNumberDisplayForUserList } from './ClinicContext';
 
 test('insurance_manager is accepted by staff registration validation', () => {
   const result = normalizeAndValidateStaffRecord({
@@ -34,3 +34,14 @@ test('existing supported staff roles remain accepted after adding insurance_mana
   }
 });
 
+
+test('tooth-number preference updates the renderer user projection for packaged sessions', () => {
+  const users = [
+    { id: 'manager-1', toothNumberDisplay: 'fdi' },
+    { id: 'receptionist-1', toothNumberDisplay: 'fdi' },
+  ] as any;
+  const updated = updateToothNumberDisplayForUserList(users, 'receptionist-1', 'palmer');
+  assert.equal(updated.find((user: any) => user.id === 'receptionist-1')?.toothNumberDisplay, 'palmer');
+  assert.equal(updated.find((user: any) => user.id === 'manager-1')?.toothNumberDisplay, 'fdi');
+  assert.equal(users[1].toothNumberDisplay, 'fdi', 'the original snapshot remains immutable');
+});
