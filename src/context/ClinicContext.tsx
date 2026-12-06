@@ -246,6 +246,17 @@ export function updateToothNumberDisplayForUserList(
   return users.map((user) => user.id === userId ? { ...user, toothNumberDisplay: display } : user);
 }
 
+export function canUpdateOwnToothNumberDisplay(
+  currentUser: Pick<User, 'id' | 'role'> | null,
+  users: readonly Pick<User, 'id'>[],
+  packagedDesktopRuntime: boolean,
+): boolean {
+  if (!currentUser || !['manager', 'receptionist'].includes(currentUser.role)) return false;
+  // Receptionists are deliberately denied the users collection. In the packaged
+  // app Main validates the active session and persists this preference directly.
+  return packagedDesktopRuntime || users.some((user) => user.id === currentUser.id);
+}
+
 const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
 
 let initialStorageReadError: string | null = null;
@@ -1043,16 +1054,18 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const updateOwnToothNumberDisplay = (display: ToothNumberDisplay): boolean => {
     if (!canExposeClinicData || !currentUser || (display !== 'fdi' && display !== 'palmer')) return false;
+    const packaged = isPackagedDesktopRuntime();
     const storedUser = users.find((user) => user.id === currentUser.id);
-    if (!storedUser) return false;
-    if (storedUser.toothNumberDisplay === display) {
+    if (!canUpdateOwnToothNumberDisplay(currentUser, users, packaged)) return false;
+    const currentDisplay = storedUser?.toothNumberDisplay ?? currentUser.toothNumberDisplay;
+    if (currentDisplay === display) {
       if (currentUser.toothNumberDisplay !== display) {
         setCurrentUser({ ...currentUser, toothNumberDisplay: display });
       }
       return true;
     }
 
-    if (isPackagedDesktopRuntime()) {
+    if (packaged) {
       try {
         if (!window.clinicStorage?.setOwnToothNumberDisplay) return false;
         window.clinicStorage.setOwnToothNumberDisplay(display);
@@ -1062,9 +1075,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
     }
 
-    // Keep the renderer's user collection in sync with the authoritative Main-process
-    // preference write. Otherwise persistedCurrentUser can overwrite this choice
-    // with the stale value on the next render (notably in packaged desktop builds).
+    // The packaged receptionist cannot read the users collection by design. Main
+    // has already persisted the preference; keep currentUser authoritative locally.
     setUsers((previous) => updateToothNumberDisplayForUserList(previous, currentUser.id, display));
     setCurrentUser({ ...currentUser, toothNumberDisplay: display });
     return true;
