@@ -47,7 +47,7 @@ function decryptBackup(raw, password) {
   if (root.schemaVersion === 3) {
     if (root.application !== 'saadat-clinic-desktop' || root.encryption !== 'AES-256-GCM' ||
         root.kdf !== 'PBKDF2-SHA-256' || root.iterations !== ITERATIONS ||
-        typeof password !== 'string' || password.length < 12 || password.length > 128) {
+        typeof password !== 'string' || password.length < 5 || password.length > 128) {
       throw new Error('رمز یا مشخصات رمزنگاری فایل پشتیبان معتبر نیست.');
     }
     const salt = decodeBase64(root.salt), iv = decodeBase64(root.iv), ciphertext = decodeBase64(root.ciphertext);
@@ -81,7 +81,7 @@ function decryptBackup(raw, password) {
 }
 function createEncryptedBackup(raw, password, trustedUsers) {
   if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > MAX_BACKUP_BYTES) throw new Error('حجم اطلاعات پشتیبان معتبر نیست.');
-  if (typeof password !== 'string' || password.length < 12 || password.length > 128) throw new Error('رمز پشتیبان باید بین ۱۲ تا ۱۲۸ نویسه باشد.');
+  if (typeof password !== 'string' || password.length < 5 || password.length > 128) throw new Error('رمز پشتیبان باید بین ۵ تا ۱۲۸ نویسه باشد.');
   let root;
   try { root = JSON.parse(raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw); }
   catch { throw new Error('ساختار اطلاعات پشتیبان معتبر نیست.'); }
