@@ -602,22 +602,19 @@ test('employee role templates are populated, role-safe, and include every requir
 
 test('role templates are practical starting points but do not grant high-risk or unrelated administration', () => {
   const templates = permissionRegistry.roleTemplates;
-  assert.ok(templates.receptionist.includes('create_appointments'));
-  assert.ok(templates.receptionist.includes('create_payments'));
-  assert.ok(templates.receptionist.includes('edit_patients'));
-  assert.ok(templates.receptionist.includes('create_referral_letters'));
-  assert.ok(templates.receptionist.includes('view_payments'));
-  assert.ok(!templates.receptionist.includes('view_all_payments'));
-  assert.ok(templates.receptionist.includes('manage_discounts'));
-  assert.ok(templates.receptionist.includes('create_installment_plans'));
-  assert.ok(templates.receptionist.includes('delete_appointments'));
-  assert.ok(templates.receptionist.includes('access_treatments_page'));
-  assert.ok(templates.receptionist.includes('create_treatments'));
-  assert.ok(!templates.receptionist.includes('access_dashboard_page'));
-  for (const permission of ['view_hidden_treatments', 'manage_hidden_treatments', 'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments']) assert.ok(!templates.receptionist.includes(permission));
-  assert.ok(templates.receptionist.includes('pay_installments'));
-  assert.ok(!templates.receptionist.includes('view_all_installments'));
-  assert.ok(!templates.receptionist.includes('view_national_id'));
+  for (const permission of [
+    'access_patients_page', 'create_patients', 'edit_patients', 'open_patient_record',
+    'access_appointments_page', 'view_appointments', 'create_appointments', 'edit_appointments',
+    'access_treatments_page', 'view_treatments', 'create_treatments',
+    'access_payments_page', 'view_payments', 'create_payments',
+    'view_referral_letters', 'create_referral_letters', 'view_patient_payment_balance',
+  ]) assert.ok(templates.receptionist.includes(permission), 'missing workflow grant: ' + permission);
+  for (const permission of [
+    'access_dashboard_page', 'manage_discounts', 'create_installment_plans', 'pay_installments',
+    'delete_appointments', 'delete_payments', 'view_all_payments', 'view_all_installments',
+    'view_hidden_treatments', 'manage_hidden_treatments', 'view_insurance_only_treatments',
+    'create_insurance_only_treatments', 'edit_insurance_only_treatments', 'view_national_id',
+  ]) assert.ok(!templates.receptionist.includes(permission), 'unexpected receptionist grant: ' + permission);
   assert.ok(templates.doctor.includes('create_treatments'));
   assert.ok(templates.doctor.includes('view_patient_medical_history'));
   assert.ok(!templates.doctor.includes('view_financial_balance'));
