@@ -40,7 +40,7 @@ test('pre-v18 migration replaces receptionist grants with the fixed role templat
   assert.equal(store.users()[0].permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
 });
 
-test('pre-v18 migration preserves only an explicitly existing global feature-lock grant for technical managers', () => {
+test('migration disables legacy technical manager accounts and clears their grants', () => {
   const store = makeStore([{
     id: 'tech-admin', username: 'tech', role: 'tech_admin',
     isActive: true, passwordHash: 'hash',
@@ -48,10 +48,11 @@ test('pre-v18 migration preserves only an explicitly existing global feature-loc
     permissionSchemaVersion: 16,
   }]);
   migratePermissionSchema(store);
-  assert.deepEqual(store.users()[0].permissions, ['manage_features']);
+  assert.deepEqual(store.users()[0].permissions, []);
+  assert.equal(store.users()[0].isActive, false);
 });
 
-test('pre-v18 migration does not invent feature-lock grants for technical managers', () => {
+test('migration disables every unsupported employee login role', () => {
   const store = makeStore([{
     id: 'tech-admin', username: 'tech', role: 'tech_admin',
     isActive: true, passwordHash: 'hash',
@@ -60,6 +61,7 @@ test('pre-v18 migration does not invent feature-lock grants for technical manage
   }]);
   migratePermissionSchema(store);
   assert.deepEqual(store.users()[0].permissions, []);
+  assert.equal(store.users()[0].isActive, false);
 });
 
 test('schema 17 receptionist grants are replaced by the fixed template before the schema 28 rollout', () => {
@@ -369,4 +371,23 @@ test('fixed receptionist permissions replace customized legacy grants during sch
   migratePermissionSchema(store);
   assert.deepEqual(store.users()[0].permissions, normalizePermissionSelection(registry.roleTemplates.receptionist));
   assert.equal(store.users()[0].permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
+});
+
+
+test('migration leaves only one active manager and one active receptionist account', () => {
+  const store = makeStore([
+    { id: 'manager-1', username: 'owner', role: 'manager', isActive: true, passwordHash: 'hash', permissions: [], permissionSchemaVersion: 28 },
+    { id: 'manager-2', username: 'owner2', role: 'manager', isActive: true, passwordHash: 'hash', permissions: [], permissionSchemaVersion: 28 },
+    { id: 'reception-1', username: 'reception', role: 'receptionist', isActive: true, passwordHash: 'hash', permissions: [], permissionSchemaVersion: 28 },
+    { id: 'reception-2', username: 'reception2', role: 'receptionist', isActive: true, passwordHash: 'hash', permissions: [], permissionSchemaVersion: 28 },
+    { id: 'doctor-1', username: 'doctor', role: 'doctor', isActive: true, passwordHash: 'hash', permissions: ['view_patients'], permissionSchemaVersion: 28 },
+  ]);
+  migratePermissionSchema(store);
+  const users = store.users();
+  assert.deepEqual(users.filter(user => user.isActive).map(user => user.id), ['manager-1', 'reception-1']);
+  assert.deepEqual(users.find(user => user.id === 'reception-1').permissions, registry.roleTemplates.receptionist);
+  for (const id of ['manager-2', 'reception-2', 'doctor-1']) {
+    assert.equal(users.find(user => user.id === id).isActive, false);
+    assert.deepEqual(users.find(user => user.id === id).permissions, []);
+  }
 });
