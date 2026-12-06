@@ -1746,6 +1746,30 @@ test('treatment hidden state and creator are protected independently; treatment 
   assert.equal(JSON.parse(mergeTreatments(original, [], { role: 'manager', permissions: [] }, undefined, today)).length, 0);
 });
 
+test('treatment edits preserve server-owned creator and timestamp when renderer omits them', () => {
+  const today = getCurrentJalaliDateTehran();
+  const stored = {
+    id: 't-immutable-metadata',
+    dateJalali: today,
+    createdBy: 'Original Receptionist',
+    createdAtJalali: '1405/09/15 - 10:20:30',
+    notes: 'before',
+  };
+  const projection = { id: stored.id, dateJalali: today, notes: 'after' };
+  const merged = JSON.parse(mergeTreatments([stored], [projection], {
+    role: 'manager', permissions: [],
+  }, undefined, today));
+  assert.equal(merged[0].notes, 'after');
+  assert.equal(merged[0].createdBy, stored.createdBy);
+  assert.equal(merged[0].createdAtJalali, stored.createdAtJalali);
+  assert.throws(() => mergeTreatments([stored], [{
+    ...projection, createdBy: 'Forged Receptionist',
+  }], { role: 'manager', permissions: [] }, undefined, today), /ثبت‌کننده/);
+  assert.throws(() => mergeTreatments([stored], [{
+    ...projection, createdAtJalali: '1400/01/01 - 00:00:00',
+  }], { role: 'manager', permissions: [] }, undefined, today), /ثبت‌کننده/);
+});
+
 test('non-financial treatment edits preserve authoritative financial values for users without financial read access', () => {
   const today = getCurrentJalaliDateTehran();
   const stored = {
