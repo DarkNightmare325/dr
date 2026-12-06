@@ -102,7 +102,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
 
           {/* Notifications Dropdown */}
           {showNotifications && (
-            <div className="absolute left-0 mt-2 w-[min(26rem,calc(100vw-2rem))] bg-[#242631] border border-[#3D4050] rounded-2xl shadow-2xl p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+            <div className="absolute left-0 mt-2 w-[min(26rem,calc(100vw-2rem))] header-dropdown bg-[#242631] border border-[#3D4050] rounded-2xl shadow-2xl p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
               <div className="flex items-center justify-between pb-3 border-b border-[#30323E] mb-3">
                 <span className="text-sm font-semibold text-[#F4F3F8]">اعلان‌ها و هشدارهای سیستم</span>
                 <span className="text-xs bg-[#EF5B6B]/20 text-[#EF5B6B] px-2 py-0.5 rounded-md">
@@ -166,7 +166,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
 
           {/* User Menu Dropdown */}
           {showUserMenu && (
-            <div className="absolute left-0 mt-2 w-64 bg-[#242631] border border-[#3D4050] rounded-xl shadow-2xl p-2 z-50">
+            <div className="absolute left-0 mt-2 w-64 header-dropdown bg-[#242631] border border-[#3D4050] rounded-xl shadow-2xl p-2 z-50">
               <div className="px-3 py-2 border-b border-[#30323E] mb-1">
                 <p className="text-xs font-semibold text-[#F4F3F8]">{currentUser?.fullName}</p>
                 <p className="text-[11px] text-[#B9B8C8]">{currentUser?.roleTitle}</p>
