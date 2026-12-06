@@ -147,8 +147,8 @@ function migratePermissionSchema(store) {
       throw new Error('نسخه ساختار مجوز حساب کاربری معتبر نیست؛ مهاجرت متوقف شد.');
     }
     const supportedRole = ['manager', 'receptionist', 'software_support'].includes(user.role);
-    const duplicateClinicRole = ['manager', 'receptionist'].includes(user.role) && seenClinicRoles.has(user.role);
-    if (['manager', 'receptionist'].includes(user.role) && !seenClinicRoles.has(user.role)) seenClinicRoles.add(user.role);
+    const duplicateClinicRole = user.isActive && ['manager', 'receptionist'].includes(user.role) && seenClinicRoles.has(user.role);
+    if (user.isActive && ['manager', 'receptionist'].includes(user.role)) seenClinicRoles.add(user.role);
     return {
       ...user,
       isActive: user.isActive && supportedRole && !duplicateClinicRole,
