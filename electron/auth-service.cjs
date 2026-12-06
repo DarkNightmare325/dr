@@ -268,9 +268,11 @@ class ClinicAuthService {
     const users = this.readUsers();
     const clinicRoleCounts = users.filter(candidate => candidate.isActive && ['manager', 'receptionist'].includes(candidate.role))
       .reduce((counts, candidate) => counts.set(candidate.role, (counts.get(candidate.role) || 0) + 1), new Map());
-    const accountSetValid = [...clinicRoleCounts.values()].every(count => count <= 1);
-    const user = accountSetValid && /^[a-zA-Z0-9._-]{3,32}$/.test(username) && typeof password === 'string' && password.length <= MAX_PASSWORD_LENGTH
-      ? users.find(candidate => candidate.username.trim().toLowerCase() === username && candidate.isActive && isAllowedClinicLoginRole(candidate.role))
+    const accountSetValid = (clinicRoleCounts.get('manager') || 0) === 1 &&
+      (clinicRoleCounts.get('receptionist') || 0) <= 1;
+    const user = /^[a-zA-Z0-9._-]{3,32}$/.test(username) && typeof password === 'string' && password.length <= MAX_PASSWORD_LENGTH
+      ? users.find(candidate => candidate.username.trim().toLowerCase() === username && candidate.isActive &&
+          isAllowedClinicLoginRole(candidate.role) && (candidate.role === 'software_support' || accountSetValid))
       : null;
     const isBootstrapPasswordAttempt = username === BOOTSTRAP_USERNAME && user?.role === 'software_support';
     if (!user || !await verifyPassword(password, user.passwordHash)) {
