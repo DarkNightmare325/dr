@@ -2400,6 +2400,16 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
     const next = previous
       ? (operationOnly ? { ...previous, ...incomingRecord } : { ...incomingRecord })
       : incomingRecord;
+    // Creation metadata is server-owned. Older renderer projections and edit forms
+    // may omit it; omission must preserve the stored values, not look like tampering.
+    if (previous) {
+      for (const field of ['createdBy', 'createdAtJalali']) {
+        if (!Object.prototype.hasOwnProperty.call(incomingRecord, field)) {
+          if (Object.prototype.hasOwnProperty.call(previous, field)) next[field] = previous[field];
+          else delete next[field];
+        }
+      }
+    }
     if (operationOnly && previous && incomingRecord.insurerId === '__protected__') {
       // The view-only protection sentinel is never persisted as an insurer ID.
       next.insurerId = previous.insurerId;
