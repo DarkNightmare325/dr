@@ -69,13 +69,12 @@ function mergeSafeUserUpdates(existingRaw, incoming, session, allowedPermissions
       if (!samePermissionSet(candidate.permissions, permissionRegistry.roleTemplates[current.role])) {
         throw new Error('مجوزهای نقش منشی ثابت است و قابل تغییر نیست.');
       }
-    } else if (!hasCompletePermissionTree(candidate.permissions) ||
-      candidate.permissions.some(permission =>
-        !allowedPermissions.includes(permission) ||
-        !ACTIVE_PERMISSION_ID_SET.has(permission) ||
-        !permissionAllowedForRole(permission, current.role) ||
-        NON_DELEGABLE_PERMISSION_IDS.has(permission))) {
-      throw new Error('فهرست مجوزهای حساب کاربری معتبر نیست.');
+    } else {
+      // Historical employee identities remain as inactive audit references only.
+      // No other employee role may hold an active login or delegated grants.
+      if (candidate.isActive || candidate.permissions.length !== 0) {
+        throw new Error('در این نسخه فقط حساب مدیر و یک حساب منشی می‌توانند فعال باشند.');
+      }
     }
     if (candidate.id === session.userId && candidate.isActive !== current.isActive) {
       throw new Error('مدیر نمی‌تواند حساب فعال خودش را غیرفعال کند.');
@@ -86,9 +85,10 @@ function mergeSafeUserUpdates(existingRaw, incoming, session, allowedPermissions
       permissions: current.role === 'manager' ? currentPermissions : [...candidate.permissions],
     };
   });
-  if (merged.some(user => user.role === 'manager' && user.isActive === true) === false) {
-    throw new Error('حداقل یک حساب مدیر فعال باید باقی بماند.');
-  }
+  const activeManagers = merged.filter(user => user.role === 'manager' && user.isActive === true);
+  const activeReceptionists = merged.filter(user => user.role === 'receptionist' && user.isActive === true);
+  if (activeManagers.length !== 1) throw new Error('باید دقیقاً یک حساب مدیر فعال باقی بماند.');
+  if (activeReceptionists.length > 1) throw new Error('فقط یک حساب منشی می‌تواند فعال باشد.');
   return JSON.stringify(merged);
 }
 
@@ -105,7 +105,7 @@ function updateOwnToothNumberDisplay(existingRaw, userId, display) {
   if (ids.size !== users.length) throw new Error('شناسه حساب‌های ذخیره‌شده تکراری است.');
 
   const user = users.find(candidate => candidate.id === userId);
-  if (!user || user.isActive !== true || user.role === 'software_support') {
+  if (!user || user.isActive !== true || !['manager', 'receptionist'].includes(user.role)) {
     throw new Error('حساب فعال برای تغییر این ترجیح پیدا نشد.');
   }
 
