@@ -1,5 +1,5 @@
 {
-  "version": 25,
+  "version": 26,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -872,18 +872,12 @@
       "view_appointments",
       "create_appointments",
       "edit_appointments",
-      "delete_appointments",
       "access_treatments_page",
       "view_treatments",
       "create_treatments",
       "access_payments_page",
       "view_payments",
-      "manage_discounts",
-      "create_payments",
-      "create_zero_discount_receipts",
-      "view_patient_installments",
-      "pay_installments",
-      "create_installment_plans"
+      "create_payments"
     ],
     "doctor": [
       "access_patients_page",
@@ -1842,5 +1836,5 @@
       ]
     }
   },
-  "permissionSchemaVersion": 28
+  "permissionSchemaVersion": 29
 }
