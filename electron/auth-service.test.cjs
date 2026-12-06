@@ -44,13 +44,16 @@ async function setupManager(service, store, input, webContentsId) {
 
 test('legacy employee account with a unique matching staff record is linked on login', async () => {
   const passwordHash = await hashPassword('LegacyStaffPass!2026');
+  const manager = { id: 'manager-1', username: 'owner', fullName: 'Clinic Owner', role: 'manager',
+    roleTitle: 'مدیر', staffId: null, permissions: ALL_PERMISSION_IDS, isActive: true,
+    passwordHash: 'manager-hash', mustChangePassword: false };
   const legacyUser = { id: 'usr-legacy', username: 'legacy', fullName: 'مریم قاسمی', role: 'receptionist',
     roleTitle: 'منشی', staffId: null, permissions: [], isActive: true, passwordHash, mustChangePassword: false };
-  const store = fakeStore([legacyUser], [{ id: 'staff-legacy', fullName: 'مریم قاسمی', role: 'receptionist', status: 'active' }]);
+  const store = fakeStore([manager, legacyUser], [{ id: 'staff-legacy', fullName: 'مریم قاسمی', role: 'receptionist', status: 'active' }]);
   const service = new ClinicAuthService({ store });
   const loggedIn = await service.login({ username: 'legacy', password: 'LegacyStaffPass!2026' }, 51);
   assert.equal(loggedIn.staffId, 'staff-legacy');
-  assert.equal(store.users()[0].staffId, 'staff-legacy');
+  assert.equal(store.users()[1].staffId, 'staff-legacy');
 });
 
 test('linked user cannot log in or retain a session after their staff record becomes inactive', async () => {
@@ -689,6 +692,10 @@ test('receptionist role receives a usable, limited starting template', () => {
 test('legacy receptionist grants are replaced with the fixed template before session creation', async () => {
   const passwordHash = await hashPassword('LegacyStaffPass!2026');
   const store = fakeStore([{
+    id: 'manager-legacy', username: 'owner', fullName: 'مدیر مطب', role: 'manager',
+    roleTitle: 'مدیر', permissions: ALL_PERMISSION_IDS, isActive: true,
+    mustChangePassword: false, passwordHash: 'manager-hash',
+  }, {
     id: 'legacy-employee', username: 'legacy', fullName: 'کارمند قدیمی',
     role: 'receptionist', roleTitle: 'منشی', staffId: 'staff-legacy',
     permissions: ['access_patients_page', 'view_patient_search', 'view_patients', 'view_treatments', 'manage_settings'],
