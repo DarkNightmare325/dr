@@ -68,7 +68,7 @@ test('manager permissions are immutable through the generic renderer persistence
 test('manager full permission set is accepted unchanged while ordinary accounts remain delegated', () => {
   const users = fixture();
   users[0].permissions = [...ALL_PERMISSION_IDS];
-  users[1].permissions = normalizePermissionSelection(['view_patient_search']);
+  users[1].permissions = normalizePermissionSelection(permissionRegistry.roleTemplates.receptionist);
   const incoming = structuredClone(users);
   const merged = JSON.parse(mergeSafeUserUpdates(
     JSON.stringify(users),
@@ -77,7 +77,7 @@ test('manager full permission set is accepted unchanged while ordinary accounts 
     ALL_PERMISSION_IDS,
   ));
   assert.deepEqual(merged[0].permissions, ALL_PERMISSION_IDS);
-  assert.deepEqual(merged[1].permissions, normalizePermissionSelection(['view_patient_search']));
+  assert.deepEqual(merged[1].permissions, normalizePermissionSelection(permissionRegistry.roleTemplates.receptionist));
 });
 
 test('user persistence rejects manager-only, unavailable and system-only grants even when the allowlist contains them', () => {
@@ -107,7 +107,7 @@ test('manager cannot deactivate their own account or the last active manager', (
     const incoming = structuredClone(onlyManager);
     incoming[0].isActive = false;
     mergeSafeUserUpdates(JSON.stringify(onlyManager), incoming, { userId: 'another-manager', role: 'manager' }, permissions);
-  }, /حداقل یک حساب مدیر فعال/);
+  }, /دقیقاً یک حساب مدیر فعال/);
 });
 
 test('non-manager sessions cannot modify users and account creation or deletion is rejected', () => {
@@ -171,7 +171,7 @@ test('global feature-lock grant is restricted to the technical manager role', ()
   incoming[1].permissions = normalizePermissionSelection(['view_patient_search', 'manage_features']);
   assert.throws(() => mergeSafeUserUpdates(
     JSON.stringify(users), incoming, { userId: 'manager-1', role: 'manager' }, ALL_PERMISSION_IDS,
-  ), /مجوزهای نقش منشی ثابت/);
+  ), /در این نسخه فقط حساب مدیر/);
 });
 
 test('user permission persistence rejects child grants without every ancestor', () => {
