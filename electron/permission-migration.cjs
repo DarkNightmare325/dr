@@ -145,7 +145,7 @@ function migratePermissionSchema(store) {
     return {
       ...user,
       isActive: user.isActive && supportedRole && !duplicateClinicRole,
-      permissions: normalizePermissions(user),
+      permissions: duplicateClinicRole ? [] : normalizePermissions(user),
       staffId: typeof user.staffId === 'string' && user.staffId.trim() ? user.staffId : null,
       permissionSchemaVersion: PERMISSION_SCHEMA_VERSION,
     };

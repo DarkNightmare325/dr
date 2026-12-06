@@ -53,6 +53,10 @@ function mergeSafeUserUpdates(existingRaw, incoming, session, allowedPermissions
       throw new Error('تغییر وضعیت امنیتی حساب فقط از مسیر امن مجاز است.');
     }
     if (typeof candidate.isActive !== 'boolean') throw new Error('وضعیت حساب کاربری معتبر نیست.');
+    if (FIXED_PERMISSION_ROLES.has(current.role) &&
+        !samePermissionSet(candidate.permissions, permissionRegistry.roleTemplates[current.role])) {
+      throw new Error('مجوزهای نقش منشی ثابت است و قابل تغییر نیست.');
+    }
     if (!Array.isArray(candidate.permissions) ||
         new Set(candidate.permissions).size !== candidate.permissions.length) {
       throw new Error('فهرست مجوزهای حساب کاربری معتبر نیست.');
