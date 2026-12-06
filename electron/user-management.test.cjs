@@ -13,7 +13,7 @@ function fixture() {
     { id: 'manager-1', username: 'owner', fullName: 'Clinic Owner', role: 'manager', roleTitle: 'مدیر',
       isActive: true, permissions: [...ALL_PERMISSION_IDS], mustChangePassword: false, passwordHash: 'manager-hash' },
     { id: 'user-1', username: 'accountant', fullName: 'Clinic Accountant', role: 'accountant', roleTitle: 'حسابدار',
-      isActive: true, permissions: normalizePermissionSelection(['view_patient_search']), mustChangePassword: false, passwordHash: 'accountant-hash' },
+      isActive: true, permissions: normalizePermissionSelection(['view_patient_search']), mustChangePassword: false, passwordHash: 'reception-hash' },
   ];
 }
 function updateUsers(users, change, session = { userId: 'manager-1', role: 'manager' }) {
@@ -22,34 +22,27 @@ function updateUsers(users, change, session = { userId: 'manager-1', role: 'mana
   return JSON.parse(mergeSafeUserUpdates(JSON.stringify(users), incoming, session, permissions));
 }
 
-test('manager can independently grant only currently implemented permissions regardless of job title', () => {
+test('manager cannot expand the fixed receptionist permission set', () => {
   const users = fixture();
-  const merged = updateUsers(users, incoming => { incoming[1].permissions = normalizePermissionSelection(['view_patient_search', 'view_national_id']); });
-  assert.deepEqual(merged[1].permissions, normalizePermissionSelection(['view_patient_search', 'view_national_id']));
-  assert.equal(merged[1].passwordHash, 'accountant-hash');
-  assert.equal(merged[1].role, 'accountant');
+  const incoming = structuredClone(users);
+  incoming[1].permissions = normalizePermissionSelection(['view_patient_search', 'view_national_id']);
+  assert.throws(() => mergeSafeUserUpdates(
+    JSON.stringify(users), incoming, { userId: 'manager-1', role: 'manager' }, permissions,
+  ), /مجوزهای نقش منشی ثابت/);
 });
 
-test('custom permissions are stored independently for accounts with the same role', () => {
+test('a second active receptionist account is rejected', () => {
   const users = fixture();
   users.push({
-    id: 'user-2', username: 'second-accountant', fullName: 'Second Accountant',
-    role: 'accountant', roleTitle: 'حسابدار', isActive: true,
-    permissions: normalizePermissionSelection(['view_patient_search']),
+    id: 'user-2', username: 'second-reception', fullName: 'Second Receptionist',
+    role: 'receptionist', roleTitle: 'منشی', isActive: true,
+    permissions: normalizePermissionSelection(permissionRegistry.roleTemplates.receptionist),
     mustChangePassword: false, passwordHash: 'second-hash',
   });
-  const customFirst = normalizePermissionSelection(['view_patient_search', 'view_national_id']);
-  const customSecond = normalizePermissionSelection(['view_patient_search', 'view_dental_chart']);
   const incoming = structuredClone(users);
-  incoming[1].permissions = customFirst;
-  incoming[2].permissions = customSecond;
-  const merged = JSON.parse(mergeSafeUserUpdates(
+  assert.throws(() => mergeSafeUserUpdates(
     JSON.stringify(users), incoming, { userId: 'manager-1', role: 'manager' }, permissions,
-  ));
-  assert.deepEqual(merged[1].permissions, customFirst);
-  assert.deepEqual(merged[2].permissions, customSecond);
-  assert.equal(merged[1].passwordHash, 'accountant-hash');
-  assert.equal(merged[2].passwordHash, 'second-hash');
+  ), /فقط یک حساب منشی/);
 });
 
 test('renderer cannot promote a user to manager or alter identity and password state', () => {
@@ -58,13 +51,13 @@ test('renderer cannot promote a user to manager or alter identity and password s
   assert.throws(() => updateUsers(users, incoming => { incoming[1].username = 'attacker'; }), /تغییر هویت/);
   assert.throws(() => updateUsers(users, incoming => { incoming[1].mustChangePassword = true; }), /وضعیت امنیتی/);
   const merged = updateUsers(users, incoming => { incoming[1].passwordHash = 'attacker-hash'; });
-  assert.equal(merged[1].passwordHash, 'accountant-hash');
+  assert.equal(merged[1].passwordHash, 'reception-hash');
 });
 
 test('permission updates reject unknown and duplicate permission identifiers', () => {
   const users = fixture();
-  assert.throws(() => updateUsers(users, incoming => { incoming[1].permissions = ['unknown_permission']; }), /فهرست مجوزها/);
-  assert.throws(() => updateUsers(users, incoming => { incoming[1].permissions = ['view_patients', 'view_patients']; }), /فهرست مجوزها/);
+  assert.throws(() => updateUsers(users, incoming => { incoming[1].permissions = ['unknown_permission']; }), /مجوزهای نقش منشی ثابت/);
+  assert.throws(() => updateUsers(users, incoming => { incoming[1].permissions = ['view_patients', 'view_patients']; }), /مجوزهای نقش منشی ثابت/);
 });
 
 test('manager permissions are immutable through the generic renderer persistence path', () => {
@@ -102,7 +95,7 @@ test('user persistence rejects manager-only, unavailable and system-only grants 
       incoming,
       { userId: 'manager-1', role: 'manager' },
       ALL_PERMISSION_IDS,
-    ), /فهرست مجوزها/);
+    ), /مجوزهای نقش منشی ثابت/);
   }
 });
 
@@ -121,7 +114,7 @@ test('non-manager sessions cannot modify users and account creation or deletion 
   const users = fixture();
   const incoming = structuredClone(users);
   assert.throws(() => mergeSafeUserUpdates(JSON.stringify(users), incoming,
-    { userId: 'user-1', role: 'accountant' }, permissions), /فقط برای مدیر/);
+    { userId: 'user-1', role: 'receptionist' }, permissions), /فقط برای مدیر/);
   assert.throws(() => mergeSafeUserUpdates(JSON.stringify(users), [incoming[0]],
     { userId: 'manager-1', role: 'manager' }, permissions), /ایجاد یا حذف حساب/);
 });
@@ -168,7 +161,7 @@ test('generic user persistence rejects legacy permissions even if a caller suppl
     incoming,
     { userId: 'manager-1', role: 'manager' },
     ALL_PERMISSION_IDS,
-  ), /فهرست مجوزها/);
+  ), /مجوزهای نقش منشی ثابت/);
 });
 
 test('global feature-lock grant is restricted to the technical manager role', () => {
@@ -178,28 +171,24 @@ test('global feature-lock grant is restricted to the technical manager role', ()
   incoming[1].permissions = normalizePermissionSelection(['view_patient_search', 'manage_features']);
   assert.throws(() => mergeSafeUserUpdates(
     JSON.stringify(users), incoming, { userId: 'manager-1', role: 'manager' }, ALL_PERMISSION_IDS,
-  ), /فهرست مجوزها/);
+  ), /مجوزهای نقش منشی ثابت/);
 });
 
 test('user permission persistence rejects child grants without every ancestor', () => {
   const users = fixture();
   assert.throws(() => updateUsers(users, incoming => {
     incoming[1].permissions = ['edit_referral_letters'];
-  }), /فهرست مجوزها/);
+  }), /مجوزهای نقش منشی ثابت/);
 });
 
 
 test('fixed receptionist permissions cannot be changed through generic user persistence', () => {
-  const users = [...fixture(), {
-    id: 'receptionist-1', username: 'reception', fullName: 'Clinic Receptionist', role: 'receptionist', roleTitle: 'منشی',
-    isActive: true, permissions: normalizePermissionSelection(permissionRegistry.roleTemplates.receptionist),
-    mustChangePassword: false, passwordHash: 'receptionist-hash',
-  }];
+  const users = fixture();
   assert.throws(() => updateUsers(users, incoming => {
-    incoming[2].permissions = normalizePermissionSelection(['access_patients_page', 'create_patients']);
+    incoming[1].permissions = normalizePermissionSelection(['access_patients_page', 'create_patients']);
   }), /مجوزهای نقش منشی ثابت/);
   const unchanged = updateUsers(users, incoming => {
-    incoming[2].permissions = normalizePermissionSelection(permissionRegistry.roleTemplates.receptionist);
+    incoming[1].permissions = normalizePermissionSelection(permissionRegistry.roleTemplates.receptionist);
   });
-  assert.deepEqual(unchanged[2].permissions, normalizePermissionSelection(permissionRegistry.roleTemplates.receptionist));
+  assert.deepEqual(unchanged[1].permissions, normalizePermissionSelection(permissionRegistry.roleTemplates.receptionist));
 });
