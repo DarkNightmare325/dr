@@ -561,7 +561,8 @@ test('receptionist template exposes only its intended scoped storage workflows',
   assert.equal(hasKeyPermission(receptionist, 'staff', 'read'), false);
   assert.equal(hasScopedStaffSelectionPermission(receptionist), true);
   assert.equal(hasKeyPermission(receptionist, 'inventory', 'read'), false);
-  assert.equal(canReadTreatmentTariffCatalog(receptionist), false);
+  assert.equal(hasKeyPermission(receptionist, 'tariffs', 'read'), true);
+  assert.equal(canReadTreatmentTariffCatalog(receptionist), true);
 });
 
 test('medical-history editing requires its edit grant, not the separate view grant', () => {
