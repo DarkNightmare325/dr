@@ -953,14 +953,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return { success: true };
       }
       if (users.length !== 0) return { success: false, message: 'حساب کاربری از قبل وجود دارد؛ ابتدا وارد شوید.' };
-      const permissions: Permission[] = [
-        'view_dashboard', 'view_patients', 'view_all_patients', 'view_national_id', 'create_patients', 'edit_patients',
-        'view_financial_balance', 'view_appointments', 'create_appointments', 'edit_appointments',
-        'cancel_appointments', 'view_treatments', 'create_treatments', 'edit_treatments', 'view_payments', 'create_payments',
-        'manage_installments', 'manage_installments_restricted', 'view_accounting', 'manage_expenses', 'settle_doctors',
-        'view_insurance', 'manage_tariffs', 'view_staff', 'manage_shifts', 'manage_staff', 'view_inventory', 'manage_inventory',
-        'view_reports', 'print_documents', 'manage_settings', 'manage_features', 'view_audit', 'close_workday',
-      ];
+      const permissions: Permission[] = Object.keys(permissionRegistry.permissions) as Permission[];
       const passwordHash = await hashPassword(data.password);
       const firstManager: User = {
         id: createRecordId('usr_manager'), username: data.username.trim().toLowerCase(), fullName: data.fullName.trim(),
