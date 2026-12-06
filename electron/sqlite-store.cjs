@@ -167,20 +167,21 @@ function applySchemaV4(db) {
 }
 
 
-function flattenRecordFields(insert, collection, recordId, value, parentPath = '', ordinal = 0) {
-  const type = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value === 'object' ? 'object' :
-    typeof value === 'boolean' ? 'boolean' : typeof value === 'number' ? 'number' : 'string';
-  const scalar = type === 'null' || type === 'object' || type === 'array' ? null :
-    type === 'boolean' ? (value ? '1' : '0') : String(value);
-  const fieldName = parentPath === '' ? '' : parentPath.slice(parentPath.lastIndexOf('/') + 1);
-  insert.run(collection, recordId, parentPath, fieldName, ordinal, type, scalar);
-  if (type === 'object' || type === 'array') {
-    const entries = Array.isArray(value) ? value.map((v, i) => [String(i), v]) : Object.entries(value);
-    entries.forEach(([key, child], index) => {
-      const escaped = String(key).replace(/~/g, '~0').replace(/\//g, '~1');
-      flattenRecordFields(insert, collection, recordId, child, parentPath + '/' + escaped, index);
+function writeFieldTree(insert, scope, value) {
+  const visit = (node, path = '', parentPath = '', fieldName = '', ordinal = 0) => {
+    const type = node === null ? 'null' : Array.isArray(node) ? 'array' : typeof node === 'object' ? 'object' :
+      typeof node === 'boolean' ? 'boolean' : typeof node === 'number' ? 'number' : 'string';
+    const scalar = type === 'null' || type === 'object' || type === 'array' ? null :
+      type === 'boolean' ? (node ? '1' : '0') : String(node);
+    insert.run(...scope, path, parentPath, fieldName, ordinal, type, scalar);
+    const entries = type === 'array' ? node.map((item, index) => [String(index), item]) :
+      type === 'object' ? Object.entries(node) : [];
+    entries.forEach(([name, child], index) => {
+      const escaped = String(name).replace(/~/g, '~0').replace(/\//g, '~1');
+      visit(child, path + '/' + escaped, path, String(name), index);
     });
-  }
+  };
+  visit(value);
 }
 
 function rebuildValue(rows, parentPath = '') {
@@ -201,9 +202,9 @@ function rebuildValue(rows, parentPath = '') {
 }
 
 function applySchemaV5(db) {
-  db.exec('CREATE TABLE record_fields(collection TEXT NOT NULL, record_id TEXT NOT NULL, path TEXT NOT NULL, parent_path TEXT NOT NULL, field_name TEXT NOT NULL, ordinal INTEGER NOT NULL, value_type TEXT NOT NULL CHECK(value_type IN (\\'object\\',\\'array\\',\\'string\\',\\'number\\',\\'boolean\\',\\'null\\')), text_value TEXT, PRIMARY KEY(collection, record_id, path))');
+  db.exec('CREATE TABLE record_fields(collection TEXT NOT NULL, record_id TEXT NOT NULL, path TEXT NOT NULL, parent_path TEXT NOT NULL, field_name TEXT NOT NULL, ordinal INTEGER NOT NULL, value_type TEXT NOT NULL CHECK(value_type IN (\'object\',\'array\',\'string\',\'number\',\'boolean\',\'null\')), text_value TEXT, PRIMARY KEY(collection, record_id, path))');
   db.exec('CREATE INDEX idx_record_fields_parent ON record_fields(collection, record_id, parent_path, ordinal)');
-  db.exec('CREATE TABLE setting_fields(setting_key TEXT NOT NULL, path TEXT NOT NULL, parent_path TEXT NOT NULL, field_name TEXT NOT NULL, ordinal INTEGER NOT NULL, value_type TEXT NOT NULL CHECK(value_type IN (\\'object\\',\\'array\\',\\'string\\',\\'number\\',\\'boolean\\',\\'null\\')), text_value TEXT, PRIMARY KEY(setting_key, path))');
+  db.exec('CREATE TABLE setting_fields(setting_key TEXT NOT NULL, path TEXT NOT NULL, parent_path TEXT NOT NULL, field_name TEXT NOT NULL, ordinal INTEGER NOT NULL, value_type TEXT NOT NULL CHECK(value_type IN (\'object\',\'array\',\'string\',\'number\',\'boolean\',\'null\')), text_value TEXT, PRIMARY KEY(setting_key, path))');
   db.exec('CREATE INDEX idx_setting_fields_parent ON setting_fields(setting_key, parent_path, ordinal)');
   const insertField = db.prepare('INSERT INTO record_fields(collection, record_id, path, parent_path, field_name, ordinal, value_type, text_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
   const insertSettingField = db.prepare('INSERT INTO setting_fields(setting_key, path, parent_path, field_name, ordinal, value_type, text_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
@@ -212,36 +213,12 @@ function applySchemaV5(db) {
     const rows = db.prepare('SELECT record_id, payload_json FROM ' + table + ' ORDER BY ordinal').all();
     for (const row of rows) {
       const value = JSON.parse(row.payload_json);
-      const save = (v, parent = '', index = 0) => {
-        const type = v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v === 'object' ? 'object' :
-          typeof v === 'boolean' ? 'boolean' : typeof v === 'number' ? 'number' : 'string';
-        const scalar = type === 'null' || type === 'object' || type === 'array' ? null : type === 'boolean' ? (v ? '1' : '0') : String(v);
-        const fieldName = parent === '' ? '' : parent.slice(parent.lastIndexOf('/') + 1);
-        insertField.run(key, row.record_id, parent, parent, fieldName, index, type, scalar);
-        const entries = type === 'array' ? v.map((x, i) => [String(i), x]) : type === 'object' ? Object.entries(v) : [];
-        entries.forEach(([name, child], i) => {
-          const escaped = String(name).replace(/~/g, '~0').replace(/\\//g, '~1');
-          save(child, parent + '/' + escaped, i);
-        });
-      };
-      save(value);
+      writeFieldTree(insertField, [key, row.record_id], value);
     }
   }
   for (const row of db.prepare('SELECT setting_key, payload_json FROM clinic_settings').all()) {
     const value = JSON.parse(row.payload_json);
-    const save = (v, parent = '', index = 0) => {
-      const type = v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v === 'object' ? 'object' :
-        typeof v === 'boolean' ? 'boolean' : typeof v === 'number' ? 'number' : 'string';
-      const scalar = type === 'null' || type === 'object' || type === 'array' ? null : type === 'boolean' ? (v ? '1' : '0') : String(v);
-      const fieldName = parent === '' ? '' : parent.slice(parent.lastIndexOf('/') + 1);
-      insertSettingField.run(row.setting_key, parent, parent, fieldName, index, type, scalar);
-      const entries = type === 'array' ? v.map((x, i) => [String(i), x]) : type === 'object' ? Object.entries(v) : [];
-      entries.forEach(([name, child], i) => {
-        const escaped = String(name).replace(/~/g, '~0').replace(/\\//g, '~1');
-        save(child, parent + '/' + escaped, i);
-      });
-    };
-    save(value);
+    writeFieldTree(insertSettingField, [row.setting_key], value);
   }
 
   for (const key of COLLECTION_DELETE_ORDER) db.exec('DROP TABLE ' + COLLECTIONS[key].table);
@@ -438,15 +415,7 @@ class ClinicSqliteStore {
       this.db.prepare('INSERT INTO clinic_settings(setting_key) VALUES (?) ON CONFLICT(setting_key) DO NOTHING').run(key);
       this.db.prepare('DELETE FROM setting_fields WHERE setting_key = ?').run(key);
       const insert = this.db.prepare('INSERT INTO setting_fields(setting_key, path, parent_path, field_name, ordinal, value_type, text_value) VALUES (?, ?, ?, ?, ?, ?, ?)');
-      const save = (value, parent = '', ordinal = 0) => {
-        const type = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value === 'object' ? 'object' : typeof value === 'boolean' ? 'boolean' : typeof value === 'number' ? 'number' : 'string';
-        const scalar = type === 'null' || type === 'object' || type === 'array' ? null : type === 'boolean' ? (value ? '1' : '0') : String(value);
-        const fieldName = parent === '' ? '' : parent.slice(parent.lastIndexOf('/') + 1);
-        insert.run(key, parent, parent, fieldName, ordinal, type, scalar);
-        const entries = type === 'array' ? value.map((v, i) => [String(i), v]) : type === 'object' ? Object.entries(value) : [];
-        entries.forEach(([name, child], index) => save(child, parent + '/' + String(name).replace(/~/g, '~0').replace(/\\//g, '~1'), index));
-      };
-      save(data);
+      writeFieldTree(insert, [key], data);
       return;
     }
     const table = COLLECTIONS[key].table;
@@ -472,15 +441,7 @@ class ClinicSqliteStore {
     normalizedData.forEach((record, ordinal) => {
       upsert.run(record.id, ordinal, ...COLLECTIONS[key].columns(record));
       this.db.prepare('DELETE FROM record_fields WHERE collection = ? AND record_id = ?').run(key, record.id);
-      const save = (value, parent = '', index = 0) => {
-        const type = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value === 'object' ? 'object' : typeof value === 'boolean' ? 'boolean' : typeof value === 'number' ? 'number' : 'string';
-        const scalar = type === 'null' || type === 'object' || type === 'array' ? null : type === 'boolean' ? (value ? '1' : '0') : String(value);
-        const fieldName = parent === '' ? '' : parent.slice(parent.lastIndexOf('/') + 1);
-        insertField.run(key, record.id, parent, parent, fieldName, index, type, scalar);
-        const entries = type === 'array' ? value.map((v, i) => [String(i), v]) : type === 'object' ? Object.entries(value) : [];
-        entries.forEach(([name, child], childIndex) => save(child, parent + '/' + String(name).replace(/~/g, '~0').replace(/\\//g, '~1'), childIndex));
-      };
-      save(record);
+      writeFieldTree(insertField, [key, record.id], record);
     });
     this.db.prepare('INSERT OR IGNORE INTO collection_state(collection) VALUES (?)').run(key);
     if (!options.deferDeletes) this.deleteMissingRecords(key, normalizedData);
