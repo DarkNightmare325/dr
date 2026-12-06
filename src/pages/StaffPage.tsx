@@ -889,7 +889,10 @@ export const StaffPage: React.FC = () => {
                               بازنشانی رمز
                             </button>
                           )}
-                          {usr.role !== 'manager' && usr.id !== currentUser?.id && <button
+                          {usr.role === 'receptionist' && (
+                            <span className="text-[10px] text-[#85869A]">مجوزهای ثابت چرخه پذیرش</span>
+                          )}
+                          {usr.role !== 'manager' && usr.role !== 'receptionist' && usr.id !== currentUser?.id && <button
                             type="button"
                             onClick={() => handleOpenPermissionsModal(usr)}
                             className="px-3 py-1.5 bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] rounded-xl font-medium transition-colors flex items-center gap-1.5 mx-auto cursor-pointer border border-[#3D4050]"
