@@ -77,12 +77,11 @@ function parseUsers(raw) {
 }
 
 /**
- * Permission reset v18:
- * - Managers keep system ownership and are not governed by delegated grants.
- * - Software support remains isolated.
- * - Existing non-manager accounts lose all old page grants.
- * - Technical managers keep only an explicitly assigned global feature-lock grant.
- * - Accounts already on v17 can hold only grants represented in the current permission tree.
+ * Permission reset v29:
+ * - The manager remains the single full-access owner account.
+ * - Exactly one fixed receptionist account may be active.
+ * - Historical employee login roles are deactivated and lose all grants.
+ * - The internal software-support bootstrap remains separate and is removed by first-manager setup.
  */
 function normalizePermissions(user) {
   if (user.permissions !== undefined &&
@@ -102,14 +101,8 @@ function normalizePermissions(user) {
     // delete_patients was not assignable in earlier schemas; never resurrect a stale grant.
     source = source.filter(permission => permission !== 'delete_patients');
   }
-  // Every pre-v18 non-fixed employee account starts with zero page grants; fixed roles use their dedicated template above.
-  // The only retained non-page capability is an explicitly granted feature lock
-  // on a technical manager account.
-  if (schemaVersion < 18) {
-    return user.role === 'tech_admin' && source.includes('manage_features')
-      ? ['manage_features']
-      : [];
-  }
+  // This branch is retained for schema compatibility only; receptionist grants
+  // are always replaced by the current fixed template above.
   if (schemaVersion < 22 && source.includes('open_patient_record')) {
     const hasDirectoryGrant = ['view_patient_search', 'view_patient_list', 'view_all_patients']
       .some(permission => source.includes(permission));
