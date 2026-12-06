@@ -12,8 +12,8 @@ function fixture() {
   return [
     { id: 'manager-1', username: 'owner', fullName: 'Clinic Owner', role: 'manager', roleTitle: 'مدیر',
       isActive: true, permissions: [...ALL_PERMISSION_IDS], mustChangePassword: false, passwordHash: 'manager-hash' },
-    { id: 'user-1', username: 'accountant', fullName: 'Clinic Accountant', role: 'accountant', roleTitle: 'حسابدار',
-      isActive: true, permissions: normalizePermissionSelection(['view_patient_search']), mustChangePassword: false, passwordHash: 'reception-hash' },
+    { id: 'user-1', username: 'reception', fullName: 'Clinic Receptionist', role: 'receptionist', roleTitle: 'منشی',
+      isActive: true, permissions: normalizePermissionSelection(permissionRegistry.roleTemplates.receptionist), mustChangePassword: false, passwordHash: 'reception-hash' },
   ];
 }
 function updateUsers(users, change, session = { userId: 'manager-1', role: 'manager' }) {
