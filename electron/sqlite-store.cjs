@@ -34,7 +34,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -166,11 +166,125 @@ function applySchemaV4(db) {
     .run('IRR', 2, new Date().toISOString());
 }
 
+
+function flattenRecordFields(insert, collection, recordId, value, parentPath = '', ordinal = 0) {
+  const type = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value === 'object' ? 'object' :
+    typeof value === 'boolean' ? 'boolean' : typeof value === 'number' ? 'number' : 'string';
+  const scalar = type === 'null' || type === 'object' || type === 'array' ? null :
+    type === 'boolean' ? (value ? '1' : '0') : String(value);
+  const fieldName = parentPath === '' ? '' : parentPath.slice(parentPath.lastIndexOf('/') + 1);
+  insert.run(collection, recordId, parentPath, fieldName, ordinal, type, scalar);
+  if (type === 'object' || type === 'array') {
+    const entries = Array.isArray(value) ? value.map((v, i) => [String(i), v]) : Object.entries(value);
+    entries.forEach(([key, child], index) => {
+      const escaped = String(key).replace(/~/g, '~0').replace(/\//g, '~1');
+      flattenRecordFields(insert, collection, recordId, child, parentPath + '/' + escaped, index);
+    });
+  }
+}
+
+function rebuildValue(rows, parentPath = '') {
+  const current = rows.find(row => row.path === parentPath);
+  if (!current) return undefined;
+  if (current.value_type === 'null') return null;
+  if (current.value_type === 'string') return current.text_value ?? '';
+  if (current.value_type === 'number') return Number(current.text_value);
+  if (current.value_type === 'boolean') return current.text_value === '1';
+  const children = rows.filter(row => row.parent_path === parentPath).sort((a, b) => a.ordinal - b.ordinal);
+  if (current.value_type === 'array') return children.map(child => rebuildValue(rows, child.path));
+  const result = {};
+  for (const child of children) {
+    const key = child.path.slice(child.path.lastIndexOf('/') + 1).replace(/~1/g, '/').replace(/~0/g, '~');
+    result[key] = rebuildValue(rows, child.path);
+  }
+  return result;
+}
+
+function applySchemaV5(db) {
+  db.exec('CREATE TABLE record_fields(collection TEXT NOT NULL, record_id TEXT NOT NULL, path TEXT NOT NULL, parent_path TEXT NOT NULL, field_name TEXT NOT NULL, ordinal INTEGER NOT NULL, value_type TEXT NOT NULL CHECK(value_type IN (\\'object\\',\\'array\\',\\'string\\',\\'number\\',\\'boolean\\',\\'null\\')), text_value TEXT, PRIMARY KEY(collection, record_id, path))');
+  db.exec('CREATE INDEX idx_record_fields_parent ON record_fields(collection, record_id, parent_path, ordinal)');
+  db.exec('CREATE TABLE setting_fields(setting_key TEXT NOT NULL, path TEXT NOT NULL, parent_path TEXT NOT NULL, field_name TEXT NOT NULL, ordinal INTEGER NOT NULL, value_type TEXT NOT NULL CHECK(value_type IN (\\'object\\',\\'array\\',\\'string\\',\\'number\\',\\'boolean\\',\\'null\\')), text_value TEXT, PRIMARY KEY(setting_key, path))');
+  db.exec('CREATE INDEX idx_setting_fields_parent ON setting_fields(setting_key, parent_path, ordinal)');
+  const insertField = db.prepare('INSERT INTO record_fields(collection, record_id, path, parent_path, field_name, ordinal, value_type, text_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  const insertSettingField = db.prepare('INSERT INTO setting_fields(setting_key, path, parent_path, field_name, ordinal, value_type, text_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  for (const key of Object.keys(COLLECTIONS)) {
+    const table = COLLECTIONS[key].table;
+    const rows = db.prepare('SELECT record_id, payload_json FROM ' + table + ' ORDER BY ordinal').all();
+    for (const row of rows) {
+      const value = JSON.parse(row.payload_json);
+      const save = (v, parent = '', index = 0) => {
+        const type = v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v === 'object' ? 'object' :
+          typeof v === 'boolean' ? 'boolean' : typeof v === 'number' ? 'number' : 'string';
+        const scalar = type === 'null' || type === 'object' || type === 'array' ? null : type === 'boolean' ? (v ? '1' : '0') : String(v);
+        const fieldName = parent === '' ? '' : parent.slice(parent.lastIndexOf('/') + 1);
+        insertField.run(key, row.record_id, parent, parent, fieldName, index, type, scalar);
+        const entries = type === 'array' ? v.map((x, i) => [String(i), x]) : type === 'object' ? Object.entries(v) : [];
+        entries.forEach(([name, child], i) => {
+          const escaped = String(name).replace(/~/g, '~0').replace(/\\//g, '~1');
+          save(child, parent + '/' + escaped, i);
+        });
+      };
+      save(value);
+    }
+  }
+  for (const row of db.prepare('SELECT setting_key, payload_json FROM clinic_settings').all()) {
+    const value = JSON.parse(row.payload_json);
+    const save = (v, parent = '', index = 0) => {
+      const type = v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v === 'object' ? 'object' :
+        typeof v === 'boolean' ? 'boolean' : typeof v === 'number' ? 'number' : 'string';
+      const scalar = type === 'null' || type === 'object' || type === 'array' ? null : type === 'boolean' ? (v ? '1' : '0') : String(v);
+      const fieldName = parent === '' ? '' : parent.slice(parent.lastIndexOf('/') + 1);
+      insertSettingField.run(row.setting_key, parent, parent, fieldName, index, type, scalar);
+      const entries = type === 'array' ? v.map((x, i) => [String(i), x]) : type === 'object' ? Object.entries(v) : [];
+      entries.forEach(([name, child], i) => {
+        const escaped = String(name).replace(/~/g, '~0').replace(/\\//g, '~1');
+        save(child, parent + '/' + escaped, i);
+      });
+    };
+    save(value);
+  }
+
+  for (const key of COLLECTION_DELETE_ORDER) db.exec('DROP TABLE ' + COLLECTIONS[key].table);
+  db.exec('DROP TABLE clinic_settings');
+
+  db.exec([
+    'CREATE TABLE clinic_settings(setting_key TEXT PRIMARY KEY)',
+    'CREATE TABLE users(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, username TEXT COLLATE NOCASE UNIQUE, role TEXT, is_active INTEGER NOT NULL)',
+    'CREATE TABLE patients(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, file_number INTEGER UNIQUE, national_id TEXT UNIQUE)',
+    'CREATE TABLE appointments(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, patient_file_number INTEGER, doctor_id TEXT, date_jalali TEXT, time TEXT, status TEXT, FOREIGN KEY(patient_file_number) REFERENCES patients(file_number) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE treatments(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, patient_file_number INTEGER NOT NULL, insurer_id TEXT, date_jalali TEXT, FOREIGN KEY(patient_file_number) REFERENCES patients(file_number) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE payments(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, patient_file_number INTEGER NOT NULL, receipt_number INTEGER UNIQUE, date_jalali TEXT, FOREIGN KEY(patient_file_number) REFERENCES patients(file_number) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE installment_plans(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, patient_file_number INTEGER NOT NULL, plan_number INTEGER UNIQUE, FOREIGN KEY(patient_file_number) REFERENCES patients(file_number) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE insurers(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, name TEXT)',
+    'CREATE TABLE tariffs(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, insurer_id TEXT, version TEXT, service_code TEXT, FOREIGN KEY(insurer_id) REFERENCES insurers(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE claims(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, patient_file_number INTEGER NOT NULL, treatment_id TEXT NOT NULL, insurer_id TEXT NOT NULL, status TEXT, FOREIGN KEY(patient_file_number) REFERENCES patients(file_number) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(treatment_id) REFERENCES treatments(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(insurer_id) REFERENCES insurers(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE insurance_receipts(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, claim_id TEXT NOT NULL, treatment_id TEXT NOT NULL, insurer_id TEXT NOT NULL, patient_file_number INTEGER NOT NULL, FOREIGN KEY(claim_id) REFERENCES claims(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(treatment_id) REFERENCES treatments(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(insurer_id) REFERENCES insurers(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(patient_file_number) REFERENCES patients(file_number) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE expenses(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, date_jalali TEXT, category TEXT)',
+    'CREATE TABLE staff(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, national_id TEXT UNIQUE, role TEXT, status TEXT)',
+    'CREATE TABLE shifts(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, staff_id TEXT NOT NULL, date_jalali TEXT, FOREIGN KEY(staff_id) REFERENCES staff(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE doctor_commission_payments(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, doctor_id TEXT NOT NULL, period_key TEXT, FOREIGN KEY(doctor_id) REFERENCES staff(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE doctor_payroll_payments(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, doctor_id TEXT NOT NULL, period_key TEXT, FOREIGN KEY(doctor_id) REFERENCES staff(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE inventory(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, name TEXT, category TEXT)',
+    'CREATE TABLE inventory_tx(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, item_id TEXT NOT NULL, type TEXT, date_jalali TEXT, FOREIGN KEY(item_id) REFERENCES inventory(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE options(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, category_key TEXT, label TEXT)',
+    'CREATE TABLE features(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, feature_key TEXT, is_locked INTEGER NOT NULL)',
+    'CREATE TABLE audit(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, actor_id TEXT, module TEXT, action TEXT, timestamp_jalali TEXT)',
+    'CREATE INDEX idx_appointments_patient_date ON appointments(patient_file_number, date_jalali, time)',
+    'CREATE INDEX idx_treatments_patient_date ON treatments(patient_file_number, date_jalali)',
+    'CREATE INDEX idx_payments_patient_date ON payments(patient_file_number, date_jalali)',
+    'CREATE INDEX idx_claims_patient_status ON claims(patient_file_number, status)',
+    'CREATE INDEX idx_inventory_tx_item_date ON inventory_tx(item_id, date_jalali)',
+    'CREATE INDEX idx_audit_actor_time ON audit(actor_id, timestamp_jalali)',
+    'CREATE INDEX idx_doctor_payroll_payments_doctor_period ON doctor_payroll_payments(doctor_id, period_key)',
+  ].join(';'));
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
   { version: 3, up: applySchemaV3 },
   { version: 4, up: applySchemaV4 },
+  { version: 5, up: applySchemaV5 },
 ]);
 
 function createSchema(db) {
@@ -199,26 +313,26 @@ function createSchema(db) {
 }
 
 const INSERT_SQL = {
-  users: 'INSERT INTO users VALUES (?, ?, ?, ?, ?, ?)',
-  patients: 'INSERT INTO patients VALUES (?, ?, ?, ?, ?)',
-  appointments: 'INSERT INTO appointments VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-  treatments: 'INSERT INTO treatments VALUES (?, ?, ?, ?, ?, ?)',
-  payments: 'INSERT INTO payments VALUES (?, ?, ?, ?, ?, ?)',
-  installment_plans: 'INSERT INTO installment_plans VALUES (?, ?, ?, ?, ?)',
-  insurers: 'INSERT INTO insurers VALUES (?, ?, ?, ?)',
-  tariffs: 'INSERT INTO tariffs VALUES (?, ?, ?, ?, ?, ?)',
-  claims: 'INSERT INTO claims VALUES (?, ?, ?, ?, ?, ?, ?)',
-  insurance_receipts: 'INSERT INTO insurance_receipts VALUES (?, ?, ?, ?, ?, ?, ?)',
-  expenses: 'INSERT INTO expenses VALUES (?, ?, ?, ?, ?)',
-  staff: 'INSERT INTO staff VALUES (?, ?, ?, ?, ?, ?)',
-  shifts: 'INSERT INTO shifts VALUES (?, ?, ?, ?, ?)',
-  doctor_commission_payments: 'INSERT INTO doctor_commission_payments VALUES (?, ?, ?, ?, ?)',
-  doctor_payroll_payments: 'INSERT INTO doctor_payroll_payments VALUES (?, ?, ?, ?, ?)',
-  inventory: 'INSERT INTO inventory VALUES (?, ?, ?, ?, ?)',
-  inventory_tx: 'INSERT INTO inventory_tx VALUES (?, ?, ?, ?, ?, ?)',
-  options: 'INSERT INTO options VALUES (?, ?, ?, ?, ?)',
-  features: 'INSERT INTO features VALUES (?, ?, ?, ?, ?)',
-  audit: 'INSERT INTO audit VALUES (?, ?, ?, ?, ?, ?, ?)',
+  users: 'INSERT INTO users VALUES (?, ?, ?, ?, ?)',
+  patients: 'INSERT INTO patients VALUES (?, ?, ?, ?)',
+  appointments: 'INSERT INTO appointments VALUES (?, ?, ?, ?, ?, ?, ?)',
+  treatments: 'INSERT INTO treatments VALUES (?, ?, ?, ?, ?)',
+  payments: 'INSERT INTO payments VALUES (?, ?, ?, ?, ?)',
+  installment_plans: 'INSERT INTO installment_plans VALUES (?, ?, ?, ?)',
+  insurers: 'INSERT INTO insurers VALUES (?, ?, ?)',
+  tariffs: 'INSERT INTO tariffs VALUES (?, ?, ?, ?, ?)',
+  claims: 'INSERT INTO claims VALUES (?, ?, ?, ?, ?, ?)',
+  insurance_receipts: 'INSERT INTO insurance_receipts VALUES (?, ?, ?, ?, ?, ?)',
+  expenses: 'INSERT INTO expenses VALUES (?, ?, ?, ?)',
+  staff: 'INSERT INTO staff VALUES (?, ?, ?, ?, ?)',
+  shifts: 'INSERT INTO shifts VALUES (?, ?, ?, ?)',
+  doctor_commission_payments: 'INSERT INTO doctor_commission_payments VALUES (?, ?, ?, ?)',
+  doctor_payroll_payments: 'INSERT INTO doctor_payroll_payments VALUES (?, ?, ?, ?)',
+  inventory: 'INSERT INTO inventory VALUES (?, ?, ?, ?)',
+  inventory_tx: 'INSERT INTO inventory_tx VALUES (?, ?, ?, ?, ?)',
+  options: 'INSERT INTO options VALUES (?, ?, ?, ?)',
+  features: 'INSERT INTO features VALUES (?, ?, ?, ?)',
+  audit: 'INSERT INTO audit VALUES (?, ?, ?, ?, ?, ?)',
 };
 
 class ClinicSqliteStore {
@@ -282,12 +396,16 @@ class ClinicSqliteStore {
   getItem(key) {
     if (!STORAGE_KEYS.has(key)) throw new Error('کلید ذخیره‌سازی معتبر نیست.');
     if (SETTINGS.has(key)) {
-      const row = this.db.prepare('SELECT payload_json FROM clinic_settings WHERE setting_key = ?').get(key);
-      return row ? row.payload_json : null;
+      if (!this.db.prepare('SELECT 1 FROM clinic_settings WHERE setting_key = ?').get(key)) return null;
+      const rows = this.db.prepare('SELECT path, parent_path, ordinal, value_type, text_value FROM setting_fields WHERE setting_key = ? ORDER BY length(path), parent_path, ordinal').all(key);
+      return JSON.stringify(rebuildValue(rows, ''));
     }
     if (!this.db.prepare('SELECT 1 FROM collection_state WHERE collection = ?').get(key)) return null;
-    const rows = this.db.prepare('SELECT payload_json FROM ' + COLLECTIONS[key].table + ' ORDER BY ordinal').all();
-    return JSON.stringify(rows.map(row => JSON.parse(row.payload_json)));
+    const records = this.db.prepare('SELECT record_id FROM ' + COLLECTIONS[key].table + ' ORDER BY ordinal').all();
+    return JSON.stringify(records.map(({ record_id }) => {
+      const rows = this.db.prepare('SELECT path, parent_path, ordinal, value_type, text_value FROM record_fields WHERE collection = ? AND record_id = ? ORDER BY length(path), parent_path, ordinal').all(key, record_id);
+      return rebuildValue(rows, '');
+    }));
   }
 
   setItem(key, value) { this.setMany({ [key]: value }); }
@@ -317,8 +435,18 @@ class ClinicSqliteStore {
 
   writeCollection(key, data, options = {}) {
     if (SETTINGS.has(key)) {
-      this.db.prepare('INSERT INTO clinic_settings(setting_key, payload_json) VALUES (?, ?) ON CONFLICT(setting_key) DO UPDATE SET payload_json = excluded.payload_json')
-        .run(key, JSON.stringify(data));
+      this.db.prepare('INSERT INTO clinic_settings(setting_key) VALUES (?) ON CONFLICT(setting_key) DO NOTHING').run(key);
+      this.db.prepare('DELETE FROM setting_fields WHERE setting_key = ?').run(key);
+      const insert = this.db.prepare('INSERT INTO setting_fields(setting_key, path, parent_path, field_name, ordinal, value_type, text_value) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      const save = (value, parent = '', ordinal = 0) => {
+        const type = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value === 'object' ? 'object' : typeof value === 'boolean' ? 'boolean' : typeof value === 'number' ? 'number' : 'string';
+        const scalar = type === 'null' || type === 'object' || type === 'array' ? null : type === 'boolean' ? (value ? '1' : '0') : String(value);
+        const fieldName = parent === '' ? '' : parent.slice(parent.lastIndexOf('/') + 1);
+        insert.run(key, parent, parent, fieldName, ordinal, type, scalar);
+        const entries = type === 'array' ? value.map((v, i) => [String(i), v]) : type === 'object' ? Object.entries(value) : [];
+        entries.forEach(([name, child], index) => save(child, parent + '/' + String(name).replace(/~/g, '~0').replace(/\\//g, '~1'), index));
+      };
+      save(data);
       return;
     }
     const table = COLLECTIONS[key].table;
@@ -340,8 +468,20 @@ class ClinicSqliteStore {
     const upsertSql = INSERT_SQL[key] + ' ON CONFLICT(record_id) DO UPDATE SET ' +
       mutableColumns.map((column) => column + ' = excluded.' + column).join(', ');
     const upsert = this.db.prepare(upsertSql);
-    normalizedData.forEach((record, ordinal) =>
-      upsert.run(record.id, ordinal, ...COLLECTIONS[key].columns(record), JSON.stringify(record)));
+    const insertField = this.db.prepare('INSERT INTO record_fields(collection, record_id, path, parent_path, field_name, ordinal, value_type, text_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    normalizedData.forEach((record, ordinal) => {
+      upsert.run(record.id, ordinal, ...COLLECTIONS[key].columns(record));
+      this.db.prepare('DELETE FROM record_fields WHERE collection = ? AND record_id = ?').run(key, record.id);
+      const save = (value, parent = '', index = 0) => {
+        const type = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value === 'object' ? 'object' : typeof value === 'boolean' ? 'boolean' : typeof value === 'number' ? 'number' : 'string';
+        const scalar = type === 'null' || type === 'object' || type === 'array' ? null : type === 'boolean' ? (value ? '1' : '0') : String(value);
+        const fieldName = parent === '' ? '' : parent.slice(parent.lastIndexOf('/') + 1);
+        insertField.run(key, record.id, parent, parent, fieldName, index, type, scalar);
+        const entries = type === 'array' ? value.map((v, i) => [String(i), v]) : type === 'object' ? Object.entries(value) : [];
+        entries.forEach(([name, child], childIndex) => save(child, parent + '/' + String(name).replace(/~/g, '~0').replace(/\\//g, '~1'), childIndex));
+      };
+      save(record);
+    });
     this.db.prepare('INSERT OR IGNORE INTO collection_state(collection) VALUES (?)').run(key);
     if (!options.deferDeletes) this.deleteMissingRecords(key, normalizedData);
   }
@@ -351,8 +491,12 @@ class ClinicSqliteStore {
     const retainedIds = new Set(data.map((record) => record.id));
     const existingIds = this.db.prepare('SELECT record_id FROM ' + table).all();
     const remove = this.db.prepare('DELETE FROM ' + table + ' WHERE record_id = ?');
+    const removeFields = this.db.prepare('DELETE FROM record_fields WHERE collection = ? AND record_id = ?');
     for (const { record_id: id } of existingIds) {
-      if (!retainedIds.has(id)) remove.run(id);
+      if (!retainedIds.has(id)) {
+        removeFields.run(key, id);
+        remove.run(id);
+      }
     }
   }
 
@@ -366,6 +510,8 @@ class ClinicSqliteStore {
       for (const key of COLLECTION_DELETE_ORDER) {
         this.db.prepare('DELETE FROM ' + COLLECTIONS[key].table).run();
       }
+      this.db.prepare('DELETE FROM record_fields').run();
+      this.db.prepare('DELETE FROM setting_fields').run();
       this.db.prepare('DELETE FROM clinic_settings').run();
       this.db.prepare('DELETE FROM collection_state').run();
       for (const [key, data] of parsed) this.writeCollection(key, data);
