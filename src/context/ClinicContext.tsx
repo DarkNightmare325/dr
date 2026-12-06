@@ -885,7 +885,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (hasStorageReadFailure || hasStorageWriteFailure) return false;
     const normalizedUsername = username.trim().toLowerCase();
     const activeRoles = users.filter(candidate => candidate.isActive && ['manager', 'receptionist'].includes(candidate.role));
-    if (['manager', 'receptionist'].some(role => activeRoles.filter(candidate => candidate.role === role).length > 1)) return false;
+    if (activeRoles.filter(candidate => candidate.role === 'manager').length !== 1 ||
+        activeRoles.filter(candidate => candidate.role === 'receptionist').length > 1) return false;
     const user = users.find((candidate) => candidate.username.toLowerCase() === normalizedUsername &&
       candidate.isActive && ['manager', 'receptionist'].includes(candidate.role));
     if (user && await verifyPassword(password, user.passwordHash)) { setCurrentUser(user); return true; }
