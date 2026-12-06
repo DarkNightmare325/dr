@@ -191,7 +191,7 @@ function rebuildValue(rows, parentPath = '') {
   if (current.value_type === 'string') return current.text_value ?? '';
   if (current.value_type === 'number') return Number(current.text_value);
   if (current.value_type === 'boolean') return current.text_value === '1';
-  const children = rows.filter(row => row.parent_path === parentPath).sort((a, b) => a.ordinal - b.ordinal);
+  const children = rows.filter(row => row.parent_path === parentPath && row.path !== parentPath).sort((a, b) => a.ordinal - b.ordinal);
   if (current.value_type === 'array') return children.map(child => rebuildValue(rows, child.path));
   const result = {};
   for (const child of children) {
