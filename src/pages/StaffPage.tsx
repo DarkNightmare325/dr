@@ -426,7 +426,8 @@ export const StaffPage: React.FC = () => {
       ? getSuggestedRolePermissions('receptionist')
       : selectedNewPermissions.filter(permission => canAssignPermission(permission, selectedRole));
     if (createLoginUser) {
-      if (selectedRole === 'manager') { alert('ساخت حساب مدیر از این مسیر مجاز نیست؛ مدیر اولیه باید در راه‌اندازی ساخته شود.'); return; }
+      if (selectedRole !== 'receptionist') { alert('در این نسخه فقط برای یک منشی می‌توان حساب ورود ساخت؛ حساب مدیر فقط در راه‌اندازی اولیه ساخته می‌شود.'); return; }
+      if (users.some((user) => user.role === 'receptionist')) { alert('حساب منشی قبلاً ساخته شده است؛ فقط یک حساب منشی مجاز است.'); return; }
       if (assignableNewPermissions.length === 0) { alert('برای حساب جدید، حداقل یک مجوز قابل واگذاری را صریحاً انتخاب کنید.'); return; }
       if (currentUser?.role !== 'manager') {
         alert('ساخت حساب ورود فقط توسط مدیر مطب امکان‌پذیر است. مشخصات پرسنل ثبت نشد.');
@@ -1111,7 +1112,8 @@ export const StaffPage: React.FC = () => {
                     onChange={(e) => {
                       const nextRole = e.target.value as Staff['role'] | '';
                       setStaffRole(nextRole);
-                      if (createLoginUser) setSelectedNewPermissions(getSuggestedRolePermissions(nextRole));
+                      if (createLoginUser && nextRole !== 'receptionist') setCreateLoginUser(false);
+                      if (createLoginUser && nextRole === 'receptionist') setSelectedNewPermissions(getSuggestedRolePermissions('receptionist'));
                     }}
                     className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] cursor-pointer"
                   >
@@ -1191,6 +1193,7 @@ export const StaffPage: React.FC = () => {
                     <input
                       type="checkbox"
                       checked={createLoginUser}
+                      disabled={staffRole !== 'receptionist' || users.some((user) => user.role === 'receptionist')}
                       onChange={(e) => {
                         const enabled = e.target.checked;
                         setCreateLoginUser(enabled);
@@ -1199,8 +1202,10 @@ export const StaffPage: React.FC = () => {
                       }}
                       className="w-4 h-4 rounded text-[#59A7F5]"
                     />
-                    <span className="font-bold text-[#F4F3F8]">ایجاد حساب ورود به نرم‌افزار برای این پرسنل</span>
+                    <span className="font-bold text-[#F4F3F8]">ایجاد حساب ورود منشی به نرم‌افزار</span>
                   </label>
+                  {staffRole !== 'receptionist' && <p className="text-[11px] leading-5 text-[#B9B8C8]">برای سایر نقش‌های پرسنلی حساب ورود ساخته نمی‌شود؛ فقط مدیر و یک منشی حساب ورود دارند.</p>}
+                  {users.some((user) => user.role === 'receptionist') && <p className="text-[11px] leading-5 text-[#F5B544]">حساب منشی قبلاً ایجاد شده است؛ امکان ساخت حساب دوم وجود ندارد.</p>}
   
                   {createLoginUser && !editingStaffId && (
                     <div className="bg-[#2B2D39] p-4 rounded-2xl border border-[#3D4050] space-y-3">
