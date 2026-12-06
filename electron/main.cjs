@@ -467,9 +467,7 @@ function safeUserList(store, session) {
   if (!Array.isArray(users)) throw new Error('فهرست حساب‌های کاربری معتبر نیست.');
   const canViewPermissions = session?.role === 'manager' ||
     (Array.isArray(session?.permissions) && session.permissions.includes('view_permissions'));
-  const visibleUsers = users.filter(user => ['manager', 'receptionist'].includes(user.role) ||
-    (session?.role === 'software_support' && user.role === 'software_support'));
-  return visibleUsers.map(user => {
+  return users.map(user => {
     const safe = { ...user };
     delete safe.passwordHash;
     // view_users reveals the directory only; permission inspection is a separate,
