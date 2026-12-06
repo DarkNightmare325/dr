@@ -507,7 +507,7 @@ test('receptionist can persist a complete insured treatment with only create_tre
     id: 'claim-old-overpaid', fileNumber: 21, patientName: 'Old Patient',
     insurerId: 'ins-old', insurerName: 'Old Insurer', treatmentId: 'billing-old',
     referralLetterId: 'ref-old', serviceName: 'Old insured service',
-    claimedAmount: 1000, expectedInsuranceAmount: 800,
+    claimedAmount: 1000,
     acceptedAmount: 100, rejectedAmount: 0, managerDecision: 'discount',
     submissionStatus: 'submitted', status: 'submitted',
   };
@@ -625,7 +625,7 @@ test('receptionist can persist a complete insured treatment with only create_tre
     letterOfIntroDateJalali: oldClaim.letterOfIntroDateJalali,
     treatmentId: oldClaim.treatmentId,
     claimedAmount: oldClaim.claimedAmount,
-    expectedInsuranceAmount: oldClaim.expectedInsuranceAmount,
+    expectedInsuranceAmount: 800,
   };
 
   assert.doesNotThrow(() => handler({ sender: { id: 91 } }, {

@@ -3190,6 +3190,44 @@ function mergeClaims(existingRaw, incomingRaw, session, treatmentsRaw, usersRaw)
 
   for (const [id, rawNext] of after) {
     const previous = before.get(id);
+
+    // Preserve the authoritative claim when a treatment creator returns
+    // exactly the limited projection previously exposed to that user.
+    if (previous && !manager &&
+        session.permissions.includes('create_treatments') &&
+        !canViewFullClaims) {
+      let expectedProjection;
+      try {
+        expectedProjection = JSON.parse(sanitizeClaimList(
+          JSON.stringify([previous]),
+          session,
+          treatmentsRaw,
+        ))[0];
+      } catch {
+        expectedProjection = null;
+      }
+
+      if (expectedProjection && typeof expectedProjection === 'object' &&
+          rawNext && typeof rawNext === 'object' && !Array.isArray(rawNext)) {
+        const submittedFields = Object.keys(rawNext)
+          .filter(field => rawNext[field] !== undefined);
+        const expectedFields = Object.keys(expectedProjection)
+          .filter(field => expectedProjection[field] !== undefined);
+
+        const unchangedProjection =
+          submittedFields.length === expectedFields.length &&
+          expectedFields.every(field =>
+            Object.prototype.hasOwnProperty.call(rawNext, field) &&
+            JSON.stringify(stable(rawNext[field])) ===
+              JSON.stringify(stable(expectedProjection[field])));
+
+        if (unchangedProjection) {
+          after.set(id, previous);
+          continue;
+        }
+      }
+    }
+
     const next = previous ? { ...previous, ...rawNext } : rawNext;
     if (previous && !manager && !session.permissions.includes('view_national_id')) {
       if (Object.prototype.hasOwnProperty.call(previous, 'patientNationalId')) next.patientNationalId = previous.patientNationalId;

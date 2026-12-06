@@ -29,6 +29,7 @@ const {
   calculatePatientBalanceDeltas,
   mergePatientUpdates,
   validateInsuranceClaimReceipts,
+  sanitizeClaimList,
   mergeInventoryUpdates,
 } = require('./storage-authorization.cjs');
 
@@ -91,14 +92,30 @@ function createClinicStorageSetManyHandler({
         };
         const isUnchangedRedactedClaimProjection = change => {
           if (!change.previous || !change.record) return false;
+
+          let expectedProjection;
+          try {
+            expectedProjection = JSON.parse(sanitizeClaimList(
+              JSON.stringify([change.previous]),
+              session,
+              store.getItem('treatments'),
+            ));
+          } catch {
+            return false;
+          }
+
+          const expected = expectedProjection?.[0];
+          if (!expected || typeof expected !== 'object') return false;
+
           const submittedFields = Object.keys(change.record)
             .filter(field => change.record[field] !== undefined);
-          const previousFields = Object.keys(change.previous)
-            .filter(field => change.previous[field] !== undefined);
-          return submittedFields.length < previousFields.length &&
-            submittedFields.every(field =>
-              Object.prototype.hasOwnProperty.call(change.previous, field) &&
-              JSON.stringify(change.record[field]) === JSON.stringify(change.previous[field]));
+          const expectedFields = Object.keys(expected)
+            .filter(field => expected[field] !== undefined);
+
+          return submittedFields.length === expectedFields.length &&
+            expectedFields.every(field =>
+              Object.prototype.hasOwnProperty.call(change.record, field) &&
+              JSON.stringify(change.record[field]) === JSON.stringify(expected[field]));
         };
         for (const change of explicitChanges) {
           if (treatmentOnlyClaimGrant && key === 'claims') {
