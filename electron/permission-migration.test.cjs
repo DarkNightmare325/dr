@@ -37,6 +37,13 @@ test('pre-v18 migration replaces receptionist grants with the fixed role templat
   const result = migratePermissionSchema(store);
   assert.equal(result.version, PERMISSION_SCHEMA_VERSION);
   assert.deepEqual(store.users()[0].permissions, normalizePermissionSelection(registry.roleTemplates.receptionist));
+  assert.ok(store.users()[0].permissions.includes('view_all_payments'));
+  assert.ok(store.users()[0].permissions.includes('view_all_treatments'));
+  assert.ok(store.users()[0].permissions.includes('create_zero_discount_receipts'));
+  assert.ok(store.users()[0].permissions.includes('view_patient_installments'));
+  for (const forbidden of ['view_hidden_treatments', 'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments', 'manage_hidden_treatments', 'edit_treatments', 'delete_treatments', 'edit_payments', 'delete_payments', 'delete_patients', 'archive_patients', 'delete_appointments', 'cancel_appointments', 'delete_referral_letters', 'create_installment_plans', 'edit_installment_plans', 'void_installment_plans', 'manage_installments', 'manage_installments_restricted', 'pay_installments', 'view_all_installments', 'view_dashboard', 'access_dashboard_page']) {
+    assert.equal(store.users()[0].permissions.includes(forbidden), false, 'receptionist must not receive ' + forbidden);
+  }
   assert.equal(store.users()[0].permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
 });
 
@@ -64,7 +71,7 @@ test('migration disables every unsupported employee login role', () => {
   assert.equal(store.users()[0].isActive, false);
 });
 
-test('schema 17 receptionist grants are replaced by the fixed template under permission schema 29', () => {
+test('schema 17 receptionist grants are replaced by the fixed template under permission schema 32', () => {
   const store = makeStore([{
     id: 'current', username: 'current', role: 'receptionist',
     isActive: true, passwordHash: 'hash',

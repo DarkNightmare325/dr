@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Calendar, Clock, Bell, User as UserIcon, LogOut, ShieldCheck, ChevronDown, CheckCircle2, AlertTriangle, KeyRound } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 import { toPersianDigits, toEnglishDigits, getCurrentJalaliDate, formatRial } from '../../utils/jalali';
@@ -24,28 +24,29 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
   useEffect(() => {
     const updateTime = () => {
       const now = new Date();
-      const h = String(now.getHours()).padStart(2, '0');
-      const m = String(now.getMinutes()).padStart(2, '0');
-      setCurrentTime(toPersianDigits(`${h}:${m}`));
+      const tehranTime = new Intl.DateTimeFormat('fa-IR-u-nu-latn', {
+        timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+      }).format(now);
+      setCurrentTime(toPersianDigits(tehranTime));
       setCurrentDate(new Intl.DateTimeFormat('fa-IR', {
         timeZone: 'Asia/Tehran', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
       }).format(now));
     };
     updateTime();
-    const interval = setInterval(updateTime, 10000);
+    const interval = setInterval(updateTime, 30000);
     return () => clearInterval(interval);
   }, []);
 
   // Build operational notifications from live clinic records.
-  const lowStockItems = inventory.filter((i) => i.status === 'low' || i.status === 'depleted');
   const todayKey = toEnglishDigits(getCurrentJalaliDate());
-  const todaysAppointments = appointments
+  const lowStockItems = useMemo(() => inventory.filter((item) => item.status === 'low' || item.status === 'depleted'), [inventory]);
+  const todaysAppointments = useMemo(() => appointments
     .filter((item) => toEnglishDigits(item.dateJalali) === todayKey && item.status !== 'cancelled' && item.status !== 'done')
-    .sort((a, b) => toEnglishDigits(a.time).localeCompare(toEnglishDigits(b.time)));
-  const overdueInstallments = installmentPlans.flatMap((plan) => plan.status === 'active'
+    .sort((a, b) => toEnglishDigits(a.time).localeCompare(toEnglishDigits(b.time))), [appointments, todayKey]);
+  const overdueInstallments = useMemo(() => installmentPlans.flatMap((plan) => plan.status === 'active'
     ? plan.installments.filter((item) => item.status !== 'paid' && item.amount > item.paidAmount && toEnglishDigits(item.dueDateJalali) < todayKey)
       .map((item) => ({ id: item.id, patientName: plan.patientName, fileNumber: plan.fileNumber, dueDate: item.dueDateJalali, remaining: item.amount - item.paidAmount }))
-    : []);
+    : []), [installmentPlans, todayKey]);
   const alertCount = lowStockItems.length + todaysAppointments.length + overdueInstallments.length;
 
   return (

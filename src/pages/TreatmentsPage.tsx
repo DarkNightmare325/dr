@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Sparkles,
   Search,
@@ -232,11 +232,12 @@ export const TreatmentsPage: React.FC = () => {
   // The equivalent insurance service is optional; otherwise the performed service is the claim basis.
   const activePatientReferralLetters = activePatient?.referralLetters ?? [];
   const latestReferralLetter = activePatientReferralLetters[activePatientReferralLetters.length - 1];
-  const activeInsurers = insurers.filter((insurer) => insurer.isActive && insurer.id === latestReferralLetter?.insurerId);
+  const activeInsurers = useMemo(() => insurers.filter((insurer) => insurer.isActive && insurer.id === latestReferralLetter?.insurerId),
+    [insurers, latestReferralLetter?.insurerId]);
   const latestActiveInsurerId = activeInsurers[0]?.id || '';
-  const referralInsuranceUsed = latestReferralLetter && activePatient
+  const referralInsuranceUsed = useMemo(() => latestReferralLetter && activePatient
     ? getReferralInsuranceUsage(claims, treatments, latestReferralLetter, activePatient.fileNumber)
-    : 0;
+    : 0, [claims, treatments, latestReferralLetter, activePatient?.fileNumber]);
   const referralInsuranceRemaining = latestReferralLetter?.insuranceCapAmount != null && referralInsuranceUsed !== null
     ? Math.max(0, latestReferralLetter.insuranceCapAmount - referralInsuranceUsed)
     : null;
@@ -250,14 +251,14 @@ export const TreatmentsPage: React.FC = () => {
   }, [activePatient?.id, latestReferralLetter?.id, latestReferralLetter?.franchisePercent, latestActiveInsurerId]);
   const tariffTypeOf = (tariff: (typeof tariffs)[number]) =>
     tariff.tariffType ?? (tariff.insuranceId ? 'insurance' : 'free');
-  const availablePerformedTariffs = tariffs.filter((tariff) => {
+  const availablePerformedTariffs = useMemo(() => tariffs.filter((tariff) => {
     if (tariff.isActive === false) return false;
     const type = tariffTypeOf(tariff);
     return type === 'free' || (Boolean(selectedInsurerId) && type === 'insurance' && tariff.insuranceId === selectedInsurerId);
-  });
-  const availableInsuranceTariffs = selectedInsurerId && activeInsurers.some((insurer) => insurer.id === selectedInsurerId)
+  }), [tariffs, selectedInsurerId]);
+  const availableInsuranceTariffs = useMemo(() => selectedInsurerId && activeInsurers.some((insurer) => insurer.id === selectedInsurerId)
     ? tariffs.filter((tariff) => tariff.isActive !== false && tariffTypeOf(tariff) === 'insurance' && tariff.insuranceId === selectedInsurerId)
-    : [];
+    : [], [tariffs, selectedInsurerId, activeInsurers]);
   const activeTariff = availablePerformedTariffs.find((tariff) => tariff.id === selectedTariffId);
   const activeInsuranceTariff = availableInsuranceTariffs.find((tariff) => tariff.id === selectedInsuranceTariffId);
   const actualTariffType = activeTariff ? tariffTypeOf(activeTariff) : null;
@@ -468,11 +469,13 @@ export const TreatmentsPage: React.FC = () => {
   };
 
   // Get teeth with treatments for this patient
-  const patientTreatments = (activePatient
+  const treatmentHistoryDate = getCurrentJalaliDate();
+  const patientTreatments = useMemo(() => (activePatient
     ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber)
-    : filterClinicActivityForUser(currentUser, treatments, 'view_all_treatments', getCurrentJalaliDate()))
-    .filter((treatment) => treatment.serviceRole !== 'insurance_claim');
-  const teethHistory = patientTreatments.filter((t) => t.serviceRole !== 'insurance_claim').map((t) => t.toothNumber);
+    : filterClinicActivityForUser(currentUser, treatments, 'view_all_treatments', treatmentHistoryDate).slice(0, 10))
+    .filter((treatment) => treatment.serviceRole !== 'insurance_claim'),
+  [activePatient?.fileNumber, treatments, currentUser, treatmentHistoryDate]);
+  const teethHistory = useMemo(() => patientTreatments.map((t) => t.toothNumber), [patientTreatments]);
 
   return (
     <div className="space-y-4">

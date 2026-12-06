@@ -502,7 +502,7 @@ test('inventory IPC rejects a caller without any inventory write grant and leave
 });
 
 
-test('receptionist can persist a complete insured treatment with only create_treatments despite an unrelated legacy claim overage', () => {
+test('receptionist can persist an equivalent insurance treatment with the fixed role template despite an unrelated legacy claim overage', () => {
   const oldClaim = {
     id: 'claim-old-overpaid', fileNumber: 21, patientName: 'Old Patient',
     insurerId: 'ins-old', insurerName: 'Old Insurer', treatmentId: 'billing-old',
@@ -543,11 +543,11 @@ test('receptionist can persist a complete insured treatment with only create_tre
     serviceRole: 'performed', insurerId: 'ins-new', referralLetterId: 'ref-new',
     insuranceClaimServiceCode: 'INS-500',
     insuranceClaimServiceName: 'New insured service',
-    insuranceClaimBaseAmount: 500, insuranceShare: 400,
-    grossAmount: 500, patientShare: 100, discount: 0, netPayable: 100,
+    insuranceClaimBaseAmount: 8000, insuranceShare: 7200,
+    grossAmount: 10000, patientShare: 2800, discount: 0, netPayable: 2800,
     doctorId: 'doctor-new', doctorName: 'New Doctor',
     dateJalali: '1405/08/29', time: '11:00', serviceCode: 'S-NEW', serviceName: 'New treatment',
-    franchisePercent: 20, franchiseAmount: 100,
+    franchisePercent: 10, franchiseAmount: 800,
     isInsuranceOnly: false, isHiddenFromReception: false,
   };
   const newBilling = {
@@ -555,7 +555,7 @@ test('receptionist can persist a complete insured treatment with only create_tre
     serviceRole: 'insurance_claim', parentTreatmentId: newParent.id,
     insurerId: 'ins-new', referralLetterId: 'ref-new',
     serviceCode: 'INS-500', serviceName: 'New insured service',
-    insuranceClaimBaseAmount: 500,
+    insuranceClaimBaseAmount: 8000,
     grossAmount: 0, insuranceShare: 0, patientShare: 0, discount: 0, netPayable: 0,
     doctorId: 'doctor-new', doctorName: 'New Doctor',
     dateJalali: '1405/08/29', time: '11:00',
@@ -565,7 +565,7 @@ test('receptionist can persist a complete insured treatment with only create_tre
     insurerId: 'ins-new', insurerName: 'New Insurer', referralLetterId: 'ref-new',
     letterOfIntroNumber: 'R-NEW', letterOfIntroDateJalali: '1405/08/29',
     treatmentId: newBilling.id, serviceName: newBilling.serviceName,
-    claimedAmount: 500, expectedInsuranceAmount: 400,
+    claimedAmount: 8000, expectedInsuranceAmount: 7200,
     acceptedAmount: 0, rejectedAmount: 0,
     submissionStatus: 'unsubmitted', status: 'submitted',
     isInsuranceOnly: false,
@@ -586,7 +586,7 @@ test('receptionist can persist a complete insured treatment with only create_tre
     lastVisitJalali: '', isActive: true,
     referralLetters: [{
       id: 'ref-new', insurerId: 'ins-new', insurerName: 'New Insurer',
-      number: 'R-NEW', dateJalali: '1405/08/29', franchisePercent: 20,
+      number: 'R-NEW', dateJalali: '1405/08/29', franchisePercent: 10,
     }],
   };
   const users = [{
@@ -611,7 +611,14 @@ test('receptionist can persist a complete insured treatment with only create_tre
   const receptionistSession = {
     userId: 'u-reception',
     role: 'receptionist',
-    permissions: ['create_treatments'],
+    permissions: [
+      'access_patients_page', 'view_patient_page_header', 'view_patients', 'view_patient_search',
+      'view_patient_list', 'create_patients', 'edit_patients', 'open_patient_record',
+      'view_patient_payment_balance', 'view_referral_letters', 'create_referral_letters',
+      'access_appointments_page', 'view_appointments', 'create_appointments', 'edit_appointments',
+      'access_treatments_page', 'view_treatments', 'view_all_treatments', 'create_treatments',
+      'access_payments_page', 'view_payments', 'view_all_payments', 'create_payments',
+    ],
   };
   const handler = createHandler({
     store,
@@ -625,22 +632,27 @@ test('receptionist can persist a complete insured treatment with only create_tre
   ))[0];
 
   assert.doesNotThrow(() => handler({ sender: { id: 91 } }, {
-    treatments: [newParent, newBilling],
+    treatments: [oldParent, newParent, newBilling],
     claims: [newClaim, oldClaimProjection],
     patients: [
       oldPatient,
-      { ...newPatient, balance: 100, lastVisitJalali: '1405/08/29' },
+      { ...newPatient, balance: 2800, lastVisitJalali: '1405/08/29' },
     ],
   }));
   assert.equal(store.writeCount, 1);
   const persistedClaims = store.read('claims');
   assert.equal(persistedClaims.length, 2);
   assert.equal(persistedClaims.find(claim => claim.id === oldClaim.id).acceptedAmount, 100);
-  assert.equal(persistedClaims.find(claim => claim.id === newClaim.id).expectedInsuranceAmount, 400);
+  assert.equal(persistedClaims.find(claim => claim.id === newClaim.id).expectedInsuranceAmount, 7200);
   assert.equal(store.read('insurance_receipts')[0].amount, 150);
   assert.equal(store.read('treatments').some(treatment => treatment.id === newParent.id), true);
-  assert.equal(store.read('treatments').some(treatment => treatment.id === newBilling.id), true);
-  assert.equal(store.read('patients').find(patient => patient.fileNumber === 22).balance, 100);
+  const persistedTreatments = store.read('treatments');
+  const persistedParent = persistedTreatments.find(treatment => treatment.id === newParent.id);
+  const persistedBilling = persistedTreatments.find(treatment => treatment.id === newBilling.id);
+  assert.equal(persistedParent.createdBy, 'Reception User');
+  assert.equal(persistedBilling.createdBy, 'Reception User');
+  assert.ok(persistedParent.createdAtJalali);
+  assert.equal(store.read('patients').find(patient => patient.fileNumber === 22).balance, 2800);
 });
 
 

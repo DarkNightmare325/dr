@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   CreditCard,
@@ -55,7 +55,9 @@ export const PaymentsPage: React.FC = () => {
   const [cardAmount, setCardAmount] = useState('');
   const [discountAmount, setDiscountAmount] = useState('');
   const [discountReason, setDiscountReason] = useState('');
-  const [discountCategory, setDiscountCategory] = useState<NonNullable<PaymentRecord['discountCategory']>>('doctor');
+  const [discountCategory, setDiscountCategory] = useState<NonNullable<PaymentRecord['discountCategory']>>(
+    hasPermission(currentUser, 'manage_discounts') ? 'doctor' : 'clinic',
+  );
   const [discountEmployeeId, setDiscountEmployeeId] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
   const [trackingNumber, setTrackingNumber] = useState('');
@@ -108,7 +110,7 @@ export const PaymentsPage: React.FC = () => {
     setCardAmount('');
     setDiscountAmount('');
     setDiscountReason('');
-    setDiscountCategory('doctor');
+    setDiscountCategory(hasPermission(currentUser, 'manage_discounts') ? 'doctor' : 'clinic');
     setDiscountEmployeeId('');
     setPaymentMethod('');
     setTrackingNumber('');
@@ -154,7 +156,7 @@ export const PaymentsPage: React.FC = () => {
     setCardAmount('');
     setDiscountAmount('');
     setDiscountReason('');
-    setDiscountCategory('doctor');
+    setDiscountCategory(hasPermission(currentUser, 'manage_discounts') ? 'doctor' : 'clinic');
     setDiscountEmployeeId('');
     setPaymentMethod('');
     setInstallmentAmounts({});
@@ -251,7 +253,7 @@ export const PaymentsPage: React.FC = () => {
     setCardAmount('');
     setDiscountAmount('');
     setDiscountReason('');
-    setDiscountCategory('doctor');
+    setDiscountCategory(hasPermission(currentUser, 'manage_discounts') ? 'doctor' : 'clinic');
     setDiscountEmployeeId('');
     setPaymentNotes('');
     setTrackingNumber('');
@@ -396,21 +398,24 @@ export const PaymentsPage: React.FC = () => {
     alert(isInstallment ? 'رسید قسط حذف شد و مانده همان قسط اصلاح گردید.' : 'رسید حذف شد و مانده حساب بیمار اصلاح گردید.');
   };
 
-  const clinicPayments = currentUser?.role === 'receptionist' && activePatient
+  const paymentHistoryDate = getCurrentJalaliDate();
+  const clinicPayments = useMemo(() => currentUser?.role === 'receptionist' && activePatient
     ? payments.filter((payment) => payment.fileNumber === activePatient.fileNumber)
-    : filterClinicActivityForUser(currentUser, payments, 'view_all_payments', getCurrentJalaliDate());
+    : filterClinicActivityForUser(currentUser, payments, 'view_all_payments', paymentHistoryDate).slice(0, 10),
+  [currentUser, activePatient?.fileNumber, payments, paymentHistoryDate]);
 
-  const patientPlans = activePatient
-    ? installmentPlans.filter((p) => p.fileNumber === activePatient.fileNumber)
-    : canViewAllInstallmentPlans ? installmentPlans : [];
+  const patientPlans = useMemo(() => activePatient
+    ? installmentPlans.filter((plan) => plan.fileNumber === activePatient.fileNumber)
+    : canViewAllInstallmentPlans ? installmentPlans : [],
+  [activePatient?.fileNumber, installmentPlans, canViewAllInstallmentPlans]);
   const selectedDueItems = selectedOrganizationDue?.items ?? [];
-  const selectedDuePatientGroups = Array.from(selectedDueItems.reduce((groups, item) => {
+  const selectedDuePatientGroups = useMemo(() => Array.from(selectedDueItems.reduce((groups, item) => {
     const group = groups.get(item.fileNumber) || { fileNumber: item.fileNumber, patientName: item.patientName, patientNationalId: item.patientNationalId, patientPhone: item.patientPhone, items: [] as typeof selectedDueItems };
     group.items.push(item);
     groups.set(item.fileNumber, group);
     return groups;
-  }, new Map<number, { fileNumber: number; patientName: string; patientNationalId?: string; patientPhone?: string; items: typeof selectedDueItems }>()).values());
-  const visiblePatientPlans = patientPlans.map((plan) => {
+  }, new Map<number, { fileNumber: number; patientName: string; patientNationalId?: string; patientPhone?: string; items: typeof selectedDueItems }>()).values()), [selectedDueItems]);
+  const visiblePatientPlans = useMemo(() => patientPlans.map((plan) => {
     const installments = [...plan.installments].filter((item) => installmentStatusFilter === 'all' || item.status === installmentStatusFilter);
     installments.sort((left, right) => {
       if (installmentSortOrder === 'status') return left.status.localeCompare(right.status) || toEnglishDigits(left.dueDateJalali).localeCompare(toEnglishDigits(right.dueDateJalali));
@@ -418,7 +423,8 @@ export const PaymentsPage: React.FC = () => {
       return direction * toEnglishDigits(left.dueDateJalali).localeCompare(toEnglishDigits(right.dueDateJalali));
     });
     return { ...plan, installments };
-  }).filter((plan) => installmentStatusFilter === 'all' || plan.installments.length > 0);
+  }).filter((plan) => installmentStatusFilter === 'all' || plan.installments.length > 0),
+  [patientPlans, installmentStatusFilter, installmentSortOrder]);
 
   const payOrganizationDueItem = (item: (typeof organizationInstallmentDues)[number]['items'][number]) => {
     if (organizationDuePaymentMethod === 'cash') {
@@ -617,7 +623,7 @@ export const PaymentsPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-[#B9B8C8] mb-1 font-medium">تخفیف پزشک / تخفیف ۱۰۰٪ (ریال)</label>
+              <label className="block text-[#B9B8C8] mb-1 font-medium">{canApplyDiscount ? 'تخفیف پزشک / تخفیف ۱۰۰٪ (ریال)' : 'مبلغ رسید تخفیف کامل ۱۰۰٪ (ریال)'}</label>
               <input
                 type="text"
                 value={discountAmount}

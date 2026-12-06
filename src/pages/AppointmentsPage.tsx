@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   Calendar as CalendarIcon,
@@ -105,23 +105,40 @@ export const AppointmentsPage: React.FC = () => {
   }, [printingAppointment]);
   const followUpOptions = getOptionsFor('followUp');
   // Calendar days
-  const appointmentsByDate = appointments.reduce<Record<string, number>>((counts, appointment) => {
-    const key = appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
+  const appointmentsByDate = useMemo(() => appointments.reduce<Record<string, number>>((counts, appointment) => {
+    const key = toEnglishDigits(appointment.dateJalali);
     if (!appointment.isDeleted && appointment.status !== 'cancelled') counts[key] = (counts[key] || 0) + 1;
     return counts;
-  }, {});
-  const calendarDays = generateJalaliMonthDays(currentYear, currentMonth, appointmentsByDate);
+  }, {}), [appointments]);
+  const calendarDays = useMemo(() => generateJalaliMonthDays(currentYear, currentMonth, appointmentsByDate),
+    [currentYear, currentMonth, appointmentsByDate]);
   const selectedDateParts = selectedDate.split('/').map(Number);
   const selectedDateOccasion = selectedDateParts.length === 3 ? getOfficialHoliday(selectedDateParts[0], selectedDateParts[1], selectedDateParts[2]) : undefined;
 
   const appointmentTargetDateKey = toEnglishDigits(formData.dateJalali || selectedDate);
+  const futureAppointments = useMemo(() => appointments.filter((appointment) => {
+    if (appointment.status === 'cancelled' || appointment.status === 'done') return false;
+    if (editingAptId && appointment.id === editingAptId) return false;
+    const appointmentDateKey = toEnglishDigits(appointment.dateJalali);
+    if (appointmentDateKey < appointmentTargetDateKey) return false;
+    const matchFile = Boolean(formData.fileNumber && appointment.fileNumber &&
+      appointment.fileNumber === Number(toEnglishDigits(formData.fileNumber)));
+    const matchName = Boolean(formData.patientName.trim() &&
+      appointment.patientName.trim().length > 2 &&
+      appointment.patientName.trim() === formData.patientName.trim());
+    return matchFile || matchName;
+  }).sort((a, b) =>
+    toEnglishDigits(a.dateJalali).localeCompare(toEnglishDigits(b.dateJalali)) ||
+    toEnglishDigits(a.time).localeCompare(toEnglishDigits(b.time))
+  ), [appointments, editingAptId, appointmentTargetDateKey, formData.fileNumber, formData.patientName]);
   // Filter appointments for selected day
-  const filteredAppointments = appointments.filter((a) => {
-    const normalizedAppointmentDate = a.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
-    const matchesDate = normalizedAppointmentDate === selectedDate;
-    const matchesDoctor = Boolean(doctorFilter) && a.doctorId === doctorFilter;
-    return !a.isDeleted && matchesDate && matchesDoctor;
-  }).sort((left, right) => toEnglishDigits(left.time).localeCompare(toEnglishDigits(right.time)));
+  const filteredAppointments = useMemo(() => appointments.filter((appointment) => {
+    const normalizedAppointmentDate = toEnglishDigits(appointment.dateJalali);
+    const matchesDate = normalizedAppointmentDate === toEnglishDigits(selectedDate);
+    const matchesDoctor = Boolean(doctorFilter) && appointment.doctorId === doctorFilter;
+    return !appointment.isDeleted && matchesDate && matchesDoctor;
+  }).sort((left, right) => toEnglishDigits(left.time).localeCompare(toEnglishDigits(right.time))),
+  [appointments, selectedDate, doctorFilter]);
 
   const selectAppointmentPatient = (patient: Patient) => {
     setFormData((previous) => ({
@@ -800,26 +817,7 @@ export const AppointmentsPage: React.FC = () => {
               </div>
 
               {/* ===================== FUTURE APPOINTMENTS PANEL (Section 14.5) ===================== */}
-              {(() => {
-                const futureAppointments = appointments.filter((a) => {
-                  if (a.status === 'cancelled' || a.status === 'done') return false;
-                  if (editingAptId && a.id === editingAptId) return false;
-                  const appointmentDateKey = toEnglishDigits(a.dateJalali);
-                  if (appointmentDateKey < appointmentTargetDateKey) return false;
-                  const matchFile = Boolean(formData.fileNumber && a.fileNumber &&
-                    a.fileNumber === Number(toEnglishDigits(formData.fileNumber)));
-                  const matchName = Boolean(formData.patientName.trim() &&
-                    a.patientName.trim().length > 2 &&
-                    a.patientName.trim() === formData.patientName.trim());
-                  return matchFile || matchName;
-                }).sort((a, b) =>
-                  toEnglishDigits(a.dateJalali).localeCompare(toEnglishDigits(b.dateJalali)) ||
-                  toEnglishDigits(a.time).localeCompare(toEnglishDigits(b.time))
-                );
-
-                if (futureAppointments.length === 0) return null;
-
-                return (
+              {futureAppointments.length > 0 && (
                   <div className="p-3.5 rounded-2xl bg-[#171821] border border-[#F5B544]/40 space-y-2 mt-2">
                     <div className="flex items-center justify-between text-xs font-bold text-[#F5B544]">
                       <div className="flex items-center gap-1.5">
@@ -848,8 +846,7 @@ export const AppointmentsPage: React.FC = () => {
                       ))}
                     </div>
                   </div>
-                );
-              })()}
+              )}
 
               <div className="pt-4 border-t border-[#30323E] flex items-center justify-between">
                 <button

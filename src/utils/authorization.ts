@@ -228,14 +228,20 @@ export function filterTreatmentsForUser<T extends Pick<TreatmentRecord, 'isHidde
   records: readonly T[],
   activePatientFileNumber: number | null = null,
 ): T[] {
-  return records.filter(record =>
+  const visible = records.filter(record =>
     (!record.isHiddenFromReception || canViewHiddenTreatments(user)) &&
     (user?.role !== 'receptionist' || (
       record.isInsuranceOnly !== true &&
-      Number.isSafeInteger(activePatientFileNumber) &&
-      record.fileNumber === activePatientFileNumber
+      (Number.isSafeInteger(activePatientFileNumber)
+        ? record.fileNumber === activePatientFileNumber
+        : hasPermission(user, 'view_all_treatments'))
     ))
   );
+  // Patient records show full visible history; the clinic-wide receptionist feed
+  // is deliberately capped at the ten most recent standard treatments.
+  return user?.role === 'receptionist' && !Number.isSafeInteger(activePatientFileNumber)
+    ? visible.slice(0, 10)
+    : visible;
 }
 
 export function canManageInstallments(user: PermissionSubject): boolean {
@@ -580,9 +586,12 @@ export function projectPaymentRecordsForPermission(
   activePatientFileNumber: number | null = null,
 ): PaymentRecord[] {
   if (user?.role === 'receptionist') {
-    if (!hasPermission(user, 'view_payments') || !hasPermission(user, 'view_patient_payment_balance') ||
-        !Number.isSafeInteger(activePatientFileNumber)) return [];
-    return payments.filter(payment => payment.fileNumber === activePatientFileNumber);
+    if (!hasPermission(user, 'view_payments') || !hasPermission(user, 'view_patient_payment_balance')) return [];
+    if (Number.isSafeInteger(activePatientFileNumber)) {
+      return payments.filter(payment => payment.fileNumber === activePatientFileNumber);
+    }
+    // With no patient selected, show only the ten newest clinic receipts.
+    return hasPermission(user, 'view_all_payments') ? payments.slice(0, 10) : [];
   }
   const canViewAll = user?.role === 'manager' ||
     hasPermission(user, 'view_all_payments') ||

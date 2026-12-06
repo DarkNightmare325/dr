@@ -1320,12 +1320,21 @@ test('receptionist treatment projection excludes hidden and insurance-only rows'
   ];
   assert.deepEqual(filterTreatmentsForUser({ role: 'receptionist', permissions: ['view_treatments'] }, rows, 1).map(row => row.id), ['normal']);
   assert.deepEqual(filterTreatmentsForUser({ role: 'receptionist', permissions: ['view_treatments'] }, rows).map(row => row.id), []);
+  const receptionistWithHistory = { role: 'receptionist', permissions: ['view_treatments', 'view_all_treatments'] };
+  assert.deepEqual(filterTreatmentsForUser(receptionistWithHistory, rows).map(row => row.id), ['normal', 'other-patient']);
+  const twelveClinicTreatments = Array.from({ length: 12 }, (_, index) => ({
+    id: 'clinic-treatment-' + index, fileNumber: index + 1, isHiddenFromReception: false, isInsuranceOnly: false,
+  }));
+  assert.deepEqual(
+    filterTreatmentsForUser(receptionistWithHistory, twelveClinicTreatments).map(row => row.id),
+    twelveClinicTreatments.slice(0, 10).map(row => row.id),
+  );
   assert.deepEqual(filterTreatmentsForUser({ role: 'doctor', permissions: ['view_treatments'] }, rows).map(row => row.id), ['normal', 'insurance-only', 'other-patient']);
   assert.deepEqual(filterTreatmentsForUser({ role: 'doctor', permissions: ['view_treatments', 'view_hidden_treatments'] }, rows).map(row => row.id), ['normal', 'hidden', 'insurance-only', 'other-patient', 'both']);
 });
 
 
-test('receptionist can see all payment history only for the currently opened patient', () => {
+test('receptionist sees full selected-patient payment history and a ten-item clinic feed', () => {
   const rows = [
     { id: 'old-patient-1', fileNumber: 1, dateJalali: '1405/07/01' },
     { id: 'today-patient-1', fileNumber: 1, dateJalali: '1405/08/20' },
@@ -1335,4 +1344,15 @@ test('receptionist can see all payment history only for the currently opened pat
   assert.deepEqual(projectPaymentRecordsForPermission(receptionist, rows, '1405/08/20').map(item => item.id), []);
   assert.deepEqual(projectPaymentRecordsForPermission({ role: 'receptionist', permissions: ['view_payments'] }, rows, '1405/08/20', 1), []);
   assert.deepEqual(projectPaymentRecordsForPermission(receptionist, rows, '1405/08/20', 1).map(item => item.id), ['old-patient-1', 'today-patient-1']);
+  const receptionistWithClinicHistory = {
+    role: 'receptionist',
+    permissions: ['view_payments', 'view_patient_payment_balance', 'view_all_payments'],
+  };
+  assert.deepEqual(projectPaymentRecordsForPermission(receptionistWithClinicHistory, rows, '1405/08/20').map(item => item.id),
+    ['old-patient-1', 'today-patient-1', 'today-patient-2']);
+  const twelveClinicReceipts = Array.from({ length: 12 }, (_, index) => ({ id: 'clinic-receipt-' + index, fileNumber: index + 1 })) as any[];
+  assert.deepEqual(
+    projectPaymentRecordsForPermission(receptionistWithClinicHistory, twelveClinicReceipts, '1405/08/20').map(item => item.id),
+    twelveClinicReceipts.slice(0, 10).map(item => item.id),
+  );
 });

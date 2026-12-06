@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import permissionRegistry from '../../shared/permission-registry.json';
 import permissionPolicy from '../../shared/permission-policy.json';
 import {
@@ -682,10 +682,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage<WorkDay>('workday', { dateJalali: getCurrentJalaliDate(), isOpen: true, openedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`, snapshot: { appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } }));
   const currentDate = getCurrentJalaliDate();
   const isCurrentWorkDayOpen = isWorkDayOpenForDate(workDay, currentDate);
-  const organizationInstallmentDues = (() => {
+  const organizationInstallmentDues = useMemo(() => {
+    const patientsByFileNumber = new Map<number, Patient>(patients.map((patient) => [patient.fileNumber, patient] as const));
     const rows = installmentPlans.flatMap((plan) => {
       if (plan.status === 'voided') return [];
-      const patient = patients.find((item) => item.fileNumber === plan.fileNumber);
+      const patient = patientsByFileNumber.get(plan.fileNumber);
       if (!patient?.organizationName?.trim()) return [];
       return plan.installments.filter((item) => item.status !== 'paid' && item.amount > item.paidAmount).map((item) => ({
         organizationName: patient.organizationName!.trim(),
@@ -718,7 +719,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       patientCount: patientSet.size,
       items: entry.items.sort((a, b) => a.patientName.localeCompare(b.patientName, 'fa') || a.installmentIndex - b.installmentIndex),
     })).sort((a, b) => a.dueDateJalali.localeCompare(b.dueDateJalali) || a.organizationName.localeCompare(b.organizationName, 'fa'));
-  })();
+  }, [installmentPlans, patients]);
 
   // A closed workday must never block operations on a later Jalali date.
   // Reconcile after login, on focus/visibility changes, and periodically while the app stays open.
@@ -1172,6 +1173,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Patient search: multi-criteria search by National ID, File Number, First Name, Last Name, or Full Name (Rule 12.2 & 14.2)
+  const patientSearchIndex = useMemo(() => patients.map((patient) => ({
+    patient,
+    fileNumber: patient.fileNumber,
+    nationalId: toEnglishDigits(patient.nationalId || ''),
+    normalizedFirstName: normalizePersianText(patient.firstName),
+    normalizedLastName: normalizePersianText(patient.lastName),
+    normalizedFullName: normalizePersianText(`${patient.firstName} ${patient.lastName}`),
+  })), [patients]);
+
   const searchPatients = (query: string): { found: boolean; patients: Patient[]; error?: string } => {
     const canSearchPatientRecords = canExposeClinicData && (
       (hasPermission(currentUser, 'access_patients_page') &&
@@ -1199,7 +1209,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // 1. Try exact file number match
     const asFileNum = /^\d{1,6}$/.test(digitConverted) ? Number(digitConverted) : Number.NaN;
     if (Number.isSafeInteger(asFileNum) && asFileNum > 0) {
-      const match = patients.filter((p) => p.fileNumber === asFileNum);
+      const match = patientSearchIndex.filter((entry) => entry.fileNumber === asFileNum).map((entry) => entry.patient);
       if (match.length > 0) {
         logAuditEvent('پرونده بیماران', 'جستجوی پرونده', 'جستجو با شماره پرونده');
         return { found: true, patients: match.map(projectPatientDirectoryRow) };
@@ -1210,7 +1220,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (/^\d+$/.test(digitConverted) &&
         hasPermission(currentUser, 'view_patients') &&
         hasPermission(currentUser, 'view_national_id')) {
-      const byNational = patients.filter((p) => toEnglishDigits(p.nationalId || '').includes(digitConverted));
+      const byNational = patientSearchIndex.filter((entry) => entry.nationalId.includes(digitConverted)).map((entry) => entry.patient);
       if (byNational.length > 0) {
         logAuditEvent('پرونده بیماران', 'جستجوی پرونده', 'جستجو با کد ملی؛ مقدار جستجو ثبت نشد', `یافت شده: ${byNational.length} مورد`);
         return { found: true, patients: byNational.map(projectPatientDirectoryRow) };
@@ -1218,16 +1228,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     // 3. Name, Last Name, or Full Name match with Persian normalization
-    const byName = patients.filter((p) => {
-      const normFirst = normalizePersianText(p.firstName);
-      const normLast = normalizePersianText(p.lastName);
-      const normFull = normalizePersianText(`${p.firstName} ${p.lastName}`);
-      return (
-        normFirst.includes(normalizedQuery) ||
-        normLast.includes(normalizedQuery) ||
-        normFull.includes(normalizedQuery)
-      );
-    });
+    const byName = patientSearchIndex
+      .filter((entry) =>
+        entry.normalizedFirstName.includes(normalizedQuery) ||
+        entry.normalizedLastName.includes(normalizedQuery) ||
+        entry.normalizedFullName.includes(normalizedQuery)
+      )
+      .map((entry) => entry.patient);
 
     if (byName.length > 0) {
       logAuditEvent('پرونده بیماران', 'جستجوی نام بیمار', 'جستجو بر اساس نام؛ عبارت جستجو ثبت نشد', `یافت شده: ${byName.length} مورد`);
@@ -3865,14 +3872,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const clientCurrentUser = currentUser ? sanitizeUserForClient({ ...currentUser, toothNumberDisplay: persistedCurrentUser?.toothNumberDisplay || currentUser.toothNumberDisplay || 'fdi' }) : null;
   const canViewUserDirectory = currentUser?.role === 'manager' || hasPermission(currentUser, 'view_users');
   const canInspectUserPermissions = currentUser?.role === 'manager' || hasPermission(currentUser, 'view_permissions');
-  const clientUsers = canExposeClinicData && canViewUserDirectory
+  const clientUsers = useMemo(() => canExposeClinicData && canViewUserDirectory
     ? users.map((user) => sanitizeUserForClient(user, canInspectUserPermissions))
-    : [];
+    : [], [canExposeClinicData, canViewUserDirectory, users, canInspectUserPermissions]);
   const canViewPatientDirectory = hasPermission(currentUser, 'access_patients_page') &&
     hasPermission(currentUser, 'view_patients') &&
     hasPermission(currentUser, 'view_patient_list');
-  const visiblePatientRows = canViewPatientDirectory ? patients : [];
-  const clientPatients = exposeRecordsToClient(canExposeClinicData && canViewPatientDirectory, visiblePatientRows.map(projectPatientDirectoryRow));
+  const clientPatients = useMemo(() => exposeRecordsToClient(
+    canExposeClinicData && canViewPatientDirectory,
+    canViewPatientDirectory ? patients.map(projectPatientDirectoryRow) : [],
+  ), [canExposeClinicData, canViewPatientDirectory, patients, currentUser]);
   const canOpenPatientRecord = canExposeClinicData &&
     hasPermission(currentUser, 'access_patients_page') &&
     hasPermission(currentUser, 'view_patients') &&
@@ -3890,7 +3899,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const canViewPayments = hasPermission(currentUser, 'view_payments');
   const canViewPayrollPaymentDeductions = (['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll', 'settle_doctors'] as const)
     .some(permission => hasPermission(currentUser, permission));
-  const clientPaymentRows = projectPaymentRecordsForPermission(currentUser, payments, getCurrentJalaliDate(), activePatient?.fileNumber ?? null);
+  const paymentProjectionDate = getCurrentJalaliDate();
+  const clientPaymentRows = useMemo(() => projectPaymentRecordsForPermission(
+    currentUser, payments, paymentProjectionDate, activePatient?.fileNumber ?? null,
+  ), [currentUser, payments, paymentProjectionDate, activePatient?.fileNumber]);
   const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || hasPermission(currentUser, 'delete_payments') || canViewAllInstallments(currentUser);
   const canViewTariffCatalogue = ([
     'view_tariffs', 'manage_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
@@ -3905,10 +3917,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     'create_referral_letters',
   ] as const).some(permission => hasPermission(currentUser, permission));
   const canViewInsuranceWorklistData = canViewInsuranceWorklist(currentUser);
-  const clientInsuranceReferralPatients = exposeRecordsToClient(
+  const clientInsuranceReferralPatients = useMemo(() => exposeRecordsToClient(
     canExposeClinicData && canViewInsuranceReferralPatients(currentUser),
     patients.filter((patient) => patient.isActive).map((patient) => ({ ...projectPatient(patient), referralLetters: patient.referralLetters })),
-  );
+  ), [canExposeClinicData, currentUser, patients]);
   const canViewExpenses = (['view_accounting', 'manage_expenses', 'view_expenses', 'edit_expenses', 'delete_expenses', 'approve_expenses'] as const)
     .some(permission => hasPermission(currentUser, permission));
   const canViewStaff = canReadStaffCollection(currentUser);
@@ -3920,6 +3932,40 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const canViewInventoryTransactions = hasPermission(currentUser, 'view_inventory_transactions') || hasPermission(currentUser, 'manage_inventory') || hasPermission(currentUser, 'adjust_inventory');
   const canViewPayroll = (['view_payroll', 'manage_payroll_adjustments', 'settle_doctors', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'] as const)
     .some(permission => hasPermission(currentUser, permission));
+  const clientAppointments = useMemo(() => exposeRecordsToClient(
+    canExposeClinicData && (canViewAppointments || canOperateAppointments || canCreateAppointments) &&
+      (hasPermission(currentUser, 'access_appointments_page') || hasActivePatientRecord),
+    projectAppointmentsForPermission(currentUser, appointments.filter(appointment =>
+      !appointment.isDeleted && (
+        hasPermission(currentUser, 'access_appointments_page') ||
+        (hasActivePatientRecord && appointment.fileNumber === activePatient?.fileNumber)
+      )
+    )),
+  ), [canExposeClinicData, currentUser, canViewAppointments, canOperateAppointments, canCreateAppointments, hasActivePatientRecord, appointments, activePatient?.fileNumber]);
+  const clientTreatments = useMemo(() => exposeRecordsToClient(
+    canExposeClinicData && (canViewTreatments || canOperateTreatments) &&
+      (hasPermission(currentUser, 'access_treatments_page') || hasActivePatientRecord),
+    filterTreatmentsForUser(currentUser, treatments, activePatient?.fileNumber ?? null).filter(record =>
+      currentUser?.role === 'receptionist'
+        ? (hasActivePatientRecord
+          ? record.fileNumber === activePatient?.fileNumber
+          : hasPermission(currentUser, 'view_all_treatments'))
+        : hasPermission(currentUser, 'access_treatments_page') ||
+          (hasActivePatientRecord && record.fileNumber === activePatient?.fileNumber)
+    ).map(record => canViewTreatments ? redactTreatmentForPermission(currentUser, record) : record),
+  ), [canExposeClinicData, currentUser, canViewTreatments, canOperateTreatments, hasActivePatientRecord, treatments, activePatient?.fileNumber]);
+  const clientPayments = useMemo(() => exposeRecordsToClient(
+    canExposeClinicData && (
+      hasPermission(currentUser, 'access_payments_page') ||
+      (canViewPayments && hasActivePatientRecord) ||
+      (canViewPayrollPaymentDeductions && !canViewPayments)
+    ),
+    clientPaymentRows.filter(payment =>
+      hasPermission(currentUser, 'access_payments_page') ||
+      (canViewPayrollPaymentDeductions && !canViewPayments) ||
+      (hasActivePatientRecord && payment.fileNumber === activePatient?.fileNumber)
+    ),
+  ), [canExposeClinicData, currentUser, canViewPayments, canViewPayrollPaymentDeductions, hasActivePatientRecord, clientPaymentRows, activePatient?.fileNumber]);
   const clientWorkDay = canExposeClinicData
     ? { ...workDay, snapshot: hasPermission(currentUser, 'view_accounting') ? workDay.snapshot : undefined }
     : { dateJalali: '', isOpen: false, openedAtJalali: '' };
@@ -4013,45 +4059,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         searchPatients,
         addPatient,
         updatePatient,
-        appointments: exposeRecordsToClient(
-          canExposeClinicData && (canViewAppointments || canOperateAppointments || canCreateAppointments) &&
-            (hasPermission(currentUser, 'access_appointments_page') || hasActivePatientRecord),
-          projectAppointmentsForPermission(currentUser, appointments.filter(appointment =>
-            !appointment.isDeleted && (
-              hasPermission(currentUser, 'access_appointments_page') ||
-              (hasActivePatientRecord && appointment.fileNumber === activePatient?.fileNumber)
-            )
-          )),
-        ),
+        appointments: clientAppointments,
         addAppointment,
         updateAppointment,
         cancelAppointment,
         deleteAppointment,
-        treatments: exposeRecordsToClient(
-          canExposeClinicData && (canViewTreatments || canOperateTreatments) &&
-            (hasPermission(currentUser, 'access_treatments_page') || hasActivePatientRecord),
-          filterTreatmentsForUser(currentUser, treatments, activePatient?.fileNumber ?? null).filter(record =>
-            currentUser?.role === 'receptionist'
-              ? hasActivePatientRecord
-              : hasPermission(currentUser, 'access_treatments_page') ||
-                (hasActivePatientRecord && record.fileNumber === activePatient?.fileNumber)
-          ).map(record => canViewTreatments ? redactTreatmentForPermission(currentUser, record) : record),
-        ),
+        treatments: clientTreatments,
         addTreatment,
         updateTreatment,
         deleteTreatment,
-        payments: exposeRecordsToClient(
-          canExposeClinicData && (
-            hasPermission(currentUser, 'access_payments_page') ||
-            (canViewPayments && hasActivePatientRecord) ||
-            (canViewPayrollPaymentDeductions && !canViewPayments)
-          ),
-          clientPaymentRows.filter(payment =>
-            hasPermission(currentUser, 'access_payments_page') ||
-            (canViewPayrollPaymentDeductions && !canViewPayments) ||
-            (hasActivePatientRecord && payment.fileNumber === activePatient?.fileNumber)
-          ),
-        ),
+        payments: clientPayments,
         addPayment,
         updatePayment,
         deletePayment,

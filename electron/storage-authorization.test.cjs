@@ -1873,6 +1873,7 @@ test('Main-process payment reader scopes ordinary viewers to today and never gra
   ];
   assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'receptionist', permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'view_payments', 'create_payments'] }, '1405/08/29')).map(row => row.id), ['pay-today']);
   assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'accountant', permissions: ['view_all_payments'] }, '1405/08/29')).map(row => row.id), ['pay-today', 'pay-old']);
+  assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'receptionist', permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'view_payments', 'view_all_payments'] }, '1405/08/29')).map(row => row.id), ['pay-today', 'pay-old']);
   assert.deepEqual(
     JSON.parse(sanitizePaymentList(rows, { role: 'accountant', permissions: ['view_accounting'] }, '1405/08/29')).map(row => row.id),
     ['pay-today', 'pay-old'],
@@ -4102,6 +4103,12 @@ test('treatment record visibility and mutation permissions remain granular and c
     JSON.parse(sanitizeTreatmentList(rows, { role: 'receptionist', permissions: ['view_hidden_treatments'] }, today)),
     [],
   );
+  const receptionistHistory = JSON.parse(sanitizeTreatmentList([
+    { ...ordinary, dateJalali: '1405/08/01' },
+    { ...hidden, dateJalali: '1405/08/01' },
+    { ...insuranceOnly, dateJalali: '1405/08/01' },
+  ], { role: 'receptionist', permissions: ['view_treatments', 'view_all_treatments'] }, today));
+  assert.deepEqual(receptionistHistory.map(row => row.id), ['t-ordinary-scope']);
   assert.deepEqual(
     JSON.parse(sanitizeTreatmentList(rows, { role: 'insurance_manager', permissions: ['view_insurance_only_treatments'] }, today)),
     [],

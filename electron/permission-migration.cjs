@@ -77,7 +77,7 @@ function parseUsers(raw) {
 }
 
 /**
- * Permission reset v29:
+ * Permission reset v32:
  * - The manager remains the single full-access owner account.
  * - Exactly one fixed receptionist account may be active.
  * - Historical employee login roles are deactivated and lose all grants.

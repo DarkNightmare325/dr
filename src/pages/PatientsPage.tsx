@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   Search,
@@ -584,9 +584,10 @@ export const PatientsPage: React.FC = () => {
   };
 
   // Filtered relations
-  const patientApts = activePatient ? appointments.filter((a) => a.fileNumber === activePatient.fileNumber) : [];
-  const patientTreatments = activePatient ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber && t.serviceRole !== 'insurance_claim') : [];
-  const patientPayments = activePatient ? payments.filter((p) => p.fileNumber === activePatient.fileNumber) : [];
+  const activePatientFileNumber = activePatient?.fileNumber;
+  const patientApts = useMemo(() => activePatientFileNumber == null ? [] : appointments.filter((a) => a.fileNumber === activePatientFileNumber), [appointments, activePatientFileNumber]);
+  const patientTreatments = useMemo(() => activePatientFileNumber == null ? [] : treatments.filter((t) => t.fileNumber === activePatientFileNumber && t.serviceRole !== 'insurance_claim'), [treatments, activePatientFileNumber]);
+  const patientPayments = useMemo(() => activePatientFileNumber == null ? [] : payments.filter((p) => p.fileNumber === activePatientFileNumber), [payments, activePatientFileNumber]);
 
   const allergyValue = activePatient?.drugAllergies?.trim() || '';
   const diseaseValue = activePatient?.chronicDiseases?.trim() || '';
