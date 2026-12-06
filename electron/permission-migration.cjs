@@ -91,6 +91,9 @@ function normalizePermissions(user) {
   }
   if (user.role === 'manager') return [...ALL_PERMISSION_IDS];
   if (user.role === 'software_support') return [];
+  // This release supports only the manager and one fixed receptionist account.
+  // Other historical employee roles lose all grants and are deactivated below.
+  if (user.role !== 'receptionist') return [];
   if (FIXED_PERMISSION_ROLES.has(user.role)) return normalizePermissionSelection(permissionRegistry.roleTemplates[user.role] || []);
 
   let source = Array.isArray(user.permissions) ? [...user.permissions] : [];
@@ -137,13 +140,18 @@ function migratePermissionSchema(store) {
     return { changed: false, version: PERMISSION_SCHEMA_VERSION, users: 0 };
   }
   const users = parseUsers(raw);
+  const seenClinicRoles = new Set();
   const migrated = users.map(user => {
     const currentVersion = user.permissionSchemaVersion ?? 0;
     if (!Number.isSafeInteger(currentVersion) || currentVersion < 0 || currentVersion > PERMISSION_SCHEMA_VERSION) {
       throw new Error('نسخه ساختار مجوز حساب کاربری معتبر نیست؛ مهاجرت متوقف شد.');
     }
+    const supportedRole = ['manager', 'receptionist', 'software_support'].includes(user.role);
+    const duplicateClinicRole = ['manager', 'receptionist'].includes(user.role) && seenClinicRoles.has(user.role);
+    if (['manager', 'receptionist'].includes(user.role) && !seenClinicRoles.has(user.role)) seenClinicRoles.add(user.role);
     return {
       ...user,
+      isActive: user.isActive && supportedRole && !duplicateClinicRole,
       permissions: normalizePermissions(user),
       staffId: typeof user.staffId === 'string' && user.staffId.trim() ? user.staffId : null,
       permissionSchemaVersion: PERMISSION_SCHEMA_VERSION,
