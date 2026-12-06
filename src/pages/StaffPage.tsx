@@ -99,6 +99,12 @@ export const StaffPage: React.FC = () => {
     updateUserPermissions,
   } = useClinic();
 
+  const visibleLoginUsers = [...users]
+    .sort((left, right) => Number(right.isActive) - Number(left.isActive))
+    .filter((user, index, all) =>
+      ['manager', 'receptionist'].includes(user.role) &&
+      all.findIndex(candidate => candidate.role === user.role) === index);
+
   const [activeTab, setActiveTab] = useState<'shifts' | 'directory' | 'users' | 'payroll'>(() => {
     if ((['view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts'] as const)
       .some(permission => hasPermission(currentUser, permission))) return 'shifts';
@@ -616,7 +622,7 @@ export const StaffPage: React.FC = () => {
             }`}
           >
             <Shield size={14} />
-            <span>کاربران سیستم و دسترسی‌ها ({toPersianDigits(users.filter((user) => ['manager', 'receptionist'].includes(user.role)).length)})</span>
+            <span>کاربران سیستم و دسترسی‌ها ({toPersianDigits(visibleLoginUsers.length)})</span>
           </button>
         )}
 
@@ -848,7 +854,7 @@ export const StaffPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
-                {users.filter((usr) => ['manager', 'receptionist'].includes(usr.role)).map((usr) => (
+                {visibleLoginUsers.map((usr) => (
                   <tr key={usr.id} className="hover:bg-[#2B2D39]/40">
                     <td className="py-3 font-bold text-[#F4F3F8]">{usr.fullName}</td>
                     <td className="py-3 font-mono text-[#59A7F5]">{usr.username}</td>
