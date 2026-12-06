@@ -49,7 +49,14 @@ function createClinicStorageSetManyHandler({
     'users', 'audit',
   ]);
   for (const key of Object.keys(values)) {
-    const changes = getFormChangeEvents(key, store.getItem(key), values[key]);
+    const storedValue = store.getItem(key);
+    // Compare claims against the exact permission-filtered projection returned by
+    // clinic-storage:get. Comparing that projection to raw rows makes a read-only
+    // redaction look like an attempted claim edit on the next unrelated treatment save.
+    const comparisonValue = key === 'claims'
+      ? sanitizeClaimList(storedValue, session, store.getItem('treatments'))
+      : storedValue;
+    const changes = getFormChangeEvents(key, comparisonValue, values[key]);
     // Rich mergers enforce row-level rules. This preflight ensures a caller cannot
     // reach an unrelated domain merger through a crafted direct IPC payload.
     if (domainAuthorizedFormKeys.has(key)) {
