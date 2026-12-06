@@ -13,6 +13,8 @@ const NON_DELEGABLE_PERMISSION_IDS = new Set([
 ]);
 const ROLE_RESTRICTED_PERMISSION_IDS = permissionPolicy.roleRestricted || {};
 const FIXED_PERMISSION_ROLES = new Set(permissionPolicy.fixedPermissionRoles || []);
+const ALLOWED_CLINIC_LOGIN_ROLES = new Set(['manager', 'receptionist', 'software_support']);
+function isAllowedClinicLoginRole(role) { return ALLOWED_CLINIC_LOGIN_ROLES.has(role); }
 function samePermissionSet(left, right) { return Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every(permission => right.includes(permission)); }
 function permissionAllowedForRole(permission, role) {
   const roles = ROLE_RESTRICTED_PERMISSION_IDS[permission];
@@ -264,8 +266,11 @@ class ClinicAuthService {
     const username = typeof input?.username === 'string' ? input.username.trim().toLowerCase() : '';
     const password = input?.password;
     const users = this.readUsers();
-    const user = /^[a-zA-Z0-9._-]{3,32}$/.test(username) && typeof password === 'string' && password.length <= MAX_PASSWORD_LENGTH
-      ? users.find(candidate => candidate.username.trim().toLowerCase() === username && candidate.isActive)
+    const clinicRoleCounts = users.filter(candidate => candidate.isActive && ['manager', 'receptionist'].includes(candidate.role))
+      .reduce((counts, candidate) => counts.set(candidate.role, (counts.get(candidate.role) || 0) + 1), new Map());
+    const accountSetValid = [...clinicRoleCounts.values()].every(count => count <= 1);
+    const user = accountSetValid && /^[a-zA-Z0-9._-]{3,32}$/.test(username) && typeof password === 'string' && password.length <= MAX_PASSWORD_LENGTH
+      ? users.find(candidate => candidate.username.trim().toLowerCase() === username && candidate.isActive && isAllowedClinicLoginRole(candidate.role))
       : null;
     const isBootstrapPasswordAttempt = username === BOOTSTRAP_USERNAME && user?.role === 'software_support';
     if (!user || !await verifyPassword(password, user.passwordHash)) {
@@ -278,7 +283,7 @@ class ClinicAuthService {
       this.loginAttempts.set(webContentsId, attempt);
       return null;
     }
-    if (!this.isUserStaffValid(user)) {
+    if (!isAllowedClinicLoginRole(user.role) || !this.isUserStaffValid(user)) {
       attempt.failures += 1;
       if (attempt.failures >= 5) { attempt.failures = 0; attempt.blockedUntil = now + 30_000; }
       this.loginAttempts.set(webContentsId, attempt);
@@ -299,7 +304,7 @@ class ClinicAuthService {
     const session = this.sessions.get(webContentsId);
     if (!session) return null;
     const user = this.readUsers().find(candidate => candidate.id === session.userId && candidate.isActive);
-    if (!user || !this.isUserStaffValid(user)) {
+    if (!user || !isAllowedClinicLoginRole(user.role) || !this.isUserStaffValid(user)) {
       this.sessions.delete(webContentsId);
       return null;
     }
@@ -313,7 +318,7 @@ class ClinicAuthService {
     const session = this.sessions.get(webContentsId);
     if (!session) throw new Error('ورود معتبر برای دسترسی به اطلاعات مطب الزامی است.');
     const user = this.readUsers().find(candidate => candidate.id === session.userId && candidate.isActive);
-    if (!user || !this.isUserStaffValid(user)) {
+    if (!user || !isAllowedClinicLoginRole(user.role) || !this.isUserStaffValid(user)) {
       this.sessions.delete(webContentsId);
       throw new Error('حساب کاربری غیرفعال شده یا دیگر معتبر نیست؛ دوباره وارد شوید.');
     }
@@ -335,14 +340,9 @@ class ClinicAuthService {
     this.requireManager(webContentsId);
     const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
     const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
-    const allowedRoles = new Set(Object.entries(permissionRegistry.roles)
-      .filter(([role, definition]) => role !== 'manager' && role !== 'software_support' && definition?.kind !== 'internal')
-      .map(([role]) => role));
-    if (input.role === 'manager' || input.role === 'software_support') {
-      throw new Error('ساخت حساب مدیر و حساب پشتیبان از مسیر عادی مدیریت کاربران مجاز نیست.');
-    }
-    if (!allowedRoles.has(input.role)) {
-      throw new Error('اطلاعات حساب کاربری معتبر نیست.');
+    const allowedRoles = new Set(['receptionist']);
+    if (input.role !== 'receptionist') {
+      throw new Error('در این نسخه فقط ساخت یک حساب منشی از مسیر مدیریت کاربران مجاز است؛ حساب مدیر فقط در راه‌اندازی اولیه ساخته می‌شود.');
     }
     if (input.permissions !== undefined && !Array.isArray(input.permissions)) {
       throw new Error('فهرست مجوزها معتبر نیست.');
@@ -386,6 +386,7 @@ class ClinicAuthService {
       throw new Error('اطلاعات حساب کاربری معتبر نیست.');
     }
     const users = this.readUsers();
+    if (users.some(user => user.role === 'receptionist')) throw new Error('فقط یک حساب منشی برای این مطب مجاز است.');
     if (users.some(user => user.staffId === staffId)) throw new Error('برای این پرسنل قبلاً یک حساب کاربری متصل ثبت شده است.');
     if (users.some(user => user.username.trim().toLowerCase() === username)) throw new Error('این نام کاربری قبلاً ثبت شده است.');
     const user = {
