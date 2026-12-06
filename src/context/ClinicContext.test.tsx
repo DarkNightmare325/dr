@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeAndValidateStaffRecord, updateToothNumberDisplayForUserList } from './ClinicContext';
+import { canUpdateOwnToothNumberDisplay, normalizeAndValidateStaffRecord, updateToothNumberDisplayForUserList } from './ClinicContext';
 
 test('insurance_manager is accepted by staff registration validation', () => {
   const result = normalizeAndValidateStaffRecord({
@@ -44,4 +44,11 @@ test('tooth-number preference updates the renderer user projection for packaged 
   assert.equal(updated.find((user: any) => user.id === 'receptionist-1')?.toothNumberDisplay, 'palmer');
   assert.equal(updated.find((user: any) => user.id === 'manager-1')?.toothNumberDisplay, 'fdi');
   assert.equal(users[1].toothNumberDisplay, 'fdi', 'the original snapshot remains immutable');
+});
+
+test('packaged receptionist can change own tooth notation without users-directory permission', () => {
+  const receptionist = { id: 'receptionist-1', role: 'receptionist' } as any;
+  assert.equal(canUpdateOwnToothNumberDisplay(receptionist, [], true), true);
+  assert.equal(canUpdateOwnToothNumberDisplay(receptionist, [], false), false);
+  assert.equal(canUpdateOwnToothNumberDisplay(null, [], true), false);
 });
