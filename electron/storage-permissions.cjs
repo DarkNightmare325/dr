@@ -347,7 +347,6 @@ function hasScopedStaffSelectionPermission(session) {
 function canReadTreatmentTariffCatalog(session) {
   if (!session || !Array.isArray(session.permissions)) return false;
   if (session.role === 'manager') return true;
-  if (session.role === 'receptionist') return false;
   return ['create_treatments', 'edit_treatments'].some(permission => session.permissions.includes(permission));
 }
 
@@ -358,7 +357,7 @@ function hasKeyPermission(session, key, operation) {
   if (key === 'identity') return operation === 'read' || (operation === 'write' && session.permissions.includes('manage_settings'));
   if (key === 'staff' && operation === 'read' && hasScopedStaffSelectionPermission(session) &&
       !session.permissions.includes('access_patients_page')) return true;
-  if (key === 'tariffs' && operation === 'read' && session.role !== 'receptionist' && canReadTreatmentTariffCatalog(session)) return true;
+  if (key === 'tariffs' && operation === 'read' && canReadTreatmentTariffCatalog(session)) return true;
   if (key === 'patients' && operation === 'read') return hasPatientReadPermission(session);
   if (key === 'patients' && operation === 'write') return hasPatientWritePermission(session);
   if (key === 'treatments' && operation === 'read') return hasTreatmentReadPermission(session);
