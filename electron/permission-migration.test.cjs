@@ -64,7 +64,7 @@ test('migration disables every unsupported employee login role', () => {
   assert.equal(store.users()[0].isActive, false);
 });
 
-test('schema 17 receptionist grants are replaced by the fixed template before the schema 28 rollout', () => {
+test('schema 17 receptionist grants are replaced by the fixed template under permission schema 29', () => {
   const store = makeStore([{
     id: 'current', username: 'current', role: 'receptionist',
     isActive: true, passwordHash: 'hash',
@@ -129,7 +129,7 @@ test('malformed stored permission values stop migration without changing user da
   assert.equal(JSON.stringify(store.users()), before);
 });
 
-test('role-bound global feature lock is not retained on non-technical accounts', () => {
+test('legacy non-receptionist roles are deactivated and lose every permission', () => {
   const store = makeStore([{
     id: 'assistant', username: 'assistant', role: 'assistant',
     isActive: true, passwordHash: 'hash',
@@ -137,7 +137,8 @@ test('role-bound global feature lock is not retained on non-technical accounts',
     permissionSchemaVersion: PERMISSION_SCHEMA_VERSION,
   }]);
   migratePermissionSchema(store);
-  assert.deepEqual(store.users()[0].permissions, ['access_patients_page']);
+  assert.deepEqual(store.users()[0].permissions, []);
+  assert.equal(store.users()[0].isActive, false);
 });
 
 test('schema migration is idempotent after the clean-slate migration', () => {
@@ -171,14 +172,14 @@ test('pre-v18 migration clears a legacy leaf grant rather than carrying it into 
   assert.deepEqual(store.users()[0].permissions, []);
 });
 
-test('schema 18 preserves valid grants and repairs ancestors during schema 19 rollout', () => {
+test('schema 18 legacy doctor accounts are disabled by the two-account policy', () => {
   const store = makeStore([{
     id: 'current-user', username: 'current', role: 'doctor', isActive: true, passwordHash: 'hash',
     permissions: ['edit_referral_letters'], permissionSchemaVersion: 18,
   }]);
   migratePermissionSchema(store);
-  assert.deepEqual(store.users()[0].permissions, normalizePermissionSelection(['edit_referral_letters']));
-  assert.equal(hasCompletePermissionTree(store.users()[0].permissions), true);
+  assert.deepEqual(store.users()[0].permissions, []);
+  assert.equal(store.users()[0].isActive, false);
 });
 
 test('schema 19 rejects incomplete permission selections at the backend boundary', () => {
@@ -186,7 +187,7 @@ test('schema 19 rejects incomplete permission selections at the backend boundary
   assert.equal(hasCompletePermissionTree(normalizePermissionSelection(['edit_referral_letters'])), true);
 });
 
-test('available dental-chart permissions survive the schema upgrade', () => {
+test('legacy dental staff login accounts are disabled without deleting their staff records', () => {
   const store = makeStore([{
     id: 'legacy-dental', username: 'dental', role: 'doctor',
     isActive: true, passwordHash: 'hash',
@@ -195,9 +196,8 @@ test('available dental-chart permissions survive the schema upgrade', () => {
     permissionSchemaVersion: PERMISSION_SCHEMA_VERSION - 1,
   }]);
   migratePermissionSchema(store);
-  assert.ok(store.users()[0].permissions.includes('view_dental_chart'));
-  assert.ok(store.users()[0].permissions.includes('edit_dental_chart'));
-  assert.ok(store.users()[0].permissions.includes('print_dental_chart'));
+  assert.equal(store.users()[0].isActive, false);
+  assert.deepEqual(store.users()[0].permissions, []);
 });
 
 test('selecting a CRUD action does not implicitly grant the separate view operation', () => {
@@ -278,7 +278,7 @@ test('patient subform actions inherit record opening but not general patient vie
 });
 
 
-test('schema 22 removes only inherited patient directory view from open-record-only accounts', () => {
+test('schema 22 legacy assistant login accounts are disabled by the two-account policy', () => {
   const store = makeStore([
     {
       id: 'subform-only', username: 'subform', role: 'assistant',
@@ -296,33 +296,25 @@ test('schema 22 removes only inherited patient directory view from open-record-o
     },
   ]);
   migratePermissionSchema(store);
-  const [subform, directory] = store.users();
-  assert.ok(subform.permissions.includes('open_patient_record'));
-  assert.ok(subform.permissions.includes('edit_patient_medical_history'));
-  assert.equal(subform.permissions.includes('view_patients'), false);
-  assert.ok(directory.permissions.includes('view_patients'));
-  assert.ok(directory.permissions.includes('view_patient_search'));
+  for (const user of store.users()) {
+    assert.equal(user.isActive, false);
+    assert.deepEqual(user.permissions, []);
+  }
 });
 
-
-test('schema 25 repairs referral permission ancestors without granting general patient directory access', () => {
+test('schema 25 legacy referral-editor accounts are disabled and cleared', () => {
   const store = makeStore([{
     id: 'referral-editor', username: 'referral', role: 'assistant', isActive: true, passwordHash: 'hash',
     permissions: ['edit_referral_letters'], permissionSchemaVersion: 23,
   }]);
   migratePermissionSchema(store);
   const user = store.users()[0];
-  assert.ok(user.permissions.includes('access_patients_page'));
-  assert.ok(user.permissions.includes('open_patient_record'));
-  assert.ok(user.permissions.includes('view_referral_letters'));
-  assert.ok(user.permissions.includes('edit_referral_letters'));
-  assert.equal(user.permissions.includes('view_patients'), false);
-  assert.equal(hasCompletePermissionTree(user.permissions), true);
+  assert.equal(user.isActive, false);
+  assert.deepEqual(user.permissions, []);
   assert.equal(user.permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
 });
 
-
-test('schema 25 separates installment plan creation from patient installment viewing', () => {
+test('schema 25 legacy installment-role accounts are disabled and cleared', () => {
   const store = makeStore([
     {
       id: 'plan-creator', username: 'plan', role: 'assistant', isActive: true, passwordHash: 'hash',
@@ -336,17 +328,14 @@ test('schema 25 separates installment plan creation from patient installment vie
     },
   ]);
   migratePermissionSchema(store);
-  const [creator, payer] = store.users();
-  assert.ok(creator.permissions.includes('create_installment_plans'));
-  assert.equal(creator.permissions.includes('view_patient_installments'), false);
-  assert.ok(payer.permissions.includes('view_patient_installments'));
-  assert.ok(payer.permissions.includes('pay_installments'));
-  assert.equal(payer.permissions.includes('view_installments'), false);
-  assert.equal(creator.permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
-  assert.equal(payer.permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
+  for (const user of store.users()) {
+    assert.equal(user.isActive, false);
+    assert.deepEqual(user.permissions, []);
+    assert.equal(user.permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
+  }
 });
 
-test('schema 24 upgrade does not auto-grant the newly assignable patient archive permission', () => {
+test('schema 24 legacy archive-role accounts are disabled and cleared', () => {
   const store = makeStore([{
     id: 'legacy-archive', username: 'archive', role: 'assistant',
     isActive: true, passwordHash: 'hash',
@@ -355,11 +344,10 @@ test('schema 24 upgrade does not auto-grant the newly assignable patient archive
   }]);
   migratePermissionSchema(store);
   const user = store.users()[0];
-  assert.ok(user.permissions.includes('edit_patients'));
-  assert.equal(user.permissions.includes('delete_patients'), false);
+  assert.equal(user.isActive, false);
+  assert.deepEqual(user.permissions, []);
   assert.equal(user.permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
 });
-
 
 test('fixed receptionist permissions replace customized legacy grants during schema migration', () => {
   const store = makeStore([{
@@ -376,7 +364,7 @@ test('fixed receptionist permissions replace customized legacy grants during sch
 
 test('migration leaves only one active manager and one active receptionist account', () => {
   const store = makeStore([
-    { id: 'manager-1', username: 'owner', role: 'manager', isActive: true, passwordHash: 'hash', permissions: [], permissionSchemaVersion: 28 },
+    { id: 'manager-1', username: 'owner', role: 'manager', isActive: true, passwordHash: 'hash', permissions: [], permissionSchemaVersion: 29 },
     { id: 'manager-2', username: 'owner2', role: 'manager', isActive: true, passwordHash: 'hash', permissions: [], permissionSchemaVersion: 28 },
     { id: 'reception-1', username: 'reception', role: 'receptionist', isActive: true, passwordHash: 'hash', permissions: [], permissionSchemaVersion: 28 },
     { id: 'reception-2', username: 'reception2', role: 'receptionist', isActive: true, passwordHash: 'hash', permissions: [], permissionSchemaVersion: 28 },
