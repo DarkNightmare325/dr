@@ -4125,7 +4125,7 @@ test('receptionist insurer lookup remains separate from the Patients record coll
   };
   assert.deepEqual(getPatientInstallmentAccess(receptionist), {
     canViewAll: false,
-    canViewRestricted: true,
+    canViewRestricted: false,
   });
 
   const insurerRows = [
