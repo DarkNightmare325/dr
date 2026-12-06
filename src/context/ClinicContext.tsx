@@ -540,7 +540,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [users, setUsers] = useState<User[]>(() => {
     const seenActiveRoles = new Set<string>();
     return loadFromStorage<User[]>('users', []).map((user) => {
-      const storedPermissions = Array.isArray(user.permissions) ? user.permissions : [];
       const supportedRole = ['manager', 'receptionist', 'software_support'].includes(user.role);
       const duplicateRole = user.isActive && ['manager', 'receptionist'].includes(user.role) && seenActiveRoles.has(user.role);
       if (user.isActive && ['manager', 'receptionist'].includes(user.role)) seenActiveRoles.add(user.role);
@@ -1089,11 +1088,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const updateUserPermissions = (userId: string, permissions: User['permissions']): boolean => {
     if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || userId === currentUser.id) return false;
     const target = users.find((user) => user.id === userId);
-    // The receptionist permission set is fixed in the main process and cannot be edited.
+    // The receptionist permission set is immutable; other employee login roles are disabled.
     if (!target || target.role !== 'receptionist') return false;
-    if (!Array.isArray(permissions) || JSON.stringify([...permissions].sort()) !== JSON.stringify([...permissionRegistry.roleTemplates.receptionist].sort()) ||
-        permissions.some((permission) => !canAssignPermission(permission, target.role)) ||
-        !hasCompletePermissionTreeSelection(permissions)) {
+    if (!Array.isArray(permissions) || JSON.stringify([...permissions].sort()) !== JSON.stringify([...permissionRegistry.roleTemplates.receptionist].sort())) {
       logAuditEvent('مدیریت کاربران', 'رد فهرست مجوز نامعتبر', 'فهرست مجوزها شامل شناسه ناشناخته، غیرقابل واگذاری یا غیرفعال در این نسخه بود.', userId, 'failure');
       return false;
     }
