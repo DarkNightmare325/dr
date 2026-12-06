@@ -1072,7 +1072,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const resetUserPassword = async (userId: string, newPassword: string): Promise<boolean> => {
     if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || userId === currentUser.id || newPassword.length < 5 || newPassword.length > 128) return false;
     const target = users.find((user) => user.id === userId);
-    if (!target || target.role === 'manager') return false;
+    if (!target || target.role !== 'receptionist') return false;
     try {
       if (isPackagedDesktopRuntime()) {
         await (window as any).clinicAuth.resetUserPassword({ userId, newPassword });
